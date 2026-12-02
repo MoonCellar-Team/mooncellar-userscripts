@@ -15,7 +15,7 @@ pnpm check       # всё вместе — обязательный прогон
 
 | Файл | Что проверяет |
 |---|---|
-| `test/query.test.mjs` | `fromSlug`, `cleanTitle`, эпизоды/фильмы, кириллица, отсев страниц-списков |
+| `test/query.test.mjs` | `fromSlug`, `cleanTitle`, эпизоды/фильмы, кириллица, отсев страниц-списков, `scope` (`season`/`title`) и `normalizeTitle` |
 | `test/sites.test.mjs` | 85 сайтов исходной базы + нижняя граница для FMHY, у каждого уровни фильтра, `%s` у обычных сайтов и его отсутствие у FMHY, порядок фильтров, `siteUrl` (в т.ч. `+` у Nyaa и ссылка без шаблона) |
 | `test/fmhy.test.mjs` | разбор фрагмента fmhy.net: нужные разделы, отсев discord/t.me/rentry, чистка имён («M-Zone», «7Movies»), дубли домена, `toSources`, пустая разметка |
 | `test/availability.test.mjs` | ok/down по ответу и ошибке, кэш (второй вызов без сети), просрочка `STATUS_TTL`, общая проверка для параллельных вызовов, сброс |

@@ -6,7 +6,8 @@ import {
   buildQueryFromCard,
   cleanTitle,
   composeQuery,
-  fromSlug
+  fromSlug,
+  normalizeTitle
 } from '../src/core/query.js';
 
 test('fromSlug разбирает слаг с годом', () => {
@@ -138,4 +139,28 @@ test('composeQuery: абсолютный номер дополняется до 
     composeQuery({ title: 'Dan Da Dan', kind: 'show', season: 2, episode: 8, absolute: 18 }),
     'Dan Da Dan 18'
   );
+});
+
+test('composeQuery: scope убирает номер серии или весь сезон', () => {
+  const base = { title: 'Mobland', kind: 'show', season: 2, episode: 8 };
+
+  assert.equal(composeQuery(base), 'Mobland S02E08');
+  assert.equal(composeQuery({ ...base, scope: 'season' }), 'Mobland S02');
+  assert.equal(composeQuery({ ...base, scope: 'title' }), 'Mobland');
+  assert.equal(composeQuery({ ...base, scope: 'title', year: 2024 }), 'Mobland');
+});
+
+test('composeQuery: абсолютный номер уступает scope', () => {
+  const base = { title: 'Dan Da Dan', kind: 'show', season: 1, episode: 3, absolute: 3 };
+
+  assert.equal(composeQuery(base), 'Dan Da Dan 03');
+  assert.equal(composeQuery({ ...base, scope: 'season' }), 'Dan Da Dan S01');
+  assert.equal(composeQuery({ ...base, scope: 'title' }), 'Dan Da Dan');
+});
+
+test('normalizeTitle: без пунктуации и строчными', () => {
+  assert.equal(normalizeTitle('Spider-Man: No Way Home'), 'spider man no way home');
+  assert.equal(normalizeTitle('  «Слово»  пацана! '), 'слово пацана');
+  assert.equal(normalizeTitle('Amélie'), 'amelie');
+  assert.equal(normalizeTitle(''), '');
 });

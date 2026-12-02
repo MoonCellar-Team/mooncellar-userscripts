@@ -33,6 +33,14 @@ const TORZNAB = `<?xml version="1.0" encoding="UTF-8"?>
       <torznab:attr name="peers" value="120"/>
     </item>
     <item>
+      <title>Mobland S02E08 720p HDR</title>
+      <link>http://127.0.0.1/dl/nnmclub.torrent</link>
+      <size>9000000000</size>
+      <jackettindexer>nnmclub</jackettindexer>
+      <torznab:attr name="seeders" value="1"/>
+      <torznab:attr name="peers" value="4"/>
+    </item>
+    <item>
       <title>Mobland S02E08 &lt;script&gt;alert(1)&lt;/script&gt;</title>
       <link>http://127.0.0.1/dl/rutracker.torrent</link>
       <size>800000000</size>
@@ -177,10 +185,22 @@ const server = createServer((request, response) => {
         magnet: (document.querySelector('.tjx-act') || {}).href || ''
       };
 
+      // настройки поиска — всплывашка справа от поля
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(120);
+      const opts = {
+        open: !document.querySelector('.tjx-opts').hidden,
+        expanded: document.querySelector('.tjx-opts-btn').getAttribute('aria-expanded')
+      };
+
       // альтернативные названия и абсолютная нумерация
       const aliasSelect = document.querySelector('.tjx-alias-select');
       const aliasButton = aliasSelect.querySelector('.tjx-dd__button');
-      const absoluteToggle = document.querySelector('.tjx-absolute .tj-toggle');
+      const absoluteToggle = document.querySelector('.tjx-absolute-toggle');
+      const scopeSeason = document.querySelector('.tjx-scope-season');
+      const scopeTitle = document.querySelector('.tjx-scope-title');
+      const normalizeBtn = document.querySelector('.tjx-normalize');
+      const orderSelect = document.querySelector('.tjx-order');
       // бренд: логотип в шапке окна и акцент из палитры MoonCellar
       const brandImg = document.querySelector('.tjx-brand-img');
       const brand = {
@@ -201,7 +221,7 @@ const server = createServer((request, response) => {
 
       const alias = {
         options: [...aliasSelect.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.title),
-        hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden'),
+        hidden: absoluteToggle.closest('.tjx-opts-row').classList.contains('tjx-hidden'),
         role: absoluteToggle && absoluteToggle.getAttribute('role'),
         checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
       };
@@ -219,6 +239,38 @@ const server = createServer((request, response) => {
       await pick('Mobland');
       absoluteToggle.click();
       alias.checkedReset = absoluteToggle.getAttribute('aria-checked');
+
+      // «без номера серии» / «только название» / нормализация
+      const scopes = {};
+      const query = () => document.querySelector('.tjx-query').value;
+
+      scopeSeason.click();
+      scopes.season = query();
+      scopeTitle.click();
+      scopes.title = query();
+      scopes.mutual = scopeSeason.getAttribute('aria-checked');
+      scopeTitle.click();
+      scopes.full = query();
+
+      await pick('Mobland Town');
+      normalizeBtn.click();
+      scopes.normalized = query();
+      normalizeBtn.click();
+      scopes.restored = query();
+
+      // порядок результатов: по размеру первым идёт самая большая раздача
+      orderSelect.value = 'size';
+      orderSelect.dispatchEvent(new Event('change'));
+      await wait(120);
+      const bySize = (document.querySelector('.tjx-row') || {}).textContent || '';
+      orderSelect.value = 'seeds';
+      orderSelect.dispatchEvent(new Event('change'));
+      await wait(120);
+      const bySeeds = (document.querySelector('.tjx-row') || {}).textContent || '';
+
+      await pick('Mobland');
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(80);
 
       document.querySelector('.tjx-tab[data-tab="sites"]').click();
       await wait(300);
@@ -336,6 +388,9 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         fallback,
+        opts,
+        scopes,
+        order: { bySize, bySeeds },
         dots,
         excluded,
         jackett,
@@ -409,16 +464,17 @@ if (!match || !match[1].trim()) {
   check(result.jackett.hasIcon, 'кнопка без play-иконки');
   check(result.jackett.query === 'Mobland S02E08', 'запрос: ' + result.jackett.query);
   check(result.jackett.status === 'Done', 'статус Jackett: ' + result.jackett.status);
-  check(result.jackett.rows.length === 2, 'строк: ' + result.jackett.rows.length);
+  check(result.jackett.rows.length === 3, 'строк: ' + result.jackett.rows.length);
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('kinozal'), 'первая строка — kinozal');
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('99'), 'сиды первой строки');
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
+  check(result.jackett.rows[2] && result.jackett.rows[2].includes('nnmclub'), 'третья строка — nnmclub');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
   check(result.button.count === 3, 'кнопок на карточках: ' + result.button.count);
   check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
-  check(result.searchButton.rows === 2, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
+  check(result.searchButton.rows === 3, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
   // язык уже переключён на русский — статус приходит переведённым
   check(/^(Done|Готово)$/.test(result.searchButton.status),
     'статус после кнопки: ' + result.searchButton.status);
@@ -448,6 +504,21 @@ if (!match || !match[1].trim()) {
   check(!result.alias.hidden, 'тугл абсолютной нумерации скрыт у эпизода');
   check(result.alias.afterSelect === 'Mobland Town S02E08', 'выбор названия — ' + result.alias.afterSelect);
   check(result.alias.afterAbsolute === 'Mobland Town 18', 'абсолютный номер — ' + result.alias.afterAbsolute);
+  check(result.opts.open && result.opts.expanded === 'true', 'настройки поиска не открылись');
+  check(result.scopes.season === 'Mobland S02', 'без номера серии — ' + result.scopes.season);
+  check(result.scopes.title === 'Mobland', 'только название — ' + result.scopes.title);
+  check(result.scopes.mutual === 'false', 'режимы «без серии» и «только название» не исключают друг друга');
+  check(result.scopes.full === 'Mobland S02E08', 'возврат к полному запросу — ' + result.scopes.full);
+  check(
+    result.scopes.normalized === 'mobland town S02E08',
+    'нормализация названия — ' + result.scopes.normalized
+  );
+  check(
+    result.scopes.restored === 'Mobland Town S02E08',
+    'отмена нормализации — ' + result.scopes.restored
+  );
+  check(/nnmclub/.test(result.order.bySize), 'порядок по размеру — ' + result.order.bySize.slice(0, 60));
+  check(/kinozal/.test(result.order.bySeeds), 'порядок по сидам — ' + result.order.bySeeds.slice(0, 60));
 
   check(
     /^http:\/\/127\.0\.0\.1:/.test(result.settings.base),

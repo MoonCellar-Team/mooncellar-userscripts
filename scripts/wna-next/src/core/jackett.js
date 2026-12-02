@@ -57,7 +57,7 @@ export function httpGet(url, callback) {
 /**
  * Разбирает Torznab XML в массив раздач.
  * @param {string} xml
- * @returns {Array<{title, indexer, size, seeders, peers, magnet, download}>}
+ * @returns {Array<{title, indexer, size, seeders, peers, date, magnet, download}>}
  */
 export function parseResponse(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
@@ -97,6 +97,8 @@ export function parseResponse(xml) {
       size: Number(text('size')) || 0,
       seeders: Number(attr('seeders')) || 0,
       peers: Number(attr('peers')) || 0,
+      // дата публикации нужна сортировке «по дате»
+      date: Date.parse(text('pubDate')) || 0,
       magnet,
       // Jackett кладёт в <link> готовый адрес скачивания с apikey внутри
       download: text('link')

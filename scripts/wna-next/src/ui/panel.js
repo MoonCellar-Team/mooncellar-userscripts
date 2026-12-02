@@ -14,7 +14,7 @@ import {
   setCheckStatus
 } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
-import { composeQuery } from '../core/query.js';
+import { composeQuery, normalizeTitle } from '../core/query.js';
 import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
 import {
@@ -70,38 +70,83 @@ export function openPanel(info, initialTab) {
       '" aria-label="' + t('common.settings') + '">⚙</button>',
     '  </div>',
     '  <div class="tjx-header">',
-    '    <div class="tjx-alias">',
-    '      <div class="tjx-dd tjx-alias-select">',
-    '        <button class="tjx-dd__button" type="button" aria-haspopup="listbox"' +
-      ' aria-expanded="false" aria-label="' + t('alias.title') + '">',
-    '          <span class="tjx-dd__value"></span>',
-    '          <span class="tjx-dd__chevron" aria-hidden="true"></span>',
-    '        </button>',
-    '        <div class="tjx-dd__list" role="listbox"></div>',
-    '      </div>',
-    '      <div class="tjx-absolute">',
-    '        <span class="tjx-absolute-label">' + t('alias.absolute') + '</span>',
-    '        <button class="tj-toggle" type="button" role="switch" aria-checked="false"' +
-      ' aria-label="' + t('alias.absolute') + '" title="' + t('alias.absoluteHint') + '">',
-    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
-    '          <span class="tj-toggle__knob"></span>',
-    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
-    '        </button>',
-    '      </div>',
-    '    </div>',
     '    <div class="tjx-search">',
     '      <input class="tjx-query" type="text" spellcheck="false" />',
+    '      <button class="tjx-btn tjx-opts-btn" type="button" aria-haspopup="true"' +
+      ' aria-expanded="false" title="' + t('opts.title') + '" aria-label="' + t('opts.title') + '">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"' +
+      ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+      '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/>' +
+      '<circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>' +
+      '</svg></button>',
     '      <button class="tjx-btn tjx-btn-primary tjx-search-btn" type="button">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"' +
       ' focusable="false" fill="none" stroke="currentColor" stroke-width="2"' +
       ' stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/>' +
       '<path d="M15.4 15.4 20.5 20.5"/></svg></button>',
     '    </div>',
-    '    <div class="tjx-status"></div>',
+    '    <div class="tjx-opts" hidden>',
+    '      <div class="tjx-opts-head">',
+    '        <span>' + t('opts.title') + '</span>',
+    '        <button class="tjx-opts-x" type="button" aria-label="' + t('common.close') + '">×</button>',
+    '      </div>',
+    '      <label class="tjx-opts-row tjx-opts-col">',
+    '        <span class="tjx-opts-label">' + t('alias.title') + '</span>',
+    '        <div class="tjx-dd tjx-alias-select">',
+    '          <button class="tjx-dd__button" type="button" aria-haspopup="listbox"' +
+      ' aria-expanded="false" aria-label="' + t('alias.title') + '">',
+    '            <span class="tjx-dd__value"></span>',
+    '            <span class="tjx-dd__chevron" aria-hidden="true"></span>',
+    '          </button>',
+    '          <div class="tjx-dd__list" role="listbox"></div>',
+    '        </div>',
+    '      </label>',
+    '      <div class="tjx-opts-row">',
+    '        <span class="tjx-opts-label">' + t('alias.absolute') + '</span>',
+    '        <button class="tj-toggle tjx-absolute-toggle" type="button" role="switch"' +
+      ' aria-checked="false" aria-label="' + t('alias.absolute') + '"' +
+      ' title="' + t('alias.absoluteHint') + '">',
+    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
+    '          <span class="tj-toggle__knob"></span>',
+    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
+    '        </button>',
+    '      </div>',
+    '      <div class="tjx-opts-row">',
+    '        <span class="tjx-opts-label">' + t('opts.noEpisode') + '</span>',
+    '        <button class="tj-toggle tjx-scope-season" type="button" role="switch"' +
+      ' aria-checked="false" aria-label="' + t('opts.noEpisode') + '">',
+    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
+    '          <span class="tj-toggle__knob"></span>',
+    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
+    '        </button>',
+    '      </div>',
+    '      <div class="tjx-opts-row">',
+    '        <span class="tjx-opts-label">' + t('opts.noSeason') + '</span>',
+    '        <button class="tj-toggle tjx-scope-title" type="button" role="switch"' +
+      ' aria-checked="false" aria-label="' + t('opts.noSeason') + '">',
+    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
+    '          <span class="tj-toggle__knob"></span>',
+    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
+    '        </button>',
+    '      </div>',
+    '      <label class="tjx-opts-row tjx-opts-col">',
+    '        <span class="tjx-opts-label">' + t('opts.order') + '</span>',
+    '        <select class="tjx-input tjx-order">',
+    '          <option value="seeds">' + t('order.seeds') + '</option>',
+    '          <option value="peers">' + t('order.peers') + '</option>',
+    '          <option value="size">' + t('order.size') + '</option>',
+    '          <option value="date">' + t('order.date') + '</option>',
+    '          <option value="title">' + t('order.title') + '</option>',
+    '        </select>',
+    '      </label>',
+    '      <button class="tjx-btn tjx-normalize" type="button" aria-pressed="false">' +
+      t('opts.normalize') + '</button>',
+    '    </div>',
     '  </div>',
     '  <div class="tjx-body"></div>',
     '  <div class="tjx-footer">',
     '    <span class="tjx-count"></span>',
+    '    <span class="tjx-status"></span>',
     '    <button class="tjx-ext" type="button">' + t('common.openJackett') + '</button>',
     '  </div>',
     '</div>'
@@ -120,8 +165,13 @@ export function openPanel(info, initialTab) {
   const aliasButton = aliasSelect.querySelector('.tjx-dd__button');
   const aliasValue = aliasSelect.querySelector('.tjx-dd__value');
   const aliasList = aliasSelect.querySelector('.tjx-dd__list');
-  const absoluteLabel = shell.querySelector('.tjx-absolute');
-  const absoluteToggle = absoluteLabel.querySelector('.tj-toggle');
+  const optsPanel = shell.querySelector('.tjx-opts');
+  const optsButton = shell.querySelector('.tjx-opts-btn');
+  const absoluteToggle = shell.querySelector('.tjx-absolute-toggle');
+  const scopeSeasonToggle = shell.querySelector('.tjx-scope-season');
+  const scopeTitleToggle = shell.querySelector('.tjx-scope-title');
+  const normalizeButton = shell.querySelector('.tjx-normalize');
+  const orderSelect = shell.querySelector('.tjx-order');
 
   let tab = initialTab === 'sites' ? 'sites' : 'jackett';
   let previousTab = tab; // куда вернуться из настроек
@@ -131,12 +181,17 @@ export function openPanel(info, initialTab) {
   let queryTouched = false;
   let absoluteNumber = 0;
   let useAbsolute = false;
-
-  absoluteLabel.title = t('alias.absoluteHint');
+  // сколько серии оставлять в запросе: full | season | title
+  let scope = 'full';
+  let normalizeOn = false;
+  let order = 'seeds';
+  let lastItems = null;
 
   if (!info.episode) {
     absoluteToggle.disabled = true;
-    absoluteLabel.classList.add('tjx-hidden');
+    absoluteToggle.closest('.tjx-opts-row').classList.add('tjx-hidden');
+    scopeSeasonToggle.disabled = true;
+    scopeTitleToggle.disabled = true;
   }
 
   let titles = [info.title];
@@ -198,14 +253,20 @@ export function openPanel(info, initialTab) {
   });
 
   const rebuild = () => {
+    const title = normalizeOn ? normalizeTitle(currentAlias()) || currentAlias() : currentAlias();
+
     input.value = composeQuery({
-      title: currentAlias(),
+      title,
       kind: info.kind,
       season: info.season,
       episode: info.episode,
       year: info.year,
-      absolute: useAbsolute && absoluteNumber ? absoluteNumber : undefined
+      absolute: useAbsolute && absoluteNumber ? absoluteNumber : undefined,
+      scope
     });
+
+    // правка запроса флагами — тоже ручная правка: автоподстановка названий её не перетирает
+    queryTouched = true;
   };
 
   fillAliases([info.title], info.title);
@@ -220,8 +281,62 @@ export function openPanel(info, initialTab) {
 
   absoluteToggle.addEventListener('click', () => {
     setAbsolute(!isAbsolute());
-    queryTouched = true;
     rebuild();
+  });
+
+  // «без номера серии» и «только название» — взаимоисключающие
+  const setScope = (next) => {
+    scope = next;
+    const pairs = [
+      [scopeSeasonToggle, next === 'season'],
+      [scopeTitleToggle, next === 'title']
+    ];
+
+    for (const [toggle, on] of pairs) {
+      toggle.setAttribute('aria-checked', on ? 'true' : 'false');
+      toggle.classList.toggle('is-on', on);
+    }
+  };
+
+  scopeSeasonToggle.addEventListener('click', () => {
+    setScope(scope === 'season' ? 'full' : 'season');
+    rebuild();
+  });
+
+  scopeTitleToggle.addEventListener('click', () => {
+    setScope(scope === 'title' ? 'full' : 'title');
+    rebuild();
+  });
+
+  normalizeButton.addEventListener('click', () => {
+    normalizeOn = !normalizeOn;
+    normalizeButton.setAttribute('aria-pressed', normalizeOn ? 'true' : 'false');
+    normalizeButton.classList.toggle('is-active', normalizeOn);
+    rebuild();
+  });
+
+  const closeOpts = () => {
+    optsPanel.hidden = true;
+    optsButton.setAttribute('aria-expanded', 'false');
+    optsButton.classList.remove('is-active');
+    block.classList.remove('is-opts');
+  };
+
+  const toggleOpts = () => {
+    const open = optsPanel.hidden;
+    optsPanel.hidden = !open;
+    optsButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    optsButton.classList.toggle('is-active', open);
+    block.classList.toggle('is-opts', open);
+  };
+
+  optsButton.addEventListener('click', toggleOpts);
+  shell.querySelector('.tjx-opts-x').addEventListener('click', closeOpts);
+
+  orderSelect.addEventListener('change', () => {
+    order = orderSelect.value;
+    // пересортировываем то, что уже на экране; новый запрос не нужен
+    if (lastItems) paintResults(lastItems);
   });
 
   // альтернативные названия подгружаются после открытия окна; ручная правка
@@ -273,6 +388,8 @@ export function openPanel(info, initialTab) {
       return;
     }
 
+    if (!event.target.closest('.tjx-opts') && !event.target.closest('.tjx-opts-btn')) closeOpts();
+
     if (!event.target.closest('.tjx-ms')) {
       shell.querySelectorAll('.tjx-ms.is-open').forEach((element) => {
         element.classList.remove('is-open');
@@ -288,6 +405,12 @@ export function openPanel(info, initialTab) {
     if (isFrameOpen()) {
       event.stopPropagation();
       closeFrame();
+      return;
+    }
+
+    if (!optsPanel.hidden) {
+      event.stopPropagation();
+      closeOpts();
       return;
     }
 
@@ -325,6 +448,7 @@ export function openPanel(info, initialTab) {
 
   function setTab(next) {
     tab = next;
+    closeOpts();
     block.dataset.tab = next;
     shell.querySelectorAll('.tjx-tab').forEach((button) => {
       button.classList.toggle('is-active', button.dataset.tab === next);
@@ -647,10 +771,26 @@ export function openPanel(info, initialTab) {
         return;
       }
 
-      items.sort((a, b) => b.seeders - a.seeders);
+      lastItems = items;
+      lastQuery = query;
+      paintResults(items);
+    });
+  }
 
-      const shown = items.slice(0, 150);
-      const fragment = document.createDocumentFragment();
+  const ORDERS = {
+    seeds: (a, b) => b.seeders - a.seeders,
+    peers: (a, b) => b.peers - a.peers,
+    size: (a, b) => b.size - a.size,
+    date: (a, b) => (b.date || 0) - (a.date || 0),
+    title: (a, b) => a.title.localeCompare(b.title)
+  };
+
+  /** Рисует выбранные раздачи в текущем порядке (по умолчанию — по сидам). */
+  function paintResults(items) {
+    const compare = ORDERS[order] || ORDERS.seeds;
+    const sorted = items.slice().sort(compare);
+    const shown = sorted.slice(0, 150);
+    const fragment = document.createDocumentFragment();
 
       for (const item of shown) {
         const row = document.createElement('div');
@@ -706,13 +846,12 @@ export function openPanel(info, initialTab) {
         fragment.appendChild(row);
       }
 
-      body.appendChild(fragment);
-      setStatus(t('status.done'), 'ok');
-      count.textContent =
-        shown.length < items.length
-          ? t('count.showing', { shown: shown.length, total: items.length })
-          : tp('count.releases', items.length);
-    });
+    body.replaceChildren(fragment);
+    setStatus(t('status.done'), 'ok');
+    count.textContent =
+      shown.length < sorted.length
+        ? t('count.showing', { shown: shown.length, total: sorted.length })
+        : tp('count.releases', sorted.length);
   }
 
   // ---------- вкладка сайтов ----------

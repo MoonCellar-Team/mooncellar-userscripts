@@ -79,16 +79,41 @@ export function pickTitle(slug, visible) {
  *
  * @returns {string}
  */
-export function composeQuery({ title, kind, season, episode, year, absolute }) {
-  if (kind === 'show' && season && episode) {
-    return absolute
-      ? `${title} ${pad(absolute)}`
-      : `${title} S${pad(season)}E${pad(episode)}`;
+/**
+ * Чистое название для поиска: без пунктуации и диакритики, строчными буквами.
+ * «Spider-Man: No Way Home» → «spider man no way home».
+ */
+export function normalizeTitle(title) {
+  return String(title || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * Запрос для трекера.
+ *
+ * scope задаёт, сколько от серии оставить:
+ *   full   — название и сезон, и эпизод («Mobland S02E08»);
+ *   season — только сезон («Mobland S02») — для поиска раздачи целиком;
+ *   title  — только название («Mobland»).
+ */
+export function composeQuery({ title, kind, season, episode, year, absolute, scope = 'full' }) {
+  const name = String(title || '').trim();
+  if (!name) return '';
+
+  if (kind === 'movie') return year ? `${name} ${year}` : name;
+  if (scope === 'title') return name;
+
+  if (season && scope !== 'title') {
+    if (scope === 'season' || !episode) return `${name} S${pad(season)}`;
+    if (absolute) return `${name} ${pad(absolute)}`;
+    return `${name} S${pad(season)}E${pad(episode)}`;
   }
 
-  if (kind === 'movie' && year) return `${title} ${year}`;
-
-  return title || '';
+  return name;
 }
 
 /**
