@@ -1,6 +1,6 @@
 {
   "name": "wna-next",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Userscript для Trakt: поиск в Jackett и база сайтов во встроенном окне",

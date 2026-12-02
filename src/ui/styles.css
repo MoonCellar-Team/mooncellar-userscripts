@@ -71,13 +71,18 @@ a:hover > .tj-btn,
   transition: width 0.25s ease;
 }
 
-.tjx-block[data-tab='sites'] {
+.tjx-block[data-tab='sites'],
+.tjx-block[data-tab='settings'] {
   width: min(460px, 94vw);
+}
+
+.tjx-block[data-tab='settings'] .tjx-header {
+  display: none;
 }
 
 .tjx-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr auto;
   gap: 2px;
   background: #161616;
   border-bottom: 1px solid #000;
@@ -100,6 +105,28 @@ a:hover > .tj-btn,
 }
 
 .tjx-tab.is-active {
+  background: #b11010;
+  color: #fff;
+}
+
+.tjx-gear {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #8f8f8f;
+  font: 15px/1 system-ui, sans-serif;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.tjx-gear:hover {
+  background: #232323;
+  color: #fff;
+}
+
+.tjx-gear.is-active {
   background: #b11010;
   color: #fff;
 }
@@ -245,6 +272,80 @@ a:hover > .tj-btn,
 }
 
 .tjx-ext:hover {
+  background: #9e3131;
+}
+
+/* --- настройки --- */
+
+.tjx-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.tjx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 11.5px;
+  color: #9a9a9a;
+}
+
+.tjx-input {
+  height: 32px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: #333;
+  color: #fff;
+  border: 1px solid #000;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}
+
+.tjx-input:focus {
+  border-color: #b11010;
+  background: #3b3b3b;
+}
+
+.tjx-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #7d7d7d;
+}
+
+.tjx-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tjx-btn {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 3px;
+  background: #333;
+  color: #ddd;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tjx-btn:hover {
+  background: #4a4a4a;
+  color: #fff;
+}
+
+.tjx-btn-primary {
+  background: #b11010;
+  color: #fff;
+}
+
+.tjx-btn-primary:hover {
   background: #9e3131;
 }
 

@@ -79,10 +79,8 @@ const server = createServer((request, response) => {
   </div>
   <div id="e2e-out"></div>
   <script>
-    const store = { base: 'http://' + location.host, key: 'TESTKEY' };
-    window.GM_getValue = (name, fallback) => (name in store ? store[name] : fallback);
-    window.GM_setValue = () => {};
-    window.GM_registerMenuCommand = () => {};
+    localStorage.setItem('wna-next:base', 'http://' + location.host);
+    localStorage.setItem('wna-next:key', 'TESTKEY');
     window.GM_xmlhttpRequest = (opts) => {
       fetch(opts.url)
         .then((r) => r.text().then((text) => opts.onload({ responseText: text, status: r.status })))
@@ -116,7 +114,32 @@ const server = createServer((request, response) => {
         panelStillThere: !!document.querySelector('.tjx-body')
       };
 
-      document.getElementById('e2e-out').textContent = JSON.stringify({ jackett, sites, panel: !!panel });
+      // настройки: шестерёнка → предзаполненные поля → сохранение в localStorage
+      document.querySelector('.tjx-gear').click();
+      await wait(200);
+
+      const form = document.querySelector('.tjx-settings');
+      const settings = {
+        base: form.elements.base.value,
+        key: form.elements.key.value,
+        keyType: form.elements.key.type
+      };
+
+      form.elements.key.value = 'NEWKEY2';
+      form.dispatchEvent(new Event('submit', { cancelable: true }));
+      await wait(250);
+
+      settings.savedKey = localStorage.getItem('wna-next:key');
+      settings.savedBase = localStorage.getItem('wna-next:base');
+      settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
+      settings.backToSites = document.querySelectorAll('.tjx-site').length;
+
+      document.getElementById('e2e-out').textContent = JSON.stringify({
+        jackett,
+        sites,
+        settings,
+        panel: !!panel
+      });
     })();
   </script>
 </body></html>`);
@@ -179,6 +202,17 @@ if (!match || !match[1].trim()) {
   check(result.sites.count === '85 сайтов', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+
+  check(
+    /^http:\/\/127\.0\.0\.1:/.test(result.settings.base),
+    'настройки: адрес из localStorage — ' + result.settings.base
+  );
+  check(result.settings.key === 'TESTKEY', 'настройки: ключ из localStorage — ' + result.settings.key);
+  check(result.settings.keyType === 'password', 'настройки: ключ скрыт полем password');
+  check(result.settings.savedKey === 'NEWKEY2', 'настройки: ключ не сохранился — ' + result.settings.savedKey);
+  check(result.settings.savedBase === result.settings.base, 'настройки: адрес перезаписан');
+  check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
+  check(result.settings.backToSites === 85, 'настройки: не вернулись на вкладку — ' + result.settings.backToSites);
 }
 
 if (failures.length) {
@@ -186,4 +220,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('[e2e] ok: кнопка, Jackett-поиск, сортировка, magnet, вкладка сайтов (85)');
+console.log('[e2e] ok: кнопка, Jackett-поиск, magnet, вкладка сайтов (85), настройки в localStorage');

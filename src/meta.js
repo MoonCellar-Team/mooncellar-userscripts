@@ -10,7 +10,9 @@ export const META = {
   description:
     'Кнопка на карточке Trakt: поиск в Jackett и открытие сайтов из базы во встроенном окне',
   matches: ['https://trakt.tv/*', 'https://app.trakt.tv/*'],
-  grants: ['GM_getValue', 'GM_setValue', 'GM_registerMenuCommand', 'GM_xmlhttpRequest'],
+  // настройки живут в localStorage, меню GM не используется —
+  // остался только запрос к Jackett в обход CORS
+  grants: ['GM_xmlhttpRequest'],
   connects: ['127.0.0.1', 'localhost', '*'],
   runAt: 'document-idle',
   noframes: true

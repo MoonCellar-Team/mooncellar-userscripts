@@ -4,7 +4,7 @@
  * Окно создаётся заново на каждый клик (вызывающая сторона гарантирует, что
  * старого нет) и убирает за собой обработчик Esc.
  */
-import { state } from '../core/settings.js';
+import { state, setBase, setKey } from '../core/settings.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
 import {
   ALL_SITES,
@@ -15,6 +15,7 @@ import {
   siteUrl
 } from '../core/sites.js';
 import { openFrame, closeFrame, isFrameOpen } from './frame.js';
+import { toast } from './toast.js';
 
 const PANEL_ID = 'tjx-panel';
 
@@ -49,6 +50,7 @@ export function openPanel(info, initialTab) {
     '  <div class="tjx-tabs">',
     '    <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
     '    <button class="tjx-tab" type="button" data-tab="sites">Сайты</button>',
+    '    <button class="tjx-gear" type="button" title="Настройки" aria-label="Настройки">⚙</button>',
     '  </div>',
     '  <div class="tjx-header">',
     '    <input class="tjx-query" type="text" spellcheck="false" />',
@@ -72,6 +74,7 @@ export function openPanel(info, initialTab) {
   const external = shell.querySelector('.tjx-ext');
 
   let tab = initialTab === 'sites' ? 'sites' : 'jackett';
+  let previousTab = tab; // куда вернуться из настроек
   const filters = { lang: 'all', section: 'all', cat: 'all' };
 
   input.value = info.q;
@@ -109,6 +112,18 @@ export function openPanel(info, initialTab) {
 
   external.addEventListener('click', openDashboard);
 
+  shell.querySelector('.tjx-gear').addEventListener('click', () => {
+    if (tab === 'settings') {
+      tab = previousTab;
+      render();
+      return;
+    }
+
+    previousTab = tab;
+    tab = 'settings';
+    render();
+  });
+
   function setStatus(text, kind) {
     status.textContent = text || '';
     status.dataset.kind = kind || '';
@@ -120,6 +135,7 @@ export function openPanel(info, initialTab) {
     shell.querySelectorAll('.tjx-tab').forEach((button) => {
       button.classList.toggle('is-active', button.dataset.tab === next);
     });
+    shell.querySelector('.tjx-gear').classList.toggle('is-active', next === 'settings');
     external.style.display = next === 'jackett' ? '' : 'none';
     count.textContent = '';
     setStatus('');
@@ -130,7 +146,92 @@ export function openPanel(info, initialTab) {
     setTab(tab);
 
     if (tab === 'jackett') renderJackett();
-    else renderSites();
+    else if (tab === 'sites') renderSites();
+    else renderSettings();
+  }
+
+  // ---------- настройки ----------
+
+  function renderSettings() {
+    setStatus('', '');
+
+    const form = document.createElement('form');
+    form.className = 'tjx-settings';
+    form.autocomplete = 'off';
+
+    const field = (label, name, type, value, placeholder) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'tjx-field';
+
+      const caption = document.createElement('span');
+      caption.textContent = label;
+
+      const input = document.createElement('input');
+      input.className = 'tjx-input';
+      input.name = name;
+      input.type = type;
+      input.value = value;
+      input.placeholder = placeholder || '';
+      input.spellcheck = false;
+
+      wrap.appendChild(caption);
+      wrap.appendChild(input);
+      return wrap;
+    };
+
+    form.appendChild(
+      field('Адрес Jackett', 'base', 'text', state.base, 'http://127.0.0.1:9117')
+    );
+    form.appendChild(
+      field('API key', 'key', 'password', state.key, 'Jackett → Настройки → API Key')
+    );
+
+    const hint = document.createElement('p');
+    hint.className = 'tjx-hint';
+    hint.textContent =
+      'Ключ хранится в localStorage этого браузера вместе с данными trakt.tv — ' +
+      'на другие устройства и в скрипт он не попадает.';
+    form.appendChild(hint);
+
+    const actions = document.createElement('div');
+    actions.className = 'tjx-settings-actions';
+
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.className = 'tjx-btn tjx-btn-primary';
+    save.textContent = 'Сохранить';
+
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'tjx-btn';
+    cancel.textContent = 'Отмена';
+    cancel.addEventListener('click', () => {
+      tab = previousTab;
+      render();
+    });
+
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+    form.appendChild(actions);
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+
+      setBase(form.elements.base.value);
+      setKey(form.elements.key.value);
+
+      toast('Настройки сохранены');
+      tab = previousTab;
+      render();
+    });
+
+    body.appendChild(form);
+    count.textContent = 'localStorage';
+
+    // фокус в первое незаполненное поле
+    const target = form.elements[state.key ? 'base' : 'key'];
+    target.focus();
+    target.select();
   }
 
   // ---------- вкладка Jackett ----------
@@ -140,7 +241,7 @@ export function openPanel(info, initialTab) {
     if (!query) return;
 
     if (!state.key) {
-      setStatus('Не задан API key. Меню скрипта → «Jackett: API key…»', 'error');
+      setStatus('Не задан API key — открой настройки шестерёнкой ⚙ справа сверху', 'error');
       return;
     }
 

@@ -1,9 +1,12 @@
 /**
  * Настройки скрипта: адрес Jackett и API key.
  *
- * Хранятся в GM-хранилище менеджера (Tampermonkey/Violentmonkey), не в коде.
- * Читаются один раз при старте; меню правит тот же объект state.
+ * Хранятся в localStorage страницы trakt.tv (префикс `wna-next:`), правятся
+ * шестерёнкой в окне скрипта — GM-меню и GM-хранилище не используются.
+ * Значения читаются один раз при старте; форма правит тот же объект state.
  */
+const PREFIX = 'wna-next:';
+
 const DEFAULTS = {
   base: 'http://127.0.0.1:9117',
   key: ''
@@ -11,21 +14,23 @@ const DEFAULTS = {
 
 function read(name) {
   try {
-    if (typeof GM_getValue !== 'function') return DEFAULTS[name];
-    const value = GM_getValue(name, DEFAULTS[name]);
-    return value === undefined ? DEFAULTS[name] : value;
+    const value = localStorage.getItem(PREFIX + name);
+    return value === null ? DEFAULTS[name] : value;
   } catch (error) {
+    // приватный режим или запрет storage — работаем на дефолтах
     return DEFAULTS[name];
   }
 }
 
 function write(name, value) {
   try {
-    if (typeof GM_setValue === 'function') GM_setValue(name, value);
+    localStorage.setItem(PREFIX + name, value);
   } catch (error) {
-    /* менеджер без GM_setValue — настройка проживёт до перезагрузки */
+    /* место кончилось или storage запрещён — настройка проживёт до перезагрузки */
   }
 }
+
+export const STORAGE_PREFIX = PREFIX;
 
 export const state = {
   base: String(read('base') || DEFAULTS.base).replace(/\/+$/, ''),
