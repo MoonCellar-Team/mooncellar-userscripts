@@ -95,4 +95,4 @@ export default {
   'error.timeout': 'Jackett не ответил за 60 с',
   'error.empty': 'пустой ответ Jackett',
   'error.notXml': 'Jackett вернул не XML'
-};
+} satisfies Record<string, string>;

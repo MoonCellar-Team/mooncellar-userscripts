@@ -1,0 +1,143 @@
+/**
+ * Настройки скрипта: адрес и ключ Jackett, ключи Trakt и TMDB.
+ *
+ * Хранятся в localStorage страницы trakt.tv (префикс `wna-next:`), правятся
+ * шестерёнкой в окне скрипта — GM-меню и GM-хранилище не используются.
+ * Значения читаются один раз при старте; форма правит тот же объект state.
+ *
+ * Ключи Trakt и TMDB нужны только для альтернативных названий. По умолчанию
+ * подставлены публичные ключи старого проекта (sergeyhist) — они читают
+ * только каталоги названий; свой ключ можно вписать вместо них, пустое поле
+ * отключает источник.
+ */
+const PREFIX = 'wna-next:';
+
+/** Публичные ключи старого trakt-watch-now-alternative — значения по умолчанию. */
+export const DEFAULT_TRAKT_KEY =
+  'd87cd4dc7419e7be1f670003b112ccbd66c4a67e8f360c71abd7a9aef8f46e8d';
+export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
+
+interface Defaults {
+  base: string;
+  key: string;
+  traktKey: string;
+  tmdbKey: string;
+  checkStatus: boolean;
+  excluded: string[];
+}
+
+const DEFAULTS: Defaults = {
+  base: 'http://127.0.0.1:9117',
+  key: '',
+  traktKey: DEFAULT_TRAKT_KEY,
+  tmdbKey: DEFAULT_TMDB_KEY,
+  checkStatus: true,
+  excluded: []
+};
+
+/** Настройки, которые читаются из localStorage и правятся формой. */
+export interface SettingsState {
+  base: string;
+  key: string;
+  traktKey: string;
+  tmdbKey: string;
+  excluded: string[];
+  checkStatus: boolean;
+}
+
+function readRaw(name: string): string | null {
+  try {
+    return localStorage.getItem(PREFIX + name);
+  } catch {
+    return null;
+  }
+}
+
+function readBool(name: 'checkStatus'): boolean {
+  const value = readRaw(name);
+  return value === null ? DEFAULTS[name] : value === '1';
+}
+
+function readList(name: 'excluded'): string[] {
+  const value = readRaw(name);
+  if (value === null) return DEFAULTS[name].slice();
+
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function read(name: keyof Defaults): string {
+  try {
+    const value = localStorage.getItem(PREFIX + name);
+    return value === null ? String(DEFAULTS[name]) : value;
+  } catch {
+    // приватный режим или запрет storage — работаем на дефолтах
+    return String(DEFAULTS[name]);
+  }
+}
+
+function write(name: string, value: string): void {
+  try {
+    localStorage.setItem(PREFIX + name, value);
+  } catch {
+    /* место кончилось или storage запрещён — настройка проживёт до перезагрузки */
+  }
+}
+
+export const STORAGE_PREFIX = PREFIX;
+
+export const state: SettingsState = {
+  base: String(read('base') || DEFAULTS.base).replace(/\/+$/, ''),
+  key: String(read('key') || ''),
+  // пустая строка у ключей каталогов — осознанное «источник выключен»
+  traktKey: String(read('traktKey') || '').trim(),
+  tmdbKey: String(read('tmdbKey') || '').trim(),
+  // сайты, которые пользователь убрал из списка (по названиям)
+  excluded: readList('excluded'),
+  // проверять ли доступность сайтов при открытии вкладки
+  checkStatus: readBool('checkStatus')
+};
+
+export function setBase(value: unknown): void {
+  state.base = String(value || '').trim().replace(/\/+$/, '');
+  write('base', state.base);
+}
+
+export function setKey(value: unknown): void {
+  state.key = String(value || '').trim();
+  write('key', state.key);
+}
+
+export function setTraktKey(value: unknown): void {
+  state.traktKey = String(value || '').trim();
+  write('traktKey', state.traktKey);
+}
+
+export function setTmdbKey(value: unknown): void {
+  state.tmdbKey = String(value || '').trim();
+  write('tmdbKey', state.tmdbKey);
+}
+
+export function setExcluded(values: Iterable<unknown>): void {
+  const unique: string[] = [];
+  for (const value of values || []) {
+    if (typeof value !== 'string') continue;
+
+    const name = value.trim();
+    if (name && !unique.includes(name)) unique.push(name);
+  }
+
+  state.excluded = unique;
+  write('excluded', JSON.stringify(unique));
+}
+
+export function setCheckStatus(value: unknown): void {
+  state.checkStatus = !!value;
+  write('checkStatus', state.checkStatus ? '1' : '0');
+}

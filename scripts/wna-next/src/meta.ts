@@ -1,9 +1,21 @@
 /**
  * Метаданные userscript.
  *
- * Версия здесь НЕ живёт — она берётся из package.json в build.mjs, чтобы
+ * Версия здесь НЕ живёт — она берётся из package.json при сборке, чтобы
  * не было двух источников правды. Меняй только package.json.
  */
+export interface UserscriptMeta {
+  name: string;
+  namespace: string;
+  version: string;
+  description: string;
+  matches: string[];
+  grants: string[];
+  connects: string[];
+  runAt: string;
+  noframes?: boolean;
+}
+
 export const META = {
   // полное имя проекта — «Trakt Watch Now Alternative - Next»;
   // в менеджере userscript'ов живёт короткое, его просили не раздувать
@@ -21,12 +33,12 @@ export const META = {
   connects: ['*'],
   runAt: 'document-idle',
   noframes: true
-};
+} as const;
 
 /** Собирает шапку // ==UserScript== … // ==/UserScript== из META. */
-export function buildHeader(meta) {
-  const lines = ['// ==UserScript=='];
-  const push = (key, value) => lines.push(`// @${key.padEnd(13)}${value}`);
+export function buildHeader(meta: UserscriptMeta): string {
+  const lines: string[] = ['// ==UserScript=='];
+  const push = (key: string, value: string) => lines.push(`// @${key.padEnd(13)}${value}`);
 
   push('name', meta.name);
   push('namespace', meta.namespace);
@@ -43,9 +55,9 @@ export function buildHeader(meta) {
 }
 
 /** Делит длинную строку по словам под ширину строки шапки. */
-function wrap(text, width) {
+function wrap(text: string, width: number): string[] {
   const words = text.split(' ');
-  const rows = [];
+  const rows: string[] = [];
   let row = '';
 
   for (const word of words) {

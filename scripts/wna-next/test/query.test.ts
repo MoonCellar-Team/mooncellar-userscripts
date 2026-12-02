@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import type { ComposeInput } from '../src/types.ts';
 import {
   buildQuery,
   buildQueryFromCard,
@@ -8,7 +9,7 @@ import {
   composeQuery,
   fromSlug,
   normalizeTitle
-} from '../src/core/query.js';
+} from '../src/core/query.ts';
 
 test('fromSlug разбирает слаг с годом', () => {
   assert.deepEqual(fromSlug('the-matrix-1999'), { title: 'The Matrix', year: '1999' });
@@ -34,14 +35,14 @@ test('эпизод сериала: название + SxxExx', () => {
   });
 
   // без номера сезона сезон считается первым
-  assert.equal(buildQuery('/shows/dan-da-dan/episodes/15', '').q, 'Dan Da Dan S01E15');
+  assert.equal(buildQuery('/shows/dan-da-dan/episodes/15', '')!.q, 'Dan Da Dan S01E15');
 
   // длинный номер эпизода не режется
-  assert.equal(buildQuery('/shows/one-piece/seasons/20/episodes/1071', '').q, 'One Piece S20E1071');
+  assert.equal(buildQuery('/shows/one-piece/seasons/20/episodes/1071', '')!.q, 'One Piece S20E1071');
 });
 
 test('кириллический заголовок важнее английского слага', () => {
-  assert.equal(buildQuery('/shows/mobland/seasons/2/episodes/8', 'Мабленд').q, 'Мабленд S02E08');
+  assert.equal(buildQuery('/shows/mobland/seasons/2/episodes/8', 'Мабленд')!.q, 'Мабленд S02E08');
 });
 
 test('фильм: название + год', () => {
@@ -54,7 +55,7 @@ test('фильм: название + год', () => {
     year: '1999',
     q: 'The Matrix 1999'
   });
-  assert.equal(buildQuery('/movies/1917-2019', '').q, '1917 2019');
+  assert.equal(buildQuery('/movies/1917-2019', '')!.q, '1917 2019');
 });
 
 test('страницы-списки не дают запроса', () => {
@@ -68,7 +69,7 @@ test('карточка без эпизода в href: сезон и эпизод
     href: 'https://app.trakt.tv/shows/mobland',
     visible: 'Мобленд',
     cardText: 'Мобленд S2 · E8 We Don’t Talk Anymore'
-  });
+  })!;
 
   assert.deepEqual(info, {
     title: 'Мобленд',
@@ -87,7 +88,7 @@ test('эпизод ищется в соседней ссылке карточк�
     visible: 'Dark Matter',
     cardText: 'Dark Matter',
     cardHrefs: ['/shows/dark-matter', '/shows/dark-matter/seasons/2/episodes/8']
-  });
+  })!;
 
   assert.equal(info.q, 'Dark Matter S02E08');
 });
@@ -96,15 +97,15 @@ test('параметры ?season=&episode= понимаются', () => {
   const info = buildQueryFromCard({
     href: 'https://app.trakt.tv/shows/dark-matter?season=2&episode=10',
     visible: 'Dark Matter'
-  });
+  })!;
 
   assert.equal(info.q, 'Dark Matter S02E10');
 });
 
 test('подпись в других форматах: 2x08 и «Сезон 2 · Серия 8»', () => {
   const base = { href: 'https://app.trakt.tv/shows/x', visible: 'X' };
-  assert.equal(buildQueryFromCard({ ...base, cardText: 'X 2x08' }).q, 'X S02E08');
-  assert.equal(buildQueryFromCard({ ...base, cardText: 'Сезон 2 · Серия 8' }).q, 'X S02E08');
+  assert.equal(buildQueryFromCard({ ...base, cardText: 'X 2x08' }!)!.q, 'X S02E08');
+  assert.equal(buildQueryFromCard({ ...base, cardText: 'Сезон 2 · Серия 8' }!)!.q, 'X S02E08');
 });
 
 test('без подписи и эпизода в ссылках остаётся название', () => {
@@ -112,7 +113,7 @@ test('без подписи и эпизода в ссылках остаётся
     href: 'https://app.trakt.tv/shows/mobland',
     visible: 'Mobland',
     cardText: 'Mobland'
-  });
+  })!;
 
   assert.equal(info.q, 'Mobland');
 });
@@ -142,7 +143,7 @@ test('composeQuery: абсолютный номер дополняется до 
 });
 
 test('composeQuery: scope убирает номер серии или весь сезон', () => {
-  const base = { title: 'Mobland', kind: 'show', season: 2, episode: 8 };
+  const base: ComposeInput = { title: 'Mobland', kind: 'show', season: 2, episode: 8 };
 
   assert.equal(composeQuery(base), 'Mobland S02E08');
   assert.equal(composeQuery({ ...base, scope: 'season' }), 'Mobland S02');
@@ -151,7 +152,7 @@ test('composeQuery: scope убирает номер серии или весь �
 });
 
 test('composeQuery: абсолютный номер уступает scope', () => {
-  const base = { title: 'Dan Da Dan', kind: 'show', season: 1, episode: 3, absolute: 3 };
+  const base: ComposeInput = { title: 'Dan Da Dan', kind: 'show', season: 1, episode: 3, absolute: 3 };
 
   assert.equal(composeQuery(base), 'Dan Da Dan 03');
   assert.equal(composeQuery({ ...base, scope: 'season' }), 'Dan Da Dan S01');

@@ -8,7 +8,7 @@
  *     отдельная ветка с предупреждением вместо iframe;
  *   - sandbox без allow-top-navigation: сайт не уведёт вкладку Trakt.
  */
-import { t } from '../i18n/index.js';
+import { t } from '../i18n/index.ts';
 
 const FRAME_ID = 'tjx-frame-panel';
 
@@ -22,34 +22,35 @@ const SANDBOX = [
   'allow-modals'
 ].join(' ');
 
-export function isFrameOpen() {
+export function isFrameOpen(): boolean {
   return !!document.getElementById(FRAME_ID);
 }
 
-export function closeFrame() {
+export function closeFrame(): void {
   const element = document.getElementById(FRAME_ID);
   if (element) element.remove();
 }
 
 /** Показать в рамке, что сайт запрещает встраивание (заголовки ответа). */
-export function markFrameBlocked(url) {
+export function markFrameBlocked(url?: string): void {
   const shell = document.getElementById(FRAME_ID);
   if (!shell) return;
 
   const frame = shell.querySelector('.tjx-frame');
-  frame.classList.add('is-blocked');
+  if (frame) frame.classList.add('is-blocked');
 
   const iframe = shell.querySelector('.tjx-frame-iframe');
   if (iframe) iframe.remove();
 
-  shell.querySelector('.tjx-frame-note').textContent = t('frame.blockedNote');
+  const note = shell.querySelector('.tjx-frame-note');
+  if (note) note.textContent = t('frame.blockedNote');
 
-  const link = shell.querySelector('.tjx-frame-btn');
+  const link = shell.querySelector<HTMLAnchorElement>('.tjx-frame-btn');
   if (link && url) link.href = url;
   if (link) link.classList.add('is-strong');
 }
 
-export function openFrame(name, url) {
+export function openFrame(name: string, url: string): void {
   closeFrame();
 
   const shell = document.createElement('div');
@@ -67,14 +68,19 @@ export function openFrame(name, url) {
     '</div>'
   ].join('\n');
 
-  shell.querySelector('.tjx-frame-name').textContent = name;
-  shell.querySelector('.tjx-frame-btn').href = url;
-  shell.querySelector('.tjx-frame-url').textContent = url;
+  const nameNode = shell.querySelector('.tjx-frame-name');
+  if (nameNode) nameNode.textContent = name;
+
+  const button = shell.querySelector<HTMLAnchorElement>('.tjx-frame-btn');
+  if (button) button.href = url;
+
+  const urlNode = shell.querySelector('.tjx-frame-url');
+  if (urlNode) urlNode.textContent = url;
 
   const note = shell.querySelector('.tjx-frame-note');
   const blockedByProtocol = url.startsWith('http://') && location.protocol === 'https:';
 
-  if (blockedByProtocol) {
+  if (note && blockedByProtocol) {
     note.textContent = t('frame.httpNote');
   } else {
     const frame = document.createElement('iframe');
@@ -82,11 +88,11 @@ export function openFrame(name, url) {
     frame.src = url;
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', SANDBOX);
-    shell.querySelector('.tjx-frame').appendChild(frame);
-    note.textContent = t('frame.embedNote');
+    shell.querySelector('.tjx-frame')?.appendChild(frame);
+    if (note) note.textContent = t('frame.embedNote');
   }
 
-  shell.querySelector('.tjx-frame-close').addEventListener('click', closeFrame);
+  shell.querySelector('.tjx-frame-close')?.addEventListener('click', closeFrame);
   shell.addEventListener('click', (event) => {
     if (event.target === shell) closeFrame();
   });

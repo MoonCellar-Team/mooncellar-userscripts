@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { Site } from '../src/types.ts';
 
 import {
   ALL_SITES,
@@ -8,10 +9,10 @@ import {
   SITE_SECTIONS,
   siteOrigin,
   siteUrl
-} from '../src/core/sites.js';
+} from '../src/core/sites.ts';
 
 test('в репозитории только легальные источники, остальное — из FMHY', () => {
-  const byLang = SITE_LANGS.map((lang) => [lang, ALL_SITES.filter((s) => s.lang === lang).length]);
+  const byLang: [string, number][] = SITE_LANGS.map((lang) => [lang, ALL_SITES.filter((s) => s.lang === lang).length]);
 
   assert.deepEqual(byLang, [
     ['Russian', 4],
@@ -60,20 +61,20 @@ test('siteOrigin отдаёт оригин из шаблона ссылки', ()
   assert.equal(siteOrigin('not a url'), 'not a url');
 });
 
-function allOf(sites, lang) {
+function allOf(sites: Site[], lang: string): number {
   return sites.filter((site) => site.lang === lang).length;
 }
 
 test('сайт без «%s» открывается своей главной страницей', () => {
   const fmhy = ALL_SITES.find((site) => site.lang === 'Fmhy');
   assert.ok(fmhy, 'есть сайты из FMHY');
-  assert.equal(siteUrl(fmhy, 'Mobland S02E08'), fmhy.link);
+  assert.equal(siteUrl(fmhy!, 'Mobland S02E08'), fmhy!.link);
 });
 
 test('siteUrl кодирует запрос и уважает разделитель сайта', () => {
   const kinopoisk = ALL_SITES.find((site) => site.name === 'Kinopoisk');
-  assert.ok(siteUrl(kinopoisk, 'Mobland S02E08').includes('Mobland%20S02E08'));
+  assert.ok(siteUrl(kinopoisk!, 'Mobland S02E08').includes('Mobland%20S02E08'));
 
-  const spaced = { link: 'https://example.org/?q=%s', space: '+' };
+  const spaced = { link: 'https://example.org/?q=%s', space: '+' } as Site;
   assert.ok(siteUrl(spaced, 'Dan Da Dan').includes('Dan+Da+Dan'));
 });

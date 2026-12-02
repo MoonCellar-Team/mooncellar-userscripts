@@ -103,6 +103,10 @@ Userscript для [Trakt](https://trakt.tv): кнопка на карточке 
 
 ## Разработка
 
+Исходники — TypeScript (`strict`), бандл собирает `tsup` из корня хаба:
+`pnpm build`, проверки — `pnpm check`. Тесты живут в `test/*.test.ts` и идут
+без сборки (`node --test`), импорты в `src` пишутся с явным `.ts`.
+
 Команды запускаются из корня хаба:
 
 ```bash
@@ -112,7 +116,7 @@ pnpm test       # unit-тесты всех скриптов
 pnpm check      # сборка + unit + e2e в headless Chrome
 ```
 
-Каталог FMHY обновляется на сборке (хук `tools/pregenerate.mjs`, кэш 6 часов,
+Каталог FMHY обновляется на сборке (хук `tools/pregenerate.ts`, кэш 6 часов,
 принудительно — `WNA_FMHY_REFRESH=1 pnpm build`); без сети остаётся прежний
 список.
 

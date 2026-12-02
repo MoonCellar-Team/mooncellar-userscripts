@@ -1,8 +1,8 @@
 /** Короткое сообщение в углу — для меню настроек. */
-let toastElement = null;
+let toastElement: HTMLDivElement | null = null;
 let toastTimer = 0;
 
-export function toast(message) {
+export function toast(message: string): void {
   if (!toastElement) {
     toastElement = document.createElement('div');
     toastElement.className = 'tj-toast';
@@ -13,5 +13,5 @@ export function toast(message) {
   toastElement.classList.add('on');
 
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastElement.classList.remove('on'), 2600);
+  toastTimer = window.setTimeout(() => toastElement?.classList.remove('on'), 2600);
 }

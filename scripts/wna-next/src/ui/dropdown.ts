@@ -8,37 +8,51 @@
  * Список рендерится порталом в `document.body`: окно скрипта фиксированной
  * высоты и поповер настроек обрезают абсолютные списки, поэтому портал считает
  * позицию от кнопки и не зависит от родительских overflow.
- *
- * Использование:
- *   const pick = createDropdown({
- *     options: [{ value: 'seeds', label: 'By seeders' }],
- *     value: 'seeds',
- *     onChange: (value) => { … }
- *   });
- *   holder.appendChild(pick.element);
- *
- * Возвращает объект с `element`, `setOptions`, `setValue`, `getValue`, `close`.
  */
 
-import { closeAllFloating, floatList } from './floating.js';
+import { closeAllFloating, floatList } from './floating.ts';
+import type { FloatingApi } from './floating.ts';
+
+export interface DropdownOption {
+  value: string;
+  label: string;
+  meta?: string;
+}
+
+export interface DropdownConfig {
+  options?: DropdownOption[];
+  value?: string;
+  onChange?: (value: string) => void;
+  ariaLabel?: string;
+  /** попадает в data-name (для тестов и стилей) */
+  name?: string;
+}
+
+export interface DropdownApi {
+  element: HTMLDivElement;
+  close: () => void;
+  setOptions: (options: DropdownOption[]) => void;
+  setValue: (value: string) => void;
+  getValue: () => string;
+  setDisabled: (disabled: boolean) => void;
+  getButton: () => HTMLButtonElement;
+}
+
+const openInstances = new Set<DropdownApi>();
 
 /** Закрыть все открытые дропдауны (вызывается при закрытии окна/рамки). */
-export function closeAllDropdowns() {
+export function closeAllDropdowns(): void {
   for (const instance of [...openInstances]) instance.close();
   closeAllFloating();
 }
 
-const openInstances = new Set();
-
-/**
- * @param {object} config
- * @param {{value: string, label: string, meta?: string}[]} config.options
- * @param {string} [config.value]
- * @param {(value: string) => void} [config.onChange]
- * @param {string} [config.ariaLabel]
- * @param {string} [config.name] — попадает в data-name (для тестов и стилей)
- */
-export function createDropdown({ options = [], value = '', onChange, ariaLabel = '', name = '' } = {}) {
+export function createDropdown({
+  options = [],
+  value = '',
+  onChange,
+  ariaLabel = '',
+  name = ''
+}: DropdownConfig = {}): DropdownApi {
   const element = document.createElement('div');
   element.className = 'tjx-dd';
   if (name) element.dataset.name = name;
@@ -67,16 +81,16 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
 
   element.append(button, list);
 
-  let items = [];
+  let items: DropdownOption[] = [];
   let current = '';
   let isOpen = false;
-  let floating = null;
+  let floating: FloatingApi | null = null;
 
-  const place = () => {
+  const place = (): void => {
     if (floating) floating.place();
   };
 
-  const close = () => {
+  const close = (): void => {
     if (!isOpen) return;
     isOpen = false;
     element.classList.remove('is-open');
@@ -92,47 +106,49 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
     document.removeEventListener('pointerdown', onDocumentPointer, true);
   };
 
-  const open = () => {
+  const open = (): void => {
     if (element.classList.contains('is-disabled') || isOpen) return;
     // в скрытом поповере кнопка не имеет размеров — список открывать некуда
     if (button.getClientRects().length === 0) return;
+
     isOpen = true;
     element.classList.add('is-open');
     button.setAttribute('aria-expanded', 'true');
 
     floating = floatList(list, button);
 
-    const selected = list.querySelector('.tjx-dd__option.is-selected');
+    const selected = list.querySelector<HTMLElement>('.tjx-dd__option.is-selected');
     if (selected) selected.focus({ preventScroll: true });
 
     openInstances.add(instance);
     document.addEventListener('pointerdown', onDocumentPointer, true);
   };
 
-  const setValue = (next) => {
+  const setValue = (next: string): void => {
     current = next;
     element.dataset.value = next;
     const match = items.find((item) => item.value === next);
     label.textContent = match ? match.label : '';
     label.title = match ? match.label : '';
-    for (const option of list.children) {
+    for (const option of Array.from(list.children) as HTMLElement[]) {
       const selected = option.dataset.value === next;
       option.classList.toggle('is-selected', selected);
       option.setAttribute('aria-selected', selected ? 'true' : 'false');
     }
   };
 
-  const choose = (next) => {
+  const choose = (next: string): void => {
     if (next === current) {
       close();
       return;
     }
+
     setValue(next);
     close();
     if (onChange) onChange(next);
   };
 
-  const setOptions = (next) => {
+  const setOptions = (next: DropdownOption[]): void => {
     items = next.map((item) => ({ ...item }));
     list.replaceChildren();
 
@@ -157,7 +173,7 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
     else open();
   });
 
-  element.addEventListener('keydown', (event) => {
+  element.addEventListener('keydown', (event: KeyboardEvent) => {
     if (event.key === 'Escape' && isOpen) {
       event.stopPropagation();
       close();
@@ -174,29 +190,29 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
     }
 
     const options = [...list.children];
-    const index = options.indexOf(document.activeElement);
+    const index = options.indexOf(document.activeElement as Element);
     const step = event.key === 'ArrowDown' ? 1 : -1;
-    const next = options[(index + step + options.length) % options.length];
+    const next = options[(index + step + options.length) % options.length] as HTMLElement | undefined;
     if (next) next.focus({ preventScroll: true });
   });
 
-  function onDocumentPointer(event) {
+  function onDocumentPointer(event: PointerEvent): void {
     if (!isOpen) return;
     if (!element.isConnected) {
       close();
       return;
     }
-    if (element.contains(event.target) || list.contains(event.target)) return;
+    if (element.contains(event.target as Node) || list.contains(event.target as Node)) return;
     close();
   }
 
-  const instance = {
+  const instance: DropdownApi = {
     element,
     close,
     setOptions,
     setValue,
     getValue: () => current,
-    setDisabled(disabled) {
+    setDisabled(disabled: boolean) {
       element.classList.toggle('is-disabled', Boolean(disabled));
       button.disabled = Boolean(disabled);
       if (disabled) close();

@@ -18,12 +18,13 @@
 Запускаются из корня хаба.
 
 ```bash
-pnpm install     # один раз; esbuild — единственная зависимость
-pnpm build       # собрать все скрипты в dist/
+pnpm install     # один раз; сборщик — tsup, типы — typescript
+pnpm build       # собрать все скрипты в dist/ (tsup)
 pnpm dev         # watch-сборка всех скриптов (sourcemap inline)
-pnpm test        # unit-тесты всех скриптов
+pnpm typecheck   # tsc --noEmit, strict
+pnpm test        # unit-тесты всех скриптов (node --test, .ts без сборки)
 pnpm test:e2e    # сборка + e2e в headless Chrome
-pnpm check       # сборка + unit + e2e — обязательный прогон перед коммитом
+pnpm check       # сборка + типы + unit + e2e — обязательный прогон перед коммитом
 ```
 
 `pnpm check` — единственная проверка «всё живо»: она собирает бандлы и гоняет
@@ -32,27 +33,31 @@ e2e по собранным файлам, а не по исходникам.
 ## Структура
 
 ```
-build.mjs                     сборка всех scripts/<имя>/ в dist/<имя>.user.js
-tools/run-tests.mjs           unit-тесты всех скриптов
+build.mjs                     сборка всех scripts/<имя>/ в dist/<имя>.user.js (tsup)
+tools/run-tests.mjs           unit-тесты всех скриптов (test/*.test.ts)
 tools/run-e2e.mjs             e2e всех скриптов (последовательно)
 scripts/wna-next/             скрипт: package.json, src/, test/, docs/, README.md
-  src/meta.js                 @-блок userscript (grants, matches) + шапка сборки
-  src/index.js                точка входа: стили, меню, наблюдатель карточек
-  src/core/settings.js        адрес Jackett и API key в localStorage
-  src/core/query.js           pathname Trakt → поисковый запрос
-  src/core/jackett.js         Torznab URL, запрос, разбор XML, размер, дашборд
-  src/core/aliases.js         названия из Trakt/TMDB, абсолютный номер эпизода
-  src/core/sites.js           база сайтов: импорт JSON, плоский список, URL поиска
-  src/core/availability.js    проверка хостов сайтов (GM-запрос, кэш 30 мин)
+  src/types.ts                общие типы (QueryInfo, Site, Release, SortOrder…)
+  src/meta.ts                 @-блок userscript (grants, matches) + шапка сборки
+  src/index.ts                точка входа: стили, наблюдатель карточек
+  src/core/settings.ts        адрес Jackett и ключи в localStorage
+  src/core/query.ts           pathname Trakt → поисковый запрос
+  src/core/jackett.ts         Torznab URL, запрос, разбор XML, размер, дашборд
+  src/core/aliases.ts         названия из Trakt/TMDB, абсолютный номер эпизода
+  src/core/sites.ts           база сайтов: импорт JSON, плоский список, URL поиска
+  src/core/availability.ts    проверка хостов сайтов (GM-запрос, кэш 30 мин)
+  src/core/embed.ts           заголовки X-Frame-Options / CSP → можно ли iframe
   src/i18n/                   каталоги строк (en — исходный, ru — перевод)
-  src/ui/panel.js             окно с вкладками Jackett / Сайты / настройки
-  src/ui/frame.js             iframe-окно сайта (sandbox, warning, Esc)
-  src/ui/card-button.js       вставка кнопки в карточку Trakt
+  src/ui/panel.ts             окно с вкладками Jackett / Сайты / настройки
+  src/ui/dropdown.ts          универсальный дропдаун (портал, клавиатура)
+  src/ui/floating.ts          позиционирование выпадающих списков
+  src/ui/frame.ts             iframe-окно сайта (sandbox, warning, Esc)
+  src/ui/card-button.ts       вставка кнопки в карточку Trakt
   src/ui/styles.css           CSS (loader text, вставляется одним <style>)
-  src/data/*-sources.json     легальные источники (RU / EN); каталог FMHY — из tools/fmhy.mjs
+  src/data/*-sources.json     легальные источники (RU / EN); каталог FMHY — из tools/fmhy.ts
   src/data/fmhy-sources.json  каталог с fmhy.net — генерируется, руками не править
-  tools/fmhy.mjs              разбор fmhy.net + обновление JSON
-  tools/pregenerate.mjs       хук сборки: обновить каталог перед бандлом
+  tools/fmhy.ts              разбор fmhy.net + обновление JSON
+  tools/pregenerate.ts       хук сборки: обновить каталог перед бандлом
   test/                       unit + e2e
   docs/                       архитектура, источники, тесты, переводы
 dist/                         результаты сборки (в git не попадают)
@@ -60,11 +65,11 @@ dist/                         результаты сборки (в git не п�
 
 ## Как добавить скрипт
 
-1. Создать папку `scripts/<имя>/` с `src/meta.js` (экспорт `META` и
-   `buildHeader`), `src/index.js` и `package.json`, где `name` совпадает с
+1. Создать папку `scripts/<имя>/` с `src/meta.ts` (экспорт `META` и
+   `buildHeader`), `src/index.ts` и `package.json`, где `name` совпадает с
    именем папки, а `version` — единственное место версии.
 2. `pnpm build` — сборщик сам найдёт папку и положит `dist/<имя>.user.js`.
-3. Тесты — `test/*.test.mjs`; при наличии `test/e2e.mjs` он подхватится
+3. Тесты — `test/*.test.ts`; при наличии `test/e2e.ts` он подхватится
    `pnpm test:e2e`.
 4. `README.md` скрипта — про установку и настройку; `docs/` — про устройство.
 
@@ -74,10 +79,14 @@ dist/                         результаты сборки (в git не п�
 
 ## Общие правила
 
-- **ESM, без сборщиков кроме esbuild.** Зависимости — только `devDependencies`
-  в корне; runtime-зависимостей нет, бандл самоценный и ставится одним файлом.
+- **TypeScript, ESM, сборка через tsup.** Зависимости — только
+  `devDependencies` в корне (`tsup`, `typescript`, `@types/node`);
+  runtime-зависимостей нет, бандл самоценный и ставится одним файлом.
+  `strict: true`, без `any` в публичных сигнатурах; импорты внутри `src` —
+  с явным `.ts` (их резолвят и Node, и tsup); тесты — `test/*.test.ts`,
+  запускаются `node --test` без сборки. Держать `pnpm typecheck` зелёным.
 - **Версия — только в `scripts/<имя>/package.json`.** Шапку userscript собирает
-  `build.mjs` из `src/meta.js` + версии пакета; не дублировать версию в коде.
+  `build.mjs` из `src/meta.ts` + версии пакета; не дублировать версию в коде.
 - **Артефакт не коммитится.** `dist/` и `node_modules/` в `.gitignore`; собранный
   файл отдаётся пользователю, а не хранится в git.
 - **Никаких `@require` и внешних CDN.** Всё, что нужно скрипту, лежит в его `src/`.
@@ -91,7 +100,7 @@ dist/                         результаты сборки (в git не п�
   `select`/`option`, чекбоксов-«галочек» и стилизованных под них `<button>`:
   каждый элемент — компонент из `scripts/*/src/ui/` с поведением как в
   UI-ките MoonCellar (`/home/deck/Programming/My/Mooncellar/MoonCellar/apps/web/src/lib/shared/ui/`).
-  Для выбора из списка — `createDropdown` (`src/ui/dropdown.js`), для
+  Для выбора из списка — `createDropdown` (`src/ui/dropdown.ts`), для
   переключателя — `.tj-toggle`, для мультивыбора — `multiSelectField`.
   Новый компонент сначала ищется в MoonCellar, и только если аналога нет —
   пишется свой в `src/ui/` по тем же токенам и с тем же поведением
@@ -124,7 +133,7 @@ dist/                         результаты сборки (в git не п�
 - **Сеть — Jackett, каталоги названий (Trakt, TMDB) и проверка доступности
   сайтов.** База сайтов — статические данные, iframe открывает сам браузер.
   Сборка (`build.mjs`) один раз ходит на fmhy.net через
-  `scripts/wna-next/tools/pregenerate.mjs`; это единственный сетевой шаг
+  `scripts/wna-next/tools/pregenerate.ts`; это единственный сетевой шаг
   сборки, он не должен ронять билд — нет сети, остаётся прежний JSON.
   Запросы к Trakt/TMDB идут исключительно по клику на карточку
   (`loadAlternatives`) и только за названиями и числом эпизодов. Проверка
@@ -135,7 +144,7 @@ dist/                         результаты сборки (в git не п�
   только заголовки, вердикт кэшируем на 6 часов в `wna-next:embed`; обойти
   запрет `X-Frame-Options` нельзя, поэтому второй клик открывает вкладку.
   Раздел FMHY-сайта (`General`/`Anime`/`Asian Drama`/`Cartoon`) считается
-  эвристикой `classifyContent` в `tools/fmhy.mjs`, а не разметкой страницы.
+  эвристикой `classifyContent` в `tools/fmhy.ts`, а не разметкой страницы.
   Не добавлять телеметрию, «обновление баз» и любой другой фоновый опрос.
 - **Секреты — только в localStorage браузера.** API key Jackett не попадает в
   репозиторий, логи и тесты (в e2e — фиктивный `TESTKEY`). GM-хранилище и GM-меню
@@ -147,7 +156,7 @@ dist/                         результаты сборки (в git не п�
 
 - Изменил логику запроса, названий или базы сайтов — добавь/поправь unit-тест.
 - Изменил DOM-взаимодействие (кнопка, панель, вкладки, iframe) — поправь
-  `test/e2e.mjs` скрипта, чтобы проверка была на собранном бандле.
+  `test/e2e.ts` скрипта, чтобы проверка была на собранном бандле.
 - e2e требует `google-chrome` в PATH; путь можно задать `CHROME=/путь`.
 - Не «подгонять» тест под баг: если проверка падает — чинить код или честно
   менять ожидание с объяснением в коммите.

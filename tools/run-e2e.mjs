@@ -1,5 +1,5 @@
 /**
- * e2e-проверки всех скриптов хаба: scripts/<имя>/test/e2e.mjs.
+ * e2e-проверки всех скриптов хаба: scripts/<имя>/test/e2e.ts.
  *
  * Каждый скрипт приносит свой e2e-файл; запуск последовательный, чтобы
  * headless Chrome не конкурировал за порты и CPU. Бандлы должны быть
@@ -18,7 +18,7 @@ const scripts = readdirSync(SCRIPTS, { withFileTypes: true })
   .map((entry) => entry.name)
   .sort();
 
-const runnable = scripts.filter((name) => existsSync(join(SCRIPTS, name, 'test', 'e2e.mjs')));
+const runnable = scripts.filter((name) => existsSync(join(SCRIPTS, name, 'test', 'e2e.ts')));
 
 if (!runnable.length) {
   console.log('[hub] e2e-проверок нет');
@@ -26,7 +26,7 @@ if (!runnable.length) {
 }
 
 for (const name of runnable) {
-  const file = join(SCRIPTS, name, 'test', 'e2e.mjs');
+  const file = join(SCRIPTS, name, 'test', 'e2e.ts');
   console.log(`\n[hub] e2e: ${name}`);
   const result = spawnSync(process.execPath, [file], { stdio: 'inherit', cwd: join(ROOT, '..') });
   if (result.status !== 0) {

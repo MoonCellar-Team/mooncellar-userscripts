@@ -13,6 +13,7 @@
 import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,7 +58,7 @@ const bundle = await readFile(BUNDLE, 'utf8').catch(() => {
 });
 
 const server = createServer((request, response) => {
-  const url = new URL(request.url, 'http://localhost');
+  const url = new URL(request.url || '/', 'http://localhost');
 
   if (url.pathname === '/wna-next.user.js') {
     response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
@@ -508,11 +509,11 @@ const server = createServer((request, response) => {
 </body></html>`);
 });
 
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const port = server.address().port;
+await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+const port = (server.address() as AddressInfo).port;
 const profile = await mkdtemp(join(tmpdir(), 'wna-e2e-'));
 
-const dump = await new Promise((resolve, reject) => {
+const dump = await new Promise<string>((resolve, reject) => {
   const child = spawn(
     CHROME,
     [
@@ -553,7 +554,7 @@ if (!match || !match[1].trim()) {
 } else {
   const result = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
 
-  const check = (ok, message) => {
+  const check = (ok: boolean, message: string): void => {
     if (!ok) failures.push(message);
   };
 

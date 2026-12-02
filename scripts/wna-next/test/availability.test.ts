@@ -1,25 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const store = new Map();
+const store = new Map<string, string>();
 globalThis.localStorage = {
-  getItem: (key) => (store.has(key) ? store.get(key) : null),
-  setItem: (key, value) => store.set(key, String(value)),
-  removeItem: (key) => store.delete(key)
-};
+  getItem: (key: string) => (store.has(key) ? (store.get(key) as string) : null),
+  setItem: (key: string, value: string) => store.set(key, String(value)),
+  removeItem: (key: string) => store.delete(key)
+} as unknown as Storage;
 
-const calls = [];
-globalThis.GM_xmlhttpRequest = (options) => {
+const calls: string[] = [];
+globalThis.GM_xmlhttpRequest = (options: GmRequest) => {
   calls.push(options.url);
   setTimeout(() => {
-    if (options.url.includes('down')) options.onerror(new Error('blocked'));
-    else if (options.url.includes('timeout')) options.ontimeout();
-    else options.onload({ status: 200, responseText: '' });
+    if (options.url.includes('down')) options.onerror?.({ status: 0, responseText: '' });
+    else if (options.url.includes('timeout')) options.ontimeout?.();
+    else options.onload?.({ status: 200, responseText: '' });
   }, 0);
 };
 
 const { probeSite, cachedStatus, resetAvailability, rememberStatus, pendingCount, STATUS_TTL } =
-  await import('../src/core/availability.js');
+  await import('../src/core/availability.ts');
 
 test('probeSite: ответ хоста — ok, ошибка сети — down', async () => {
   const seen = new Map();
@@ -34,7 +34,7 @@ test('probeSite: ответ хоста — ok, ошибка сети — down', 
 
 test('результат кэшируется и второй раз не ходит в сеть', async () => {
   const before = calls.length;
-  const seen = [];
+  const seen: string[] = [];
   probeSite('https://ok.test/', (url, state) => seen.push(state));
 
   assert.deepEqual(seen, ['ok']);
@@ -57,7 +57,7 @@ test('просроченный кэш не используется', () => {
 
 test('параллельные вызовы делят одну проверку', async () => {
   resetAvailability();
-  const results = [];
+  const results: string[] = [];
   probeSite('https://shared.test/', (url, state) => results.push(state));
   probeSite('https://shared.test/', (url, state) => results.push(state));
 

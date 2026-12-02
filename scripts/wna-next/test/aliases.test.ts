@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { absoluteEpisode, mergeTitles, tmdbSearchId, tmdbSearchUrl } from '../src/core/aliases.js';
+import { absoluteEpisode, mergeTitles, tmdbSearchId, tmdbSearchUrl } from '../src/core/aliases.ts';
 
 test('mergeTitles: без дублей, пустых и основного названия', () => {
   assert.deepEqual(
@@ -42,13 +42,13 @@ test('absoluteEpisode: без данных — номер в сезоне', () =
 });
 
 test('tmdbSearchUrl: сериал и фильм, год в параметрах', () => {
-  const show = new URL(tmdbSearchUrl({ kind: 'show', title: 'Jojo S Bizarre Adventure' }));
+  const show = new URL(tmdbSearchUrl({ kind: 'show', title: 'Jojo S Bizarre Adventure', slug: '' }));
   assert.equal(show.pathname, '/3/search/tv');
   assert.equal(show.searchParams.get('query'), 'Jojo S Bizarre Adventure');
   assert.equal(show.searchParams.get('year'), null);
   assert.ok(show.searchParams.get('api_key'), 'в поиск TMDB не попал api_key');
 
-  const movie = new URL(tmdbSearchUrl({ kind: 'movie', title: 'Матрица', year: 1999 }));
+  const movie = new URL(tmdbSearchUrl({ kind: 'movie', title: 'Матрица', year: 1999, slug: '' }));
   assert.equal(movie.pathname, '/3/search/movie');
   assert.equal(movie.searchParams.get('year'), '1999');
 });

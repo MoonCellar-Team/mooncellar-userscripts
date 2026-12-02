@@ -5,17 +5,20 @@
   "type": "module",
   "description": "Userscript-хаб MoonCellar: исходники скриптов по папкам, общая сборка в dist/",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "node build.mjs",
     "dev": "node build.mjs --watch",
+    "typecheck": "tsc -p scripts/wna-next/tsconfig.json",
     "test": "node tools/run-tests.mjs",
     "test:e2e": "node build.mjs && node tools/run-e2e.mjs",
-    "check": "node build.mjs && node tools/run-tests.mjs && node tools/run-e2e.mjs"
+    "check": "pnpm build && pnpm typecheck && node tools/run-tests.mjs && node tools/run-e2e.mjs"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "@types/node": "^26.6.11",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -95,4 +95,4 @@ export default {
   'error.timeout': 'Jackett did not respond within 60 s',
   'error.empty': 'empty response from Jackett',
   'error.notXml': 'Jackett returned non-XML'
-};
+} satisfies Record<string, string>;

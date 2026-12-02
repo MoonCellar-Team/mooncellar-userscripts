@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { classifyContent, parseFmhy, toSources } from '../tools/fmhy.mjs';
+import { classifyContent, parseFmhy, toSources } from '../tools/fmhy.ts';
 
 /**
  * Фрагмент страницы fmhy.net/video: две нужные секции, служебные ссылки

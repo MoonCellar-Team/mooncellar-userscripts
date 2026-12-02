@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import en from '../src/i18n/en.js';
-import ru from '../src/i18n/ru.js';
-import { DEFAULT_LANG, getLang, setLang, t, tp } from '../src/i18n/index.js';
+import en from '../src/i18n/en.ts';
+import ru from '../src/i18n/ru.ts';
+import { DEFAULT_LANG, getLang, setLang, t, tp } from '../src/i18n/index.ts';
 
 // «count.sites.one» и «count.sites.many» — один и тот же смысловой ключ
-const baseKeys = (catalog) =>
+const baseKeys = (catalog: Record<string, string>) =>
   new Set(Object.keys(catalog).map((key) => key.replace(/\.(one|few|many|other)$/, '')));
 
 test('каталоги совпадают по набору ключей', () => {

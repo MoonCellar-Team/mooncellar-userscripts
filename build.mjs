@@ -4,13 +4,17 @@
  *   node build.mjs           — собрать все скрипты
  *   node build.mjs --watch   — пересборка при изменении scripts/
  *
- * Имя скрипта — имя его папки в scripts/. Версия и описание берутся из
- * scripts/<имя>/package.json, шапку собирает src/meta.js этого же скрипта.
+ * Имя скрипта — имя его папки в scripts/. Версия берётся из
+ * scripts/<имя>/package.json, шапку собирает src/meta.ts этого же скрипта.
  * Новый скрипт достаточно положить папкой в scripts/ — build.mjs найдёт его сам.
- * Если у скрипта есть scripts/<имя>/tools/pregenerate.mjs с функцией
+ * Если у скрипта есть scripts/<имя>/tools/pregenerate.ts с функцией
  * pregenerate(), она выполняется до сборки (например, обновление базы сайтов).
+ *
+ * Сборщик — tsup (esbuild внутри): один файл, CSS и картинки инлайнятся.
  */
-import { build, context } from 'esbuild';
+import tsup from 'tsup';
+
+const { build, context } = tsup;
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -36,39 +40,46 @@ async function scriptBuild(name) {
   const dir = join(SCRIPTS, name);
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
   await runPregenerate(dir, name);
-  const metaUrl = pathToFileURL(join(dir, 'src/meta.js')).href;
+
+  const metaUrl = pathToFileURL(join(dir, 'src/meta.ts')).href;
   // в watch-режиме мета перечитывается, чтобы правка @name/@description
   // не требовала перезапуска сборки
   const { META, buildHeader } = await import(watch ? `${metaUrl}?v=${Date.now()}` : metaUrl);
-  const outfile = join(DIST, `${name}.user.js`);
 
   return {
     name,
     version: pkg.version,
-    outfile,
+    outfile: join(DIST, `${name}.user.js`),
     options: {
-      entryPoints: [join(dir, 'src/index.js')],
-      outfile,
-      bundle: true,
-      format: 'iife',
+      entry: { [name]: join(dir, 'src/index.ts') },
+      outDir: DIST,
+      outExtension: () => ({ js: '.user.js' }),
+      format: ['iife'],
+      platform: 'browser',
       target: ['chrome100', 'firefox115'],
-      charset: 'utf8',
-      banner: { js: buildHeader({ ...META, version: pkg.version }) },
+      bundle: true,
+      splitting: false,
+      // userscript остаётся читаемым: его смотрят и правят руками в менеджере
+      minify: false,
+      clean: false,
+      dts: false,
+      silent: true,
+      sourcemap: watch ? 'inline' : false,
       // CSS импортируется как строка и вставляется в <style> на старте,
       // логотип бренда — как data URL, чтобы бандл оставался одним файлом
       loader: { '.css': 'text', '.png': 'dataurl' },
-      legalComments: 'none',
-      logLevel: 'warning',
-      // userscript остаётся читаемым: его смотрят и правят руками в менеджере
-      minify: false,
-      sourcemap: watch ? 'inline' : false
+      banner: { js: buildHeader({ ...META, version: pkg.version }) },
+      esbuildOptions(options) {
+        options.charset = 'utf8';
+        options.logLevel = 'warning';
+      }
     }
   };
 }
 
-/** Хук скрипта перед сборкой: scripts/<имя>/tools/pregenerate.mjs. */
+/** Хук скрипта перед сборкой: scripts/<имя>/tools/pregenerate.ts. */
 async function runPregenerate(dir, name) {
-  const file = join(dir, 'tools/pregenerate.mjs');
+  const file = join(dir, 'tools/pregenerate.ts');
   if (!existsSync(file)) return;
 
   try {
@@ -78,7 +89,8 @@ async function runPregenerate(dir, name) {
     }
   } catch (error) {
     // подготовка данных не должна ломать сборку: у скрипта есть запасной файл
-    console.warn(`[${name}] подготовка данных пропущена: ${error.message}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn(`[${name}] подготовка данных пропущена: ${message}`);
   }
 }
 

@@ -11,23 +11,26 @@ const MIN_WIDTH = 160;
 const GAP = 4;
 const SPACE_FOR_BELOW = 140;
 
-const openLists = new Set();
+export interface FloatingApi {
+  place: () => void;
+  close: () => void;
+}
+
+const openLists = new Set<FloatingApi>();
 
 /** Закрыть все открытые плавающие списки (при закрытии окна скрипта). */
-export function closeAllFloating() {
+export function closeAllFloating(): void {
   for (const api of [...openLists]) api.close();
 }
 
-/**
- * @param {HTMLElement} list — список, который нужно показать
- * @param {HTMLElement} button — кнопка-якорь
- * @param {{ overlap?: number }} [config] — на сколько прижать список к кнопке
- * @returns {{ place: () => void, close: () => void }}
- */
-export function floatList(list, button, { overlap = 0 } = {}) {
+export function floatList(
+  list: HTMLElement,
+  button: HTMLElement,
+  { overlap = 0 }: { overlap?: number } = {}
+): FloatingApi {
   let closed = false;
 
-  const place = () => {
+  const place = (): void => {
     if (closed) return;
 
     const rect = button.getBoundingClientRect();
@@ -44,7 +47,7 @@ export function floatList(list, button, { overlap = 0 } = {}) {
       : Math.round(rect.bottom + GAP - overlap) + 'px';
   };
 
-  const close = () => {
+  const close = (): void => {
     if (closed) return;
     closed = true;
     openLists.delete(api);

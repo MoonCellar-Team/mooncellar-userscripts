@@ -12,13 +12,22 @@ import {
   setTmdbKey,
   setExcluded,
   setCheckStatus
-} from '../core/settings.js';
-import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
-import { closeAllDropdowns, createDropdown } from './dropdown.js';
-import { floatList } from './floating.js';
-import { composeQuery, normalizeTitle } from '../core/query.js';
-import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
-import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
+} from '../core/settings.ts';
+import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
+import { closeAllDropdowns, createDropdown } from './dropdown.ts';
+import type { DropdownApi } from './dropdown.ts';
+import { floatList } from './floating.ts';
+import type { FloatingApi } from './floating.ts';
+import { composeQuery, normalizeTitle } from '../core/query.ts';
+import { loadAlternatives, clearAliasCache } from '../core/aliases.ts';
+import {
+  searchUrl,
+  httpGet,
+  parseResponse,
+  formatSize,
+  openDashboard
+} from '../core/jackett.ts';
+import type { JackettRelease } from '../core/jackett.ts';
 import {
   ALL_SITES,
   SITE_LANGS,
@@ -27,23 +36,43 @@ import {
   LANG_TITLES,
   siteOrigin,
   siteUrl
-} from '../core/sites.js';
-import { probeSite } from '../core/availability.js';
-import { openFrame, closeFrame, isFrameOpen, markFrameBlocked } from './frame.js';
-import { cachedEmbed, probeEmbed } from '../core/embed.js';
-import { toast } from './toast.js';
-// логотип бренда вшит в бандл: build.mjs отдаёт его как data URL
+} from '../core/sites.ts';
+import { probeSite } from '../core/availability.ts';
+import { openFrame, closeFrame, isFrameOpen, markFrameBlocked } from './frame.ts';
+import { cachedEmbed, probeEmbed } from '../core/embed.ts';
+import { toast } from './toast.ts';
+import type { QueryInfo, Site, SortOrder } from '../types.ts';
+// логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo.png';
 
 const PANEL_ID = 'tjx-panel';
 
-let escHandler = null;
+type Tab = 'jackett' | 'sites' | 'settings';
 
-export function isPanelOpen() {
+interface SiteButton extends HTMLButtonElement {
+  checkSite?: () => void;
+}
+
+interface Filters {
+  lang: string;
+  section: string;
+  cat: string;
+}
+
+let escHandler: ((event: KeyboardEvent) => void) | null = null;
+
+/** querySelector с гарантией: окно собрано из своей же разметки. */
+function pick<T extends Element>(root: ParentNode, selector: string): T {
+  const element = root.querySelector<T>(selector);
+  if (!element) throw new Error('panel: нет элемента ' + selector);
+  return element;
+}
+
+export function isPanelOpen(): boolean {
   return !!document.getElementById(PANEL_ID);
 }
 
-export function closePanel() {
+export function closePanel(): void {
   closeAllDropdowns();
   closeFrame();
 
@@ -54,11 +83,7 @@ export function closePanel() {
   escHandler = null;
 }
 
-/**
- * @param {{title: string, q: string}} info — что искать
- * @param {'jackett'|'sites'} [initialTab]
- */
-export function openPanel(info, initialTab) {
+export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   closePanel();
 
   const shell = document.createElement('div');
@@ -145,32 +170,38 @@ export function openPanel(info, initialTab) {
 
   document.body.appendChild(shell);
 
-  const block = shell.querySelector('.tjx-block');
-  shell.querySelector('.tjx-brand-img').src = brandLogo;
-  const input = shell.querySelector('.tjx-query');
-  const status = shell.querySelector('.tjx-status');
-  const body = shell.querySelector('.tjx-body');
-  const count = shell.querySelector('.tjx-count');
-  const external = shell.querySelector('.tjx-ext');
-  const aliasSelect = createDropdown({
+  const block = pick<HTMLDivElement>(shell, '.tjx-block');
+  pick<HTMLImageElement>(shell, '.tjx-brand-img').src = brandLogo;
+  const input = pick<HTMLInputElement>(shell, '.tjx-query');
+  const status = pick<HTMLSpanElement>(shell, '.tjx-status');
+  const body = pick<HTMLDivElement>(shell, '.tjx-body');
+  const count = pick<HTMLSpanElement>(shell, '.tjx-count');
+  const external = pick<HTMLButtonElement>(shell, '.tjx-ext');
+
+  let queryTouched = false;
+
+  const aliasSelect: DropdownApi = createDropdown({
     value: info.title,
     name: 'alias',
     ariaLabel: t('alias.title'),
-    onChange: (title) => {
+    onChange: () => {
       queryTouched = true;
       rebuild();
     }
   });
-  shell.querySelector('.tjx-alias-holder').appendChild(aliasSelect.element);
+
+  pick(shell, '.tjx-alias-holder').appendChild(aliasSelect.element);
   aliasSelect.element.classList.add('tjx-alias-select');
   const aliasButton = aliasSelect.getButton();
-  const optsPanel = shell.querySelector('.tjx-opts');
-  const optsButton = shell.querySelector('.tjx-opts-btn');
-  const absoluteToggle = shell.querySelector('.tjx-absolute-toggle');
-  const scopeSeasonToggle = shell.querySelector('.tjx-scope-season');
-  const scopeTitleToggle = shell.querySelector('.tjx-scope-title');
-  const normalizeButton = shell.querySelector('.tjx-normalize');
-  const orderSelect = createDropdown({
+
+  const optsPanel = pick<HTMLDivElement>(shell, '.tjx-opts');
+  const optsButton = pick<HTMLButtonElement>(shell, '.tjx-opts-btn');
+  const absoluteToggle = pick<HTMLButtonElement>(shell, '.tjx-absolute-toggle');
+  const scopeSeasonToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-season');
+  const scopeTitleToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-title');
+  const normalizeButton = pick<HTMLButtonElement>(shell, '.tjx-normalize');
+
+  const orderSelect: DropdownApi = createDropdown({
     options: [
       { value: 'seeds', label: t('order.seeds') },
       { value: 'peers', label: t('order.peers') },
@@ -182,48 +213,51 @@ export function openPanel(info, initialTab) {
     name: 'order',
     ariaLabel: t('opts.order'),
     onChange: (next) => {
-      order = next;
+      order = next as SortOrder;
       // пересортировываем то, что уже на экране; новый запрос не нужен
       if (lastItems) paintResults(lastItems);
     }
   });
-  shell.querySelector('.tjx-order-holder').appendChild(orderSelect.element);
+
+  pick(shell, '.tjx-order-holder').appendChild(orderSelect.element);
   orderSelect.element.classList.add('tjx-order');
 
-  let tab = initialTab === 'sites' ? 'sites' : 'jackett';
-  let previousTab = tab; // куда вернуться из настроек
-  const filters = { lang: 'all', section: 'all', cat: 'all' };
+  let tab: Tab = initialTab === 'sites' ? 'sites' : 'jackett';
+  let previousTab: Tab = tab; // куда вернуться из настроек
+  const filters: Filters = { lang: 'all', section: 'all', cat: 'all' };
 
   // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
-  let queryTouched = false;
   let absoluteNumber = 0;
   let useAbsolute = false;
   // сколько серии оставлять в запросе: full | season | title
-  let scope = 'full';
+  let scope: 'full' | 'season' | 'title' = 'full';
   let normalizeOn = false;
-  let order = 'seeds';
-  let lastItems = null;
+  let order: SortOrder = 'seeds';
+  let lastItems: JackettRelease[] | null = null;
+  let lastQuery = '';
 
   if (!info.episode) {
     absoluteToggle.disabled = true;
-    absoluteToggle.closest('.tjx-opts-row').classList.add('tjx-hidden');
+    absoluteToggle.closest('.tjx-opts-row')?.classList.add('tjx-hidden');
     scopeSeasonToggle.disabled = true;
     scopeTitleToggle.disabled = true;
   }
 
-  let titles = [info.title];
+  let titles: string[] = [info.title];
 
-  const fillAliases = (next, keep) => {
+  const fillAliases = (next: string[], keep: string): void => {
     titles = next;
     aliasSelect.setOptions(titles.map((title) => ({ value: title, label: title })));
     aliasSelect.setDisabled(titles.length < 2);
     aliasSelect.setValue(titles.includes(keep) ? keep : titles[0] || info.title);
   };
 
-  const currentAlias = () => aliasSelect.getValue() || info.title;
+  const currentAlias = (): string => aliasSelect.getValue() || info.title;
 
-  const rebuild = () => {
-    const title = normalizeOn ? normalizeTitle(currentAlias()) || currentAlias() : currentAlias();
+  const rebuild = (): void => {
+    const title = normalizeOn
+      ? normalizeTitle(currentAlias()) || currentAlias()
+      : currentAlias();
 
     input.value = composeQuery({
       title,
@@ -241,9 +275,9 @@ export function openPanel(info, initialTab) {
 
   fillAliases([info.title], info.title);
 
-  const isAbsolute = () => absoluteToggle.getAttribute('aria-checked') === 'true';
+  const isAbsolute = (): boolean => absoluteToggle.getAttribute('aria-checked') === 'true';
 
-  const setAbsolute = (value) => {
+  const setAbsolute = (value: boolean): void => {
     useAbsolute = !!value;
     absoluteToggle.setAttribute('aria-checked', value ? 'true' : 'false');
     absoluteToggle.classList.toggle('is-on', !!value);
@@ -255,9 +289,9 @@ export function openPanel(info, initialTab) {
   });
 
   // «без номера серии» и «только название» — взаимоисключающие
-  const setScope = (next) => {
+  const setScope = (next: typeof scope): void => {
     scope = next;
-    const pairs = [
+    const pairs: [HTMLButtonElement, boolean][] = [
       [scopeSeasonToggle, next === 'season'],
       [scopeTitleToggle, next === 'title']
     ];
@@ -285,7 +319,7 @@ export function openPanel(info, initialTab) {
     rebuild();
   });
 
-  const closeOpts = () => {
+  const closeOpts = (): void => {
     optsPanel.hidden = true;
     optsPanel.style.position = '';
     optsPanel.style.top = '';
@@ -296,7 +330,7 @@ export function openPanel(info, initialTab) {
     block.classList.remove('is-opts');
   };
 
-  const toggleOpts = () => {
+  const toggleOpts = (): void => {
     const open = optsPanel.hidden;
     optsPanel.hidden = !open;
     optsButton.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -315,11 +349,11 @@ export function openPanel(info, initialTab) {
   };
 
   optsButton.addEventListener('click', toggleOpts);
-  shell.querySelector('.tjx-opts-x').addEventListener('click', closeOpts);
+  pick(shell, '.tjx-opts-x').addEventListener('click', closeOpts);
 
   // альтернативные названия подгружаются после открытия окна; ручная правка
   // запроса важнее — её не перетираем
-  const refreshAliases = () => {
+  const refreshAliases = (): void => {
     if (!info.slug) return;
 
     loadAlternatives(info)
@@ -329,15 +363,16 @@ export function openPanel(info, initialTab) {
         absoluteNumber = data.absolute;
         fillAliases([info.title, ...data.titles], currentAlias());
 
-        const failed = data.failed || {};
+        const failed = data.failed;
         if (failed.trakt && failed.tmdb) aliasButton.title = t('alias.unavailable');
         else if (failed.trakt) aliasButton.title = t('alias.partial');
         else aliasButton.removeAttribute('title');
 
         if (!queryTouched) rebuild();
       })
-      .catch((error) => {
-        console.warn('[wna-next] aliases:', error && (error.stack || error.message || error));
+      .catch((error: unknown) => {
+        const detail = error instanceof Error ? error.stack || error.message : String(error);
+        console.warn('[wna-next] aliases:', detail);
         aliasButton.title = t('alias.unavailable');
       });
   };
@@ -355,20 +390,21 @@ export function openPanel(info, initialTab) {
   });
 
   // кнопка рядом с полем: поиск без Enter (и переход на вкладку Jackett)
-  shell.querySelector('.tjx-search-btn').addEventListener('click', () => {
+  pick(shell, '.tjx-search-btn').addEventListener('click', () => {
     if (tab !== 'jackett') tab = 'jackett';
     render();
   });
 
   shell.addEventListener('click', (event) => {
-    if (event.target === shell) {
+    const target = event.target as Element;
+    if (target === shell) {
       closePanel();
       return;
     }
 
-    if (!event.target.closest('.tjx-opts') && !event.target.closest('.tjx-opts-btn')) closeOpts();
+    if (!target.closest('.tjx-opts') && !target.closest('.tjx-opts-btn')) closeOpts();
 
-    if (!event.target.closest('.tjx-ms')) {
+    if (!target.closest('.tjx-ms')) {
       shell.querySelectorAll('.tjx-ms.is-open').forEach((element) => {
         element.classList.remove('is-open');
         const trigger = element.querySelector('.tjx-dd__button');
@@ -377,7 +413,7 @@ export function openPanel(info, initialTab) {
     }
   });
 
-  escHandler = (event) => {
+  escHandler = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
 
     if (isFrameOpen()) {
@@ -397,17 +433,17 @@ export function openPanel(info, initialTab) {
   };
   document.addEventListener('keydown', escHandler, true);
 
-  shell.querySelectorAll('.tjx-tab').forEach((button) => {
+  shell.querySelectorAll<HTMLButtonElement>('.tjx-tab').forEach((button) => {
     button.addEventListener('click', () => {
       if (tab === button.dataset.tab) return;
-      tab = button.dataset.tab;
+      tab = button.dataset.tab as Tab;
       render();
     });
   });
 
   external.addEventListener('click', openDashboard);
 
-  shell.querySelector('.tjx-gear').addEventListener('click', () => {
+  pick(shell, '.tjx-gear').addEventListener('click', () => {
     if (tab === 'settings') {
       tab = previousTab;
       render();
@@ -419,26 +455,26 @@ export function openPanel(info, initialTab) {
     render();
   });
 
-  function setStatus(text, kind) {
+  function setStatus(text: string, kind?: string): void {
     status.textContent = text || '';
     status.dataset.kind = kind || '';
   }
 
-  function setTab(next) {
+  function setTab(next: Tab): void {
     tab = next;
     closeOpts();
     block.dataset.tab = next;
-    shell.querySelectorAll('.tjx-tab').forEach((button) => {
+    shell.querySelectorAll<HTMLElement>('.tjx-tab').forEach((button) => {
       button.classList.toggle('is-active', button.dataset.tab === next);
     });
-    shell.querySelector('.tjx-gear').classList.toggle('is-active', next === 'settings');
+    pick<HTMLElement>(shell, '.tjx-gear').classList.toggle('is-active', next === 'settings');
     external.style.display = next === 'jackett' ? '' : 'none';
     count.textContent = '';
     setStatus('');
     body.innerHTML = '';
   }
 
-  function render() {
+  function render(): void {
     setTab(tab);
 
     if (tab === 'jackett') renderJackett();
@@ -448,11 +484,11 @@ export function openPanel(info, initialTab) {
 
   // ---------- мультивыбор сайтов ----------
 
-  let multiChosen = new Set(state.excluded);
+  let multiChosen = new Set<string>(state.excluded);
 
-  const multiSelection = () => Array.from(multiChosen);
+  const multiSelection = (): string[] => Array.from(multiChosen);
 
-  function multiSelectField(label, hintText) {
+  function multiSelectField(label: string, hintText: string): HTMLElement {
     const field = document.createElement('div');
     field.className = 'tjx-field';
 
@@ -468,15 +504,14 @@ export function openPanel(info, initialTab) {
     button.setAttribute('aria-haspopup', 'listbox');
     button.setAttribute('aria-expanded', 'false');
 
-    const value = document.createElement('span');
-    value.className = 'tjx-dd__value';
+    const valueNode = document.createElement('span');
+    valueNode.className = 'tjx-dd__value';
 
     const chevron = document.createElement('span');
     chevron.className = 'tjx-dd__chevron';
     chevron.setAttribute('aria-hidden', 'true');
 
-    button.appendChild(value);
-    button.appendChild(chevron);
+    button.append(valueNode, chevron);
 
     const list = document.createElement('div');
     list.className = 'tjx-dd__list tjx-ms__list';
@@ -495,10 +530,10 @@ export function openPanel(info, initialTab) {
     searchWrap.appendChild(query);
     list.appendChild(searchWrap);
 
-    const filtered = [];
-    let floating = null;
+    const filtered: { option: HTMLElement; haystack: string }[] = [];
+    let floating: FloatingApi | null = null;
 
-    const applyFilter = () => {
+    const applyFilter = (): void => {
       const needle = query.value.trim().toLowerCase();
       for (const { option, haystack } of filtered) {
         option.classList.toggle('is-filtered', needle.length > 0 && !haystack.includes(needle));
@@ -509,15 +544,17 @@ export function openPanel(info, initialTab) {
 
     query.addEventListener('input', applyFilter);
 
-    const paint = () => {
-      const count = multiChosen.size;
-      value.textContent = count
-        ? t('settings.excludedCount', { n: count })
+    const paint = (): void => {
+      const size = multiChosen.size;
+      valueNode.textContent = size
+        ? t('settings.excludedCount', { n: size })
         : t('settings.excludedNone');
-      button.classList.toggle('is-filled', count > 0);
+      button.classList.toggle('is-filled', size > 0);
     };
 
-    for (const site of [...ALL_SITES].sort((a, b) => a.name.localeCompare(b.name))) {
+    const sortedSites: Site[] = [...ALL_SITES].sort((a, b) => a.name.localeCompare(b.name));
+
+    for (const site of sortedSites) {
       const option = document.createElement('label');
       option.className = 'tjx-ms__option';
 
@@ -540,9 +577,7 @@ export function openPanel(info, initialTab) {
         paint();
       });
 
-      option.appendChild(box);
-      option.appendChild(name);
-      option.appendChild(meta);
+      option.append(box, name, meta);
       list.appendChild(option);
 
       filtered.push({
@@ -551,7 +586,7 @@ export function openPanel(info, initialTab) {
       });
     }
 
-    const close = () => {
+    const close = (): void => {
       if (!select.classList.contains('is-open')) return;
       select.classList.remove('is-open');
       button.setAttribute('aria-expanded', 'false');
@@ -564,16 +599,16 @@ export function openPanel(info, initialTab) {
       document.removeEventListener('pointerdown', onDocumentPointer, true);
     };
 
-    function onDocumentPointer(event) {
+    function onDocumentPointer(event: PointerEvent): void {
       if (!select.isConnected) {
         close();
         return;
       }
-      if (select.contains(event.target) || list.contains(event.target)) return;
+      if (select.contains(event.target as Node) || list.contains(event.target as Node)) return;
       close();
     }
 
-    const open = () => {
+    const open = (): void => {
       if (select.classList.contains('is-open')) return;
       select.classList.add('is-open');
       button.setAttribute('aria-expanded', 'true');
@@ -588,7 +623,7 @@ export function openPanel(info, initialTab) {
       else open();
     });
 
-    query.addEventListener('keydown', (event) => {
+    query.addEventListener('keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       if (query.value) {
@@ -600,7 +635,7 @@ export function openPanel(info, initialTab) {
       button.focus({ preventScroll: true });
     });
 
-    list.addEventListener('keydown', (event) => {
+    list.addEventListener('keydown', (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.stopPropagation();
       close();
@@ -609,13 +644,11 @@ export function openPanel(info, initialTab) {
 
     paint();
 
-    select.appendChild(button);
-    select.appendChild(list);
+    select.append(button, list);
 
     const wrap = document.createElement('div');
     wrap.appendChild(field);
-    field.appendChild(caption);
-    field.appendChild(select);
+    field.append(caption, select);
 
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
@@ -627,14 +660,20 @@ export function openPanel(info, initialTab) {
 
   // ---------- настройки ----------
 
-  function renderSettings() {
+  function renderSettings(): void {
     setStatus('', '');
 
     const form = document.createElement('form');
     form.className = 'tjx-settings';
     form.autocomplete = 'off';
 
-    const field = (label, name, type, value, placeholder) => {
+    const field = (
+      label: string,
+      name: string,
+      type: string,
+      value: string,
+      placeholder?: string
+    ): HTMLElement => {
       const wrap = document.createElement('label');
       wrap.className = 'tjx-field';
 
@@ -649,8 +688,7 @@ export function openPanel(info, initialTab) {
       input.placeholder = placeholder || '';
       input.spellcheck = false;
 
-      wrap.appendChild(caption);
-      wrap.appendChild(input);
+      wrap.append(caption, input);
       return wrap;
     };
 
@@ -690,7 +728,7 @@ export function openPanel(info, initialTab) {
       '<span class="tj-toggle__label">' + t('common.on') + '</span>';
 
     let checkOn = state.checkStatus;
-    const paintCheck = () => {
+    const paintCheck = (): void => {
       checkToggle.setAttribute('aria-checked', checkOn ? 'true' : 'false');
       checkToggle.classList.toggle('is-on', checkOn);
     };
@@ -701,8 +739,7 @@ export function openPanel(info, initialTab) {
       paintCheck();
     });
 
-    checkWrap.appendChild(checkLabel);
-    checkWrap.appendChild(checkToggle);
+    checkWrap.append(checkLabel, checkToggle);
     form.appendChild(checkWrap);
 
     const checkHint = document.createElement('p');
@@ -749,18 +786,19 @@ export function openPanel(info, initialTab) {
       render();
     });
 
-    actions.appendChild(save);
-    actions.appendChild(cancel);
+    actions.append(save, cancel);
     form.appendChild(actions);
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
 
+      const controls = form.elements as unknown as Record<string, HTMLInputElement>;
+
       setLang(langValue);
-      setBase(form.elements.base.value);
-      setKey(form.elements.key.value);
-      setTraktKey(form.elements.traktKey.value);
-      setTmdbKey(form.elements.tmdbKey.value);
+      setBase(controls.base.value);
+      setKey(controls.key.value);
+      setTraktKey(controls.traktKey.value);
+      setTmdbKey(controls.tmdbKey.value);
       setExcluded(multiSelection());
       setCheckStatus(checkOn);
 
@@ -777,14 +815,15 @@ export function openPanel(info, initialTab) {
     count.textContent = 'localStorage';
 
     // фокус в первое незаполненное поле
-    const target = form.elements[state.key ? 'base' : 'key'];
+    const controls = form.elements as unknown as Record<string, HTMLInputElement>;
+    const target = controls[state.key ? 'base' : 'key'];
     target.focus();
     target.select();
   }
 
   // ---------- вкладка Jackett ----------
 
-  function renderJackett() {
+  function renderJackett(): void {
     const query = input.value.trim();
     if (!query) return;
 
@@ -799,7 +838,8 @@ export function openPanel(info, initialTab) {
       if (!isPanelOpen() || tab !== 'jackett') return;
 
       if (error) {
-        const message = error.code ? t(error.code) : error.message;
+        const code = (error as Error & { code?: string }).code;
+        const message = code ? t(code) : error.message;
         setStatus(message + ' — ' + t('status.checkAddress', { base: state.base }), 'error');
         return;
       }
@@ -809,12 +849,13 @@ export function openPanel(info, initialTab) {
         return;
       }
 
-      let items;
+      let items: JackettRelease[];
 
       try {
         items = parseResponse(xml);
       } catch (parseError) {
-        setStatus(t('status.parseError', { error: parseError.message }), 'error');
+        const detail = parseError instanceof Error ? parseError.message : String(parseError);
+        setStatus(t('status.parseError', { error: detail }), 'error');
         return;
       }
 
@@ -829,7 +870,7 @@ export function openPanel(info, initialTab) {
     });
   }
 
-  const ORDERS = {
+  const ORDERS: Record<SortOrder, (a: JackettRelease, b: JackettRelease) => number> = {
     seeds: (a, b) => b.seeders - a.seeders,
     peers: (a, b) => b.peers - a.peers,
     size: (a, b) => b.size - a.size,
@@ -838,65 +879,63 @@ export function openPanel(info, initialTab) {
   };
 
   /** Рисует выбранные раздачи в текущем порядке (по умолчанию — по сидам). */
-  function paintResults(items) {
+  function paintResults(items: JackettRelease[]): void {
     const compare = ORDERS[order] || ORDERS.seeds;
     const sorted = items.slice().sort(compare);
     const shown = sorted.slice(0, 150);
     const fragment = document.createDocumentFragment();
 
-      for (const item of shown) {
-        const row = document.createElement('div');
-        row.className = 'tjx-row';
+    for (const item of shown) {
+      const row = document.createElement('div');
+      row.className = 'tjx-row';
 
-        const main = document.createElement('div');
-        main.className = 'tjx-row-main';
+      const main = document.createElement('div');
+      main.className = 'tjx-row-main';
 
-        const title = document.createElement('div');
-        title.className = 'tjx-title';
-        title.textContent = item.title; // чужой текст — только textContent
-        title.title = item.title;
+      const title = document.createElement('div');
+      title.className = 'tjx-title';
+      title.textContent = item.title; // чужой текст — только textContent
+      title.title = item.title;
 
-        const meta = document.createElement('div');
-        meta.className = 'tjx-meta';
-        const parts = [];
-        if (item.indexer) parts.push(item.indexer);
-        parts.push(formatSize(item.size));
-        parts.push(item.seeders + '↑ ' + item.peers + '↓');
-        meta.textContent = parts.join(' · ');
+      const meta = document.createElement('div');
+      meta.className = 'tjx-meta';
+      const parts: string[] = [];
+      if (item.indexer) parts.push(item.indexer);
+      parts.push(formatSize(item.size));
+      parts.push(item.seeders + '↑ ' + item.peers + '↓');
+      meta.textContent = parts.join(' · ');
 
-        main.appendChild(title);
-        main.appendChild(meta);
+      main.append(title, meta);
 
-        const actions = document.createElement('div');
-        actions.className = 'tjx-actions';
+      const actions = document.createElement('div');
+      actions.className = 'tjx-actions';
 
-        if (item.magnet) {
-          const magnet = document.createElement('a');
-          magnet.className = 'tjx-act';
-          magnet.href = item.magnet;
-          magnet.textContent = 'magnet';
-          magnet.title = t('item.openMagnet');
-          actions.appendChild(magnet);
-        }
-
-        if (item.download) {
-          const download = document.createElement('a');
-          download.className = 'tjx-act tjx-act-dl';
-          download.href = item.download;
-          download.textContent = '↓';
-          download.title = t('item.downloadTorrent');
-          actions.appendChild(download);
-        }
-
-        actions.querySelectorAll('a').forEach((link) => {
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-        });
-
-        row.appendChild(main);
-        row.appendChild(actions);
-        fragment.appendChild(row);
+      if (item.magnet) {
+        const magnet = document.createElement('a');
+        magnet.className = 'tjx-act';
+        magnet.href = item.magnet;
+        magnet.textContent = 'magnet';
+        magnet.title = t('item.openMagnet');
+        actions.appendChild(magnet);
       }
+
+      if (item.download) {
+        const download = document.createElement('a');
+        download.className = 'tjx-act tjx-act-dl';
+        download.href = item.download;
+        download.textContent = '↓';
+        download.title = t('item.downloadTorrent');
+        actions.appendChild(download);
+      }
+
+      actions.querySelectorAll('a').forEach((link) => {
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      });
+
+      row.append(main, actions);
+      fragment.appendChild(row);
+    }
 
     body.replaceChildren(fragment);
     setStatus(t('status.done'), 'ok');
@@ -908,19 +947,19 @@ export function openPanel(info, initialTab) {
 
   // ---------- вкладка сайтов ----------
 
-  let sitesObserver;
+  let sitesObserver: IntersectionObserver | null = null;
 
   /**
    * Проверяет доступность сайта только когда он показался в прокрутке.
    * Без IntersectionObserver (старые менеджеры) проверяем всё сразу, как раньше.
    */
-  function watchVisibleSites(list) {
+  function watchVisibleSites(list: HTMLElement): void {
     if (sitesObserver) sitesObserver.disconnect();
 
-    const items = Array.from(list.children).filter((item) => item.checkSite);
+    const items = (Array.from(list.children) as SiteButton[]).filter((item) => item.checkSite);
 
     if (typeof IntersectionObserver !== 'function') {
-      items.forEach((item) => item.checkSite());
+      items.forEach((item) => item.checkSite?.());
       return;
     }
 
@@ -928,17 +967,17 @@ export function openPanel(info, initialTab) {
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          sitesObserver.unobserve(entry.target);
-          entry.target.checkSite();
+          sitesObserver?.unobserve(entry.target);
+          (entry.target as SiteButton).checkSite?.();
         }
       },
       { root: body, rootMargin: '120px' }
     );
 
-    items.forEach((item) => sitesObserver.observe(item));
+    items.forEach((item) => sitesObserver?.observe(item));
   }
 
-  function renderSites() {
+  function renderSites(): void {
     setStatus(t('status.sitesHint'), 'hint');
 
     body.innerHTML = '';
@@ -950,7 +989,7 @@ export function openPanel(info, initialTab) {
     renderSitesBody();
   }
 
-  function chipButton(label, active, onClick) {
+  function chipButton(label: string, active: boolean, onClick: () => void): HTMLButtonElement {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'tjx-chip' + (active ? ' is-active' : '');
@@ -960,7 +999,7 @@ export function openPanel(info, initialTab) {
   }
 
   // перерисовываем фильтры и список внутри контейнера, окно не пересоздаём
-  function renderSitesBody() {
+  function renderSitesBody(): void {
     const box = body.querySelector('.tjx-sitesbox');
     if (!box) return;
 
@@ -973,8 +1012,12 @@ export function openPanel(info, initialTab) {
         (filters.cat === 'all' || site.cat === filters.cat)
     );
 
-    // «Все» + значения фильтра; titles — подписи для языков (RU/EN/Raw)
-    const chipRow = (key, values, titles) => {
+    // «Все» + значения фильтра; titles — подписи для языков (RU/EN/FMHY)
+    const chipRow = (
+      key: keyof Filters,
+      values: readonly string[],
+      titles?: Record<string, string>
+    ): HTMLElement => {
       const row = document.createElement('div');
       row.className = 'tjx-chips';
 
@@ -1007,10 +1050,11 @@ export function openPanel(info, initialTab) {
     list.className = 'tjx-sites';
 
     for (const site of visible) {
-      const button = document.createElement('button');
+      const button = document.createElement('button') as SiteButton;
       button.type = 'button';
       button.className = 'tjx-site';
-      button.title = siteUrl(site, query);
+      const target = siteUrl(site, query);
+      button.title = target;
 
       const head = document.createElement('span');
       head.className = 'tjx-site-name';
@@ -1044,9 +1088,7 @@ export function openPanel(info, initialTab) {
       cat.textContent =
         (LANG_TITLES[site.lang] || site.lang) + ' · ' + site.section + ' · ' + site.cat;
 
-      button.appendChild(head);
-      button.appendChild(cat);
-      const target = siteUrl(site, query);
+      button.append(head, cat);
 
       // знаем, что сайт закрывается заголовками, — рамку не показываем вовсе
       if (cachedEmbed(target) === 'blocked') {

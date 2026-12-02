@@ -10,6 +10,7 @@
  */
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { SourceSection, SourceSite } from '../src/types.ts';
 
 export const FMHY_URL = 'https://fmhy.net/video';
 export const FMHY_FILE = fileURLToPath(new URL('../src/data/fmhy-sources.json', import.meta.url));
@@ -112,10 +113,27 @@ const CARTOON_WORDS = [
   'boomerang'
 ];
 
-/** @returns {'General'|'Anime'|'Asian Drama'|'Cartoon'} */
-export function classifyContent(name, host = '') {
+export type ContentSection = 'General' | 'Anime' | 'Asian Drama' | 'Cartoon';
+
+/** Разобранный пункт FMHY. */
+export interface FmhySite {
+  section: ContentSection;
+  cat: string;
+  name: string;
+  link: string;
+  host: string;
+}
+
+/** Чем закончилось обновление базы. */
+export interface RefreshResult {
+  updated: boolean;
+  count: number;
+  error?: string;
+}
+
+export function classifyContent(name: string, host = ''): ContentSection {
   const haystack = String(name + ' ' + host).toLowerCase();
-  const has = (words) => words.some((word) => haystack.includes(word));
+  const has = (words: string[]): boolean => words.some((word) => haystack.includes(word));
 
   if (has(ANIME_WORDS)) return 'Anime';
   if (ANIME_PREFIX.test(haystack) && !haystack.includes('animation')) return 'Anime';
@@ -127,7 +145,7 @@ export function classifyContent(name, host = '') {
 
 const ZERO_WIDTH = /[\u200b-\u200f\u2060\ufeff]/g;
 
-function cleanName(raw) {
+function cleanName(raw: string): string {
   let name = raw
     .replace(ZERO_WIDTH, '')
     .replace(/<[^>]+>/g, '')
@@ -149,21 +167,18 @@ function cleanName(raw) {
   return name;
 }
 
-function hostOf(url) {
+function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
-  } catch (error) {
+  } catch {
     return '';
   }
 }
 
-/**
- * @param {string} html — разметка fmhy.net/video
- * @returns {{section: string, cat: string, name: string, link: string, host: string}[]}
- */
-export function parseFmhy(html) {
+/** Разбирает разметку fmhy.net/video в плоский список сайтов. */
+export function parseFmhy(html: string): FmhySite[] {
   const source = String(html || '');
-  const result = [];
+  const result: FmhySite[] = [];
   const seenHosts = new Set();
   const seenNames = new Set();
 
@@ -194,7 +209,13 @@ export function parseFmhy(html) {
 
       seenHosts.add(host);
       seenNames.add(key);
-      result.push({ section: classifyContent(name, host), cat: CAT_BY_ID.get(id), name, link, host });
+      result.push({
+        section: classifyContent(name, host),
+        cat: CAT_BY_ID.get(id) || 'Online',
+        name,
+        link,
+        host
+      });
     }
   }
 
@@ -202,17 +223,17 @@ export function parseFmhy(html) {
 }
 
 /** Группирует плоский список в формат базы: раздел → категория → сайт. */
-export function toSources(sites) {
-  const groups = new Map();
+export function toSources(sites: FmhySite[]): SourceSection[] {
+  const groups = new Map<string, Map<string, SourceSite[]>>();
 
   for (const site of sites) {
     if (!groups.has(site.section)) groups.set(site.section, new Map());
-    const cats = groups.get(site.section);
+    const cats = groups.get(site.section) as Map<string, SourceSite[]>;
     if (!cats.has(site.cat)) cats.set(site.cat, []);
-    cats.get(site.cat).push({ name: site.name, link: site.link });
+    (cats.get(site.cat) as SourceSite[]).push({ name: site.name, link: site.link });
   }
 
-  const rank = (order, value) => {
+  const rank = (order: string[], value: string): number => {
     const index = order.indexOf(value);
     return index < 0 ? 99 : index;
   };
@@ -230,7 +251,7 @@ export function toSources(sites) {
     }));
 }
 
-export function isFresh(file, maxAgeMs = 6 * 60 * 60 * 1000) {
+export function isFresh(file: string, maxAgeMs = 6 * 60 * 60 * 1000): boolean {
   try {
     return existsSync(file) && Date.now() - statSync(file).mtimeMs < maxAgeMs;
   } catch (error) {
@@ -238,7 +259,7 @@ export function isFresh(file, maxAgeMs = 6 * 60 * 60 * 1000) {
   }
 }
 
-async function download(url) {
+async function download(url: string): Promise<string> {
   const controller =
     typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined;
 
@@ -256,7 +277,15 @@ async function download(url) {
  * Обновляет src/data/fmhy-sources.json по живому сайту.
  * Сеть недоступна или файл свежий — оставляем то, что уже лежит в репозитории.
  */
-export async function refreshFmhy({ log = console.log, force = false, maxAgeMs } = {}) {
+export async function refreshFmhy({
+  log = console.log,
+  force = false,
+  maxAgeMs
+}: {
+  log?: (message: string) => void;
+  force?: boolean;
+  maxAgeMs?: number;
+} = {}): Promise<RefreshResult> {
   if (!force && isFresh(FMHY_FILE, maxAgeMs)) {
     log('fmhy: свежий список из кэша, сеть не трогаем');
     return { updated: false, count: 0 };
@@ -273,15 +302,17 @@ export async function refreshFmhy({ log = console.log, force = false, maxAgeMs }
 
     return { updated: true, count: sites.length };
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
     if (existsSync(FMHY_FILE)) {
-      log(`fmhy: не обновили (${error.message}), остаётся прежний список`);
-      return { updated: false, count: 0, error: error.message };
+      log(`fmhy: не обновили (${message}), остаётся прежний список`);
+      return { updated: false, count: 0, error: message };
     }
 
     // файла нет (свежий клон): пишем пустой каталог, чтобы сборка не падала
     writeFileSync(FMHY_FILE, '[]\n', 'utf8');
-    log(`fmhy: не обновили (${error.message}), каталог пуст до следующей сборки`);
+    log(`fmhy: не обновили (${message}), каталог пуст до следующей сборки`);
 
-    return { updated: false, count: 0, error: error.message };
+    return { updated: false, count: 0, error: message };
   }
 }

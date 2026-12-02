@@ -1,5 +1,5 @@
 /**
- * Unit-тесты всех скриптов хаба: scripts/<имя>/test/*.test.mjs.
+ * Unit-тесты всех скриптов хаба: scripts/<имя>/test/*.test.ts.
  *
  * Запускает один `node --test` на весь набор файлов — отчёт общий, падение
  * любого теста даёт ненулевой код возврата.
@@ -22,7 +22,7 @@ function collect(dir, out = []) {
   for (const entry of entries) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) collect(path, out);
-    else if (entry.name.endsWith('.test.mjs')) out.push(path);
+    else if (entry.name.endsWith('.test.ts')) out.push(path);
   }
   return out;
 }
