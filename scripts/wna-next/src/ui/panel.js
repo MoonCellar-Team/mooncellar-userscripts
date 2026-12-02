@@ -61,7 +61,14 @@ export function openPanel(info, initialTab) {
     '  </div>',
     '  <div class="tjx-header">',
     '    <div class="tjx-alias">',
-    '      <select class="tjx-input tjx-alias-select" aria-label="' + t('alias.title') + '"></select>',
+    '      <div class="tjx-dd tjx-alias-select">',
+    '        <button class="tjx-dd__button" type="button" aria-haspopup="listbox"' +
+      ' aria-expanded="false" aria-label="' + t('alias.title') + '">',
+    '          <span class="tjx-dd__value"></span>',
+    '          <span class="tjx-dd__chevron" aria-hidden="true"></span>',
+    '        </button>',
+    '        <div class="tjx-dd__list" role="listbox"></div>',
+    '      </div>',
     '      <div class="tjx-absolute">',
     '        <span class="tjx-absolute-label">' + t('alias.absolute') + '</span>',
     '        <button class="tj-toggle" type="button" role="switch" aria-checked="false"' +
@@ -75,7 +82,10 @@ export function openPanel(info, initialTab) {
     '    <div class="tjx-search">',
     '      <input class="tjx-query" type="text" spellcheck="false" />',
     '      <button class="tjx-btn tjx-btn-primary tjx-search-btn" type="button">' +
-      t('common.find') + '</button>',
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"' +
+      ' focusable="false" fill="none" stroke="currentColor" stroke-width="2"' +
+      ' stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/>' +
+      '<path d="M15.4 15.4 20.5 20.5"/></svg></button>',
     '    </div>',
     '    <div class="tjx-status"></div>',
     '  </div>',
@@ -97,6 +107,9 @@ export function openPanel(info, initialTab) {
   const count = shell.querySelector('.tjx-count');
   const external = shell.querySelector('.tjx-ext');
   const aliasSelect = shell.querySelector('.tjx-alias-select');
+  const aliasButton = aliasSelect.querySelector('.tjx-dd__button');
+  const aliasValue = aliasSelect.querySelector('.tjx-dd__value');
+  const aliasList = aliasSelect.querySelector('.tjx-dd__list');
   const absoluteLabel = shell.querySelector('.tjx-absolute');
   const absoluteToggle = absoluteLabel.querySelector('.tj-toggle');
 
@@ -116,22 +129,67 @@ export function openPanel(info, initialTab) {
     absoluteLabel.classList.add('tjx-hidden');
   }
 
-  const fillAliases = (titles, keep) => {
-    aliasSelect.replaceChildren();
+  let titles = [info.title];
+
+  const setAlias = (title) => {
+    aliasValue.textContent = title;
+    aliasValue.title = title;
+    aliasList.querySelectorAll('.tjx-dd__option').forEach((option) => {
+      const selected = option.dataset.title === title;
+      option.classList.toggle('is-selected', selected);
+      option.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  };
+
+  const closeAlias = () => {
+    aliasSelect.classList.remove('is-open');
+    aliasButton.setAttribute('aria-expanded', 'false');
+  };
+
+  const fillAliases = (next, keep) => {
+    titles = next;
+    aliasList.replaceChildren();
 
     for (const title of titles) {
-      const option = document.createElement('option');
-      option.value = title;
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.className = 'tjx-dd__option';
+      option.dataset.title = title;
+      option.setAttribute('role', 'option');
       option.textContent = title;
-      aliasSelect.appendChild(option);
+      option.addEventListener('click', () => {
+        setAlias(title);
+        closeAlias();
+        queryTouched = true;
+        rebuild();
+      });
+      aliasList.appendChild(option);
     }
 
-    aliasSelect.value = titles.includes(keep) ? keep : titles[0] || info.title;
+    aliasSelect.classList.toggle('is-disabled', titles.length < 2);
+    setAlias(titles.includes(keep) ? keep : titles[0] || info.title);
   };
+
+  const currentAlias = () => aliasValue.textContent || info.title;
+
+  aliasButton.addEventListener('click', () => {
+    if (titles.length < 2) return;
+
+    const open = aliasSelect.classList.toggle('is-open');
+    aliasButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+
+  document.addEventListener('click', (event) => {
+    if (!aliasSelect.contains(event.target)) closeAlias();
+  });
+
+  aliasButton.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') closeAlias();
+  });
 
   const rebuild = () => {
     input.value = composeQuery({
-      title: aliasSelect.value || info.title,
+      title: currentAlias(),
       kind: info.kind,
       season: info.season,
       episode: info.episode,
@@ -141,11 +199,6 @@ export function openPanel(info, initialTab) {
   };
 
   fillAliases([info.title], info.title);
-
-  aliasSelect.addEventListener('change', () => {
-    queryTouched = true;
-    rebuild();
-  });
 
   const isAbsolute = () => absoluteToggle.getAttribute('aria-checked') === 'true';
 
@@ -171,12 +224,12 @@ export function openPanel(info, initialTab) {
         if (!document.body.contains(shell)) return;
 
         absoluteNumber = data.absolute;
-        fillAliases([info.title, ...data.titles], aliasSelect.value || info.title);
+        fillAliases([info.title, ...data.titles], currentAlias());
 
         if (!queryTouched) rebuild();
       })
       .catch(() => {
-        aliasSelect.title = t('alias.unavailable');
+        aliasButton.title = t('alias.unavailable');
       });
   };
 

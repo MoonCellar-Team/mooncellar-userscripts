@@ -146,6 +146,7 @@ const server = createServer((request, response) => {
 
       // альтернативные названия и абсолютная нумерация
       const aliasSelect = document.querySelector('.tjx-alias-select');
+      const aliasButton = aliasSelect.querySelector('.tjx-dd__button');
       const absoluteToggle = document.querySelector('.tjx-absolute .tj-toggle');
       // бренд: логотип в шапке окна и акцент из палитры MoonCellar
       const brandImg = document.querySelector('.tjx-brand-img');
@@ -154,24 +155,35 @@ const server = createServer((request, response) => {
         accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).backgroundColor
       };
 
+      // кастомный дропдаун: открываем и выбираем вариант кликом, как пользователь
+      const pick = async (title) => {
+        aliasButton.click();
+        await wait(50);
+        const option = [...aliasSelect.querySelectorAll('.tjx-dd__option')]
+          .find((node) => node.dataset.title === title);
+        if (!option) throw new Error('нет варианта ' + title);
+        option.click();
+        await wait(50);
+      };
+
       const alias = {
-        options: [...aliasSelect.options].map((option) => option.value),
+        options: [...aliasSelect.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.title),
         hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden'),
         role: absoluteToggle && absoluteToggle.getAttribute('role'),
         checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
       };
 
-      aliasSelect.value = 'Mobland Town';
-      aliasSelect.dispatchEvent(new Event('change'));
+      await pick('Mobland Town');
       alias.afterSelect = document.querySelector('.tjx-query').value;
+      alias.openState = document.querySelector('.tjx-dd.is-open') === null;
+      alias.ariaExpanded = aliasButton.getAttribute('aria-expanded');
 
       absoluteToggle.click();
       alias.checkedAfter = absoluteToggle.getAttribute('aria-checked');
       alias.afterAbsolute = document.querySelector('.tjx-query').value;
 
       // возвращаем основной вариант: дальше проверяется обычный запрос
-      aliasSelect.value = 'Mobland';
-      aliasSelect.dispatchEvent(new Event('change'));
+      await pick('Mobland');
       absoluteToggle.click();
       alias.checkedReset = absoluteToggle.getAttribute('aria-checked');
 
@@ -232,7 +244,8 @@ const server = createServer((request, response) => {
         tab: document.querySelector('.tjx-block').dataset.tab,
         rows: document.querySelectorAll('.tjx-row').length,
         status: document.querySelector('.tjx-status').textContent,
-        label: document.querySelector('.tjx-search-btn').textContent
+        label: document.querySelector('.tjx-search-btn').textContent.trim(),
+        icon: !!document.querySelector('.tjx-search-btn svg')
       };
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
@@ -324,6 +337,8 @@ if (!match || !match[1].trim()) {
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
   check(result.alias.role === 'switch', 'переключатель Absolute не в роли switch');
   check(result.alias.checkedBefore === 'false', 'Absolute по умолчанию включён');
+  check(result.alias.openState && result.alias.ariaExpanded === 'false',
+    'дропдаун не закрывается после выбора');
   check(result.alias.checkedAfter === 'true' && result.alias.checkedReset === 'false',
     'тугл Absolute не переключается');
   check(result.brand.accent === 'rgb(105, 81, 238)', 'акцент не из палитры: ' + result.brand.accent);
