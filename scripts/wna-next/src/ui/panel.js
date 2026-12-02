@@ -14,7 +14,7 @@ import {
   setCheckStatus
 } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
-import { createDropdown } from './dropdown.js';
+import { closeAllDropdowns, createDropdown } from './dropdown.js';
 import { composeQuery, normalizeTitle } from '../core/query.js';
 import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
@@ -43,6 +43,7 @@ export function isPanelOpen() {
 }
 
 export function closePanel() {
+  closeAllDropdowns();
   closeFrame();
 
   const element = document.getElementById(PANEL_ID);

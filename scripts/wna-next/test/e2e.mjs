@@ -221,12 +221,15 @@ const server = createServer((request, response) => {
       const normalizeBtn = document.querySelector('.tjx-normalize');
       // порядок результатов — тоже универсальный дропдаун
       const orderSelect = document.querySelector('.tjx-dd[data-name="order"]');
+      // список дропдауна при открытии уезжает порталом в body — ищем по data-name
+      const ddOptions = (host) => {
+        const selector = '.tjx-dd__list[data-name="' + (host.dataset.name || '') + '"] .tjx-dd__option';
+        return [...document.querySelectorAll(selector)];
+      };
       const pickIn = async (host, label) => {
         host.querySelector('.tjx-dd__button').click();
         await wait(50);
-        const option = [...host.querySelectorAll('.tjx-dd__option')].find(
-          (item) => item.textContent.trim() === label
-        );
+        const option = ddOptions(host).find((item) => item.textContent.trim() === label);
         option.click();
         await wait(120);
       };
@@ -241,20 +244,19 @@ const server = createServer((request, response) => {
       const pick = async (title) => {
         // названия подгружаются асинхронно — ждём появления нужного варианта
         for (let attempt = 0; attempt < 12; attempt += 1) {
-          if ([...aliasSelect.querySelectorAll('.tjx-dd__option')].some((n) => n.dataset.value === title)) break;
+          if (ddOptions(aliasSelect).some((n) => n.dataset.value === title)) break;
           await wait(100);
         }
         aliasButton.click();
         await wait(50);
-        const option = [...aliasSelect.querySelectorAll('.tjx-dd__option')]
-          .find((node) => node.dataset.value === title);
-        if (!option) throw new Error('нет варианта ' + title + ' (вариантов: ' + aliasSelect.querySelectorAll('.tjx-dd__option').length + ')');
+        const option = ddOptions(aliasSelect).find((node) => node.dataset.value === title);
+        if (!option) throw new Error('нет варианта ' + title + ' (вариантов: ' + ddOptions(aliasSelect).length + ')');
         option.click();
         await wait(50);
       };
 
       const alias = {
-        options: [...aliasSelect.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.value),
+        options: ddOptions(aliasSelect).map((node) => node.dataset.value),
         hidden: absoluteToggle.closest('.tjx-opts-row').classList.contains('tjx-hidden'),
         role: absoluteToggle && absoluteToggle.getAttribute('role'),
         checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
@@ -459,7 +461,7 @@ const server = createServer((request, response) => {
       fallbackCard.click();
       await wait(1200);
       const fallback = {
-        options: [...document.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.title),
+        options: [...document.querySelectorAll('.tjx-dd__list[data-name="alias"] .tjx-dd__option')].map((node) => node.dataset.value),
         hint: document.querySelector('.tjx-dd__button').getAttribute('title'),
         query: document.querySelector('.tjx-query').value
       };
