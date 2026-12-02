@@ -7,7 +7,7 @@
  *   3. строки сортируются по сидам, magnet/размер/индексатор на месте;
  *   4. вкладка «Сайты» показывает базу и подставляет запрос в ссылку.
  *
- * Запуск: node build.mjs && node test/e2e.mjs
+ * Запуск: pnpm build && node scripts/wna-next/test/e2e.mjs
  * Нужен google-chrome в PATH (или CHROME=/путь).
  */
 import { spawn } from 'node:child_process';
@@ -17,7 +17,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const BUNDLE = new URL('../dist/wna-next.user.js', import.meta.url).pathname;
+const BUNDLE = new URL('../../../dist/wna-next.user.js', import.meta.url).pathname;
 const CHROME = process.env.CHROME || 'google-chrome';
 
 const TORZNAB = `<?xml version="1.0" encoding="UTF-8"?>

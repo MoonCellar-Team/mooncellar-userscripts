@@ -5,53 +5,81 @@
 
 ## Что это
 
-Userscript для Trakt: кнопка на карточке эпизода/фильма → поиск в Jackett или
-на сайте из базы во встроенном iframe. Собирается в один файл `dist/wna-next.user.js`.
+Хаб userscript'ов команды MoonCellar. Каждый скрипт живёт в своей папке
+`scripts/<имя>/`, имя папки = имя артефакта `dist/<имя>.user.js`. Сборка общая:
+`pnpm build` собирает все скрипты разом.
 
-Имя проекта — **Trakt Watch Now Alternative - Next**, `@name` в шапке — короткое
-**WNA-Next**. Артефакт, пакет и ключи localStorage остаются `wna-next`.
+Сейчас в хабе один скрипт — `wna-next`: **Trakt Watch Now Alternative - Next**
+(`@name` — короткое **WNA-Next**). Кнопка на карточке эпизода/фильма Trakt ведёт
+в Jackett или на сайт из базы во встроенном iframe.
 
 ## Команды
 
+Запускаются из корня хаба.
+
 ```bash
 pnpm install     # один раз; esbuild — единственная зависимость
-pnpm build       # сборка в dist/wna-next.user.js
-pnpm dev         # watch-сборка (sourcemap inline, для отладки в браузере)
-pnpm test        # unit-тесты: node --test test/*.test.mjs
-pnpm check       # сборка + unit + e2e (headless Chrome), обязательный перед коммитом
+pnpm build       # собрать все скрипты в dist/
+pnpm dev         # watch-сборка всех скриптов (sourcemap inline)
+pnpm test        # unit-тесты всех скриптов
+pnpm test:e2e    # сборка + e2e в headless Chrome
+pnpm check       # сборка + unit + e2e — обязательный прогон перед коммитом
 ```
 
-`pnpm check` — единственная проверка «всё живо»: она собирает бандл и гоняет e2e
-по собранному файлу, а не по исходникам.
+`pnpm check` — единственная проверка «всё живо»: она собирает бандлы и гоняет
+e2e по собранным файлам, а не по исходникам.
 
 ## Структура
 
 ```
-build.mjs                 esbuild: src/index.js → dist/wna-next.user.js
-src/meta.js               @-блок userscript (grants, matches) + шапка сборки
-src/index.js              точка входа: стили, меню, наблюдатель карточек
-src/core/settings.js      адрес Jackett и API key в localStorage
-src/core/query.js         pathname Trakt → поисковый запрос
-src/core/jackett.js       Torznab URL, запрос, разбор XML, размер, дашборд
-src/core/sites.js         база сайтов: импорт JSON, плоский список, URL поиска
-src/ui/panel.js           окно с двумя вкладками
-src/ui/frame.js           iframe-окно сайта (sandbox, warning, Esc)
-src/ui/card-button.js     вставка кнопки в карточку Trakt
-src/ui/styles.css         CSS (loader text, вставляется одним <style>)
-src/ui/styles.js          injectStyles()
-src/ui/toast.js           короткое сообщение
-src/data/*-sources.json   база сайтов (RU / EN / Raw)
-test/                     unit + e2e, фикстуры в e2e.mjs
-docs/                     архитектура, источники, тесты
+build.mjs                     сборка всех scripts/<имя>/ в dist/<имя>.user.js
+tools/run-tests.mjs           unit-тесты всех скриптов
+tools/run-e2e.mjs             e2e всех скриптов (последовательно)
+scripts/wna-next/             скрипт: package.json, src/, test/, docs/, README.md
+  src/meta.js                 @-блок userscript (grants, matches) + шапка сборки
+  src/index.js                точка входа: стили, меню, наблюдатель карточек
+  src/core/settings.js        адрес Jackett и API key в localStorage
+  src/core/query.js           pathname Trakt → поисковый запрос
+  src/core/jackett.js         Torznab URL, запрос, разбор XML, размер, дашборд
+  src/core/aliases.js         названия из Trakt/TMDB, абсолютный номер эпизода
+  src/core/sites.js           база сайтов: импорт JSON, плоский список, URL поиска
+  src/i18n/                   каталоги строк (en — исходный, ru — перевод)
+  src/ui/panel.js             окно с вкладками Jackett / Сайты / настройки
+  src/ui/frame.js             iframe-окно сайта (sandbox, warning, Esc)
+  src/ui/card-button.js       вставка кнопки в карточку Trakt
+  src/ui/styles.css           CSS (loader text, вставляется одним <style>)
+  src/data/*-sources.json     база сайтов (RU / EN / Raw)
+  test/                       unit + e2e
+  docs/                       архитектура, источники, тесты, переводы
+dist/                         результаты сборки (в git не попадают)
 ```
 
-## Правила кода
+## Как добавить скрипт
 
-- **ESM, без сборщиков кроме esbuild.** Новую зависимость добавлять только если
-  без неё задача заметно хуже; runtime-зависимостей быть не должно — бандл
-  самоценный.
-- **Версия — только в `package.json`.** Шапку userscript собирает `build.mjs`
-  из `src/meta.js` + версии пакета; не дублировать версию в коде.
+1. Создать папку `scripts/<имя>/` с `src/meta.js` (экспорт `META` и
+   `buildHeader`), `src/index.js` и `package.json`, где `name` совпадает с
+   именем папки, а `version` — единственное место версии.
+2. `pnpm build` — сборщик сам найдёт папку и положит `dist/<имя>.user.js`.
+3. Тесты — `test/*.test.mjs`; при наличии `test/e2e.mjs` он подхватится
+   `pnpm test:e2e`.
+4. `README.md` скрипта — про установку и настройку; `docs/` — про устройство.
+
+Скрипты самостоятельны: перекрёстные импорты между `scripts/*` запрещены,
+общий код либо живёт внутри скрипта, либо выделяется в `scripts/_shared/`
+только когда нужен второму скрипту.
+
+## Общие правила
+
+- **ESM, без сборщиков кроме esbuild.** Зависимости — только `devDependencies`
+  в корне; runtime-зависимостей нет, бандл самоценный и ставится одним файлом.
+- **Версия — только в `scripts/<имя>/package.json`.** Шапку userscript собирает
+  `build.mjs` из `src/meta.js` + версии пакета; не дублировать версию в коде.
+- **Артефакт не коммитится.** `dist/` и `node_modules/` в `.gitignore`; собранный
+  файл отдаётся пользователю, а не хранится в git.
+- **Никаких `@require` и внешних CDN.** Всё, что нужно скрипту, лежит в его `src/`.
+
+## Правила `wna-next`
+
 - **Селекторы Trakt — только по `href`.** Классы Svelte хешированные
   (`svelte-il4e2t`), id меняются. Не привязываться к структуре карточки глубже
   поиска заголовка. Номер серии может отсутствовать в href — тогда он берётся
@@ -81,9 +109,9 @@ docs/                     архитектура, источники, тесты
 
 ## Тесты
 
-- Изменил `query.js` или `sites.js` — добавь/поправь unit-тест в `test/`.
+- Изменил логику запроса, названий или базы сайтов — добавь/поправь unit-тест.
 - Изменил DOM-взаимодействие (кнопка, панель, вкладки, iframe) — поправь
-  `test/e2e.mjs`, чтобы проверка была на собранном бандле.
+  `test/e2e.mjs` скрипта, чтобы проверка была на собранном бандле.
 - e2e требует `google-chrome` в PATH; путь можно задать `CHROME=/путь`.
 - Не «подгонять» тест под баг: если проверка падает — чинить код или честно
   менять ожидание с объяснением в коммите.
@@ -102,5 +130,5 @@ docs/                     архитектура, источники, тесты
   нужный grant — `GM_xmlhttpRequest` (CORS у Jackett).
 - Не включать минификацию: бандл читают и правят руками в менеджере скриптов.
 - Не переносить сюда серверную часть, сбор статистики, «рекомендации».
-- Не переименовывать ключи localStorage (`wna-next:base`, `wna-next:key`) —
-  у пользователей уже сохранены значения.
+- Не переименовывать ключи localStorage (`wna-next:base`, `wna-next:key`,
+  `wna-next:lang`) — у пользователей уже сохранены значения.

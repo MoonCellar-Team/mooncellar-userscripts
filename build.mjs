@@ -1,46 +1,80 @@
 /**
- * Сборка userscript-а: один файл dist/wna-next.user.js.
+ * Сборка всех userscript'ов хаба: scripts/<имя>/ → dist/<имя>.user.js.
  *
- *   node build.mjs           — разовая сборка
- *   node build.mjs --watch   — пересборка при изменении src/
+ *   node build.mjs           — собрать все скрипты
+ *   node build.mjs --watch   — пересборка при изменении scripts/
  *
- * Бандлер один — esbuild. Всё остальное (шапка, CSS, JSON) — его же
- * лоадеры и banner, отдельных плагинов нет.
+ * Имя скрипта — имя его папки в scripts/. Версия и описание берутся из
+ * scripts/<имя>/package.json, шапку собирает src/meta.js этого же скрипта.
+ * Новый скрипт достаточно положить папкой в scripts/ — build.mjs найдёт его сам.
  */
 import { build, context } from 'esbuild';
-import { readFile, mkdir } from 'node:fs/promises';
-import { META, buildHeader } from './src/meta.js';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const OUT_FILE = 'dist/wna-next.user.js';
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const SCRIPTS = join(ROOT, 'scripts');
+const DIST = join(ROOT, 'dist');
 const watch = process.argv.includes('--watch');
 
-const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-const header = buildHeader({ ...META, version: pkg.version });
+const names = (await readdir(SCRIPTS, { withFileTypes: true }))
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
 
-const options = {
-  entryPoints: ['src/index.js'],
-  outfile: OUT_FILE,
-  bundle: true,
-  format: 'iife',
-  target: ['chrome100', 'firefox115'],
-  charset: 'utf8',
-  banner: { js: header },
-  // CSS импортируется как строка и вставляется в <style> на старте
-  loader: { '.css': 'text' },
-  legalComments: 'none',
-  logLevel: 'info',
-  // userscript остаётся читаемым: его смотрят и правят руками в менеджере
-  minify: false,
-  sourcemap: watch ? 'inline' : false
-};
+if (!names.length) {
+  throw new Error(`в ${SCRIPTS} нет ни одной папки со скриптом`);
+}
 
-await mkdir('dist', { recursive: true });
+await mkdir(DIST, { recursive: true });
+
+async function scriptBuild(name) {
+  const dir = join(SCRIPTS, name);
+  const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+  const metaUrl = pathToFileURL(join(dir, 'src/meta.js')).href;
+  // в watch-режиме мета перечитывается, чтобы правка @name/@description
+  // не требовала перезапуска сборки
+  const { META, buildHeader } = await import(watch ? `${metaUrl}?v=${Date.now()}` : metaUrl);
+  const outfile = join(DIST, `${name}.user.js`);
+
+  return {
+    name,
+    version: pkg.version,
+    outfile,
+    options: {
+      entryPoints: [join(dir, 'src/index.js')],
+      outfile,
+      bundle: true,
+      format: 'iife',
+      target: ['chrome100', 'firefox115'],
+      charset: 'utf8',
+      banner: { js: buildHeader({ ...META, version: pkg.version }) },
+      // CSS импортируется как строка и вставляется в <style> на старте
+      loader: { '.css': 'text' },
+      legalComments: 'none',
+      logLevel: 'warning',
+      // userscript остаётся читаемым: его смотрят и правят руками в менеджере
+      minify: false,
+      sourcemap: watch ? 'inline' : false
+    }
+  };
+}
+
+const builds = [];
+for (const name of names) builds.push(await scriptBuild(name));
+
+const outName = (item) => item.outfile.slice(ROOT.length + 1);
 
 if (watch) {
-  const ctx = await context(options);
-  await ctx.watch();
-  console.log(`[wna-next] смотрю src/, пишу ${OUT_FILE}`);
+  for (const item of builds) {
+    const ctx = await context(item.options);
+    await ctx.watch();
+  }
+  console.log(`[hub] смотрю scripts/, пишу в dist/: ${names.join(', ')}`);
 } else {
-  await build(options);
-  console.log(`[wna-next] ${OUT_FILE} — версия ${pkg.version}`);
+  for (const item of builds) {
+    await build(item.options);
+    console.log(`[hub] ${outName(item)} — ${item.name} v${item.version}`);
+  }
 }

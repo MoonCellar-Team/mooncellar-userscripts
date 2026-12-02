@@ -1,7 +1,9 @@
 # Тесты
 
+Команды запускаются из корня хаба и прогоняют тесты всех скриптов:
+
 ```bash
-pnpm test        # unit: node --test test/*.test.mjs
+pnpm test        # unit-тесты: node tools/run-tests.mjs
 pnpm test:e2e    # сборка + headless Chrome
 pnpm check       # всё вместе — обязательный прогон перед коммитом
 ```
@@ -21,7 +23,7 @@ pnpm check       # всё вместе — обязательный прогон
 Unit гоняется на чистом Node: `core/query.js` и `core/sites.js` не трогают DOM,
 поэтому их можно проверять без браузера.
 
-## e2e (`test/e2e.mjs`)
+## e2e (`scripts/wna-next/test/e2e.mjs`)
 
 Поднимает локальный http-сервер, отдаёт фикстуру Trakt-карточек, собранный бандл
 и фейковый Torznab XML, затем гоняет headless Chrome с `--dump-dom`:
