@@ -119,6 +119,20 @@ const server = createServer((request, response) => {
     };
 
     window.GM_xmlhttpRequest = (opts) => {
+      // запросы к самим сайтам (проверка доступности) — без сети
+      const external =
+        !opts.url.includes('/api/v2.0/') &&
+        !opts.url.includes('api.trakt.tv') &&
+        !opts.url.includes('api.themoviedb.org');
+
+      if (external) {
+        setTimeout(() => {
+          if (opts.url.includes('yandex')) opts.onload({ status: 200, responseText: '' });
+          else opts.onerror(new Error('blocked'));
+        }, 15);
+        return;
+      }
+
       const payload = opts.url.includes('api.trakt.tv') || opts.url.includes('api.themoviedb.org')
         ? apiReply(opts.url)
         : null;
@@ -267,6 +281,45 @@ const server = createServer((request, response) => {
         icon: !!document.querySelector('.tjx-search-btn svg')
       };
 
+      window.__step = 'dots';
+      // доступность сайтов: точка у каждого сайта, кэш и статусы
+      document.querySelector('.tjx-tab[data-tab="sites"]').click();
+      await wait(900);
+      const dots = [...document.querySelectorAll('.tjx-site')].map((row) => {
+        const dot = row.querySelector('.tjx-dot');
+        const name = row.querySelector('.tjx-site-label');
+        return { name: name ? name.textContent : '', state: dot ? dot.dataset.state : '' };
+      });
+
+      // исключение сайта через мультивыбор в настройках
+      window.__step = 'settings-gear';
+      document.querySelector('.tjx-gear').click();
+      await wait(200);
+      window.__step = 'multiselect';
+      const msButton = document.querySelector('.tjx-ms .tjx-dd__button');
+      msButton.click();
+      await wait(100);
+      const msOpen = !!document.querySelector('.tjx-ms.is-open');
+      const yandexBox = [...document.querySelectorAll('.tjx-ms__option input')]
+        .find((element) => element.value === 'Yandex');
+      yandexBox.checked = true;
+      yandexBox.dispatchEvent(new Event('change', { bubbles: true }));
+      const msValue = msButton && msButton.querySelector('.tjx-dd__value');
+      const msLabel = msValue
+        ? msValue.textContent
+        : 'NO-VALUE ' + (msButton ? msButton.outerHTML.slice(0, 200) : 'NO-BUTTON');
+
+      window.__step = 'multiselect-submit';
+      document.querySelector('.tjx-settings').dispatchEvent(new Event('submit', { cancelable: true }));
+      await wait(400);
+      const excluded = {
+        msOpen,
+        msLabel,
+        stored: localStorage.getItem('wna-next:excluded'),
+        count: document.querySelector('.tjx-count').textContent,
+        names: [...document.querySelectorAll('.tjx-site')].map((row) => row.textContent)
+      };
+
       // Trakt недоступен: список названий собирается из одного TMDB
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -283,6 +336,8 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         fallback,
+        dots,
+        excluded,
         jackett,
         button,
         searchButton,
@@ -292,7 +347,12 @@ const server = createServer((request, response) => {
         settings,
         panel: !!panel
       });
-    })();
+    })().catch((error) => {
+      document.getElementById('e2e-out').textContent = JSON.stringify({
+        error: String((error && error.stack) || error),
+        step: window.__step || ''
+      });
+    });
   </script>
 </body></html>`);
 });
@@ -337,6 +397,8 @@ const failures = [];
 if (!match || !match[1].trim()) {
   failures.push('страница не дошла до проверки (нет e2e-out) — смотри dump ниже');
   console.log(dump.slice(-2000));
+} else if (JSON.parse(match[1]).error) {
+  failures.push('ошибка в сценарии (' + (JSON.parse(match[1]).step || '?') + '): ' + JSON.parse(match[1]).error);
 } else {
   const result = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
 

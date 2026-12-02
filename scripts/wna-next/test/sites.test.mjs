@@ -6,6 +6,7 @@ import {
   SITE_CATS,
   SITE_LANGS,
   SITE_SECTIONS,
+  siteOrigin,
   siteUrl
 } from '../src/core/sites.js';
 
@@ -33,6 +34,11 @@ test('у каждого сайта есть уровни фильтра и «%s�
 test('порядок фильтров — от торрентов к базам', () => {
   assert.deepEqual(SITE_CATS, ['Torrent', 'Online', 'DDL', 'Database']);
   assert.deepEqual(SITE_SECTIONS, ['General', 'Anime', 'Asian Drama', 'Cartoon']);
+});
+
+test('siteOrigin отдаёт оригин из шаблона ссылки', () => {
+  assert.equal(siteOrigin('https://nyaa.si/?f=0&c=0_0&q=%s'), 'https://nyaa.si/');
+  assert.equal(siteOrigin('not a url'), 'not a url');
 });
 
 test('siteUrl кодирует запрос и уважает разделитель сайта', () => {

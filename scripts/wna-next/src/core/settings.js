@@ -21,8 +21,35 @@ const DEFAULTS = {
   base: 'http://127.0.0.1:9117',
   key: '',
   traktKey: DEFAULT_TRAKT_KEY,
-  tmdbKey: DEFAULT_TMDB_KEY
+  tmdbKey: DEFAULT_TMDB_KEY,
+  checkStatus: true,
+  excluded: []
 };
+
+function readRaw(name) {
+  try {
+    return localStorage.getItem(PREFIX + name);
+  } catch (error) {
+    return null;
+  }
+}
+
+function readBool(name) {
+  const value = readRaw(name);
+  return value === null ? DEFAULTS[name] : value === '1';
+}
+
+function readList(name) {
+  const value = readRaw(name);
+  if (value === null) return DEFAULTS[name].slice();
+
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : [];
+  } catch (error) {
+    return [];
+  }
+}
 
 function read(name) {
   try {
@@ -49,7 +76,11 @@ export const state = {
   key: String(read('key') || ''),
   // пустая строка у ключей каталогов — осознанное «источник выключен»
   traktKey: String(read('traktKey') || '').trim(),
-  tmdbKey: String(read('tmdbKey') || '').trim()
+  tmdbKey: String(read('tmdbKey') || '').trim(),
+  // сайты, которые пользователь убрал из списка (по названиям)
+  excluded: readList('excluded'),
+  // проверять ли доступность сайтов при открытии вкладки
+  checkStatus: readBool('checkStatus')
 };
 
 export function setBase(value) {
@@ -70,4 +101,22 @@ export function setTraktKey(value) {
 export function setTmdbKey(value) {
   state.tmdbKey = String(value || '').trim();
   write('tmdbKey', state.tmdbKey);
+}
+
+export function setExcluded(values) {
+  const unique = [];
+  for (const value of values || []) {
+    if (typeof value !== 'string') continue;
+
+    const name = value.trim();
+    if (name && !unique.includes(name)) unique.push(name);
+  }
+
+  state.excluded = unique;
+  write('excluded', JSON.stringify(unique));
+}
+
+export function setCheckStatus(value) {
+  state.checkStatus = !!value;
+  write('checkStatus', state.checkStatus ? '1' : '0');
 }

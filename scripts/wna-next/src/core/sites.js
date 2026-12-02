@@ -65,3 +65,12 @@ export function siteUrl(site, query) {
   const encoded = encodeURIComponent(query).replace(/%20/g, site.space);
   return site.link.replace('%s', encoded);
 }
+
+/** Оригин сайта — по нему проверяется доступность (страница поиска не нужна). */
+export function siteOrigin(link) {
+  try {
+    return new URL(String(link)).origin + '/';
+  } catch (error) {
+    return String(link || '');
+  }
+}

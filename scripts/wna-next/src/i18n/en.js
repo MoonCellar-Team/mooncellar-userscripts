@@ -39,9 +39,20 @@ export default {
   'settings.tmdbKey': 'TMDB API key',
   'settings.keysHint':
     'Trakt aliases and TMDB original titles feed the title list above the search field. Clear a field to turn that source off.',
+  'settings.checkStatus': 'Check site availability',
+  'settings.checkStatusHint':
+    'Probe the visible sites when the list opens — a dot shows whether the host answers. Results are cached for 30 minutes.',
+  'settings.excluded': 'Excluded sites',
+  'settings.excludedHint': 'Hidden from the sites list. Left empty — every site is shown.',
+  'settings.excludedNone': 'None selected',
+  'settings.excludedCount': '{n} selected',
+
   'settings.saved': 'Settings saved',
 
   'status.searching': 'Searching…',
+  'status.checking': 'Checking…',
+  'status.ok': 'Available',
+  'status.down': 'Unavailable',
   'status.done': 'Done',
   'status.noKey': 'No API key — open Settings with the ⚙ button in the top-right corner',
   'status.nothingFound': 'Nothing found. Try a shorter query — for example, without the year.',

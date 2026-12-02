@@ -37,9 +37,20 @@ export default {
   'settings.tmdbKey': 'Ключ API TMDB',
   'settings.keysHint':
     'Алиасы Trakt и оригинальные названия TMDB наполняют список названий над поиском. Пустое поле выключает источник.',
+  'settings.checkStatus': 'Проверять доступность сайтов',
+  'settings.checkStatusHint':
+    'При открытии списка опрашивать видимые сайты — точка показывает, отвечает ли хост. Результаты кэшируются на 30 минут.',
+  'settings.excluded': 'Исключённые сайты',
+  'settings.excludedHint': 'Не показывать в списке сайтов. Пусто — показываются все.',
+  'settings.excludedNone': 'Ничего не выбрано',
+  'settings.excludedCount': 'Выбрано: {n}',
+
   'settings.saved': 'Настройки сохранены',
 
   'status.searching': 'Ищу…',
+  'status.checking': 'Проверка…',
+  'status.ok': 'Доступен',
+  'status.down': 'Недоступен',
   'status.done': 'Готово',
   'status.noKey': 'Не задан API key — откройте настройки кнопкой ⚙ справа сверху',
   'status.nothingFound': 'Ничего не найдено. Попробуйте укоротить запрос — например, без года.',

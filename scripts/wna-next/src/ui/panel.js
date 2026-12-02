@@ -4,7 +4,15 @@
  * Окно создаётся заново на каждый клик (вызывающая сторона гарантирует, что
  * старого нет) и убирает за собой обработчик Esc.
  */
-import { state, setBase, setKey, setTraktKey, setTmdbKey } from '../core/settings.js';
+import {
+  state,
+  setBase,
+  setKey,
+  setTraktKey,
+  setTmdbKey,
+  setExcluded,
+  setCheckStatus
+} from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
 import { composeQuery } from '../core/query.js';
 import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
@@ -15,8 +23,10 @@ import {
   SITE_CATS,
   SITE_SECTIONS,
   LANG_TITLES,
+  siteOrigin,
   siteUrl
 } from '../core/sites.js';
+import { probeSite } from '../core/availability.js';
 import { openFrame, closeFrame, isFrameOpen } from './frame.js';
 import { toast } from './toast.js';
 // логотип бренда вшит в бандл: build.mjs отдаёт его как data URL
@@ -258,7 +268,18 @@ export function openPanel(info, initialTab) {
   });
 
   shell.addEventListener('click', (event) => {
-    if (event.target === shell) closePanel();
+    if (event.target === shell) {
+      closePanel();
+      return;
+    }
+
+    if (!event.target.closest('.tjx-ms')) {
+      shell.querySelectorAll('.tjx-ms.is-open').forEach((element) => {
+        element.classList.remove('is-open');
+        const trigger = element.querySelector('.tjx-dd__button');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+      });
+    }
   });
 
   escHandler = (event) => {
@@ -323,6 +344,102 @@ export function openPanel(info, initialTab) {
     else renderSettings();
   }
 
+  // ---------- мультивыбор сайтов ----------
+
+  let multiChosen = new Set(state.excluded);
+
+  const multiSelection = () => Array.from(multiChosen);
+
+  function multiSelectField(label, hintText) {
+    const field = document.createElement('div');
+    field.className = 'tjx-field';
+
+    const caption = document.createElement('span');
+    caption.textContent = label;
+
+    const select = document.createElement('div');
+    select.className = 'tjx-ms';
+
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'tjx-dd__button';
+    button.setAttribute('aria-haspopup', 'listbox');
+    button.setAttribute('aria-expanded', 'false');
+
+    const value = document.createElement('span');
+    value.className = 'tjx-dd__value';
+
+    const chevron = document.createElement('span');
+    chevron.className = 'tjx-dd__chevron';
+    chevron.setAttribute('aria-hidden', 'true');
+
+    button.appendChild(value);
+    button.appendChild(chevron);
+
+    const list = document.createElement('div');
+    list.className = 'tjx-dd__list tjx-ms__list';
+    list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-multiselectable', 'true');
+
+    const paint = () => {
+      const count = multiChosen.size;
+      value.textContent = count
+        ? t('settings.excludedCount', { n: count })
+        : t('settings.excludedNone');
+      button.classList.toggle('is-filled', count > 0);
+    };
+
+    for (const site of [...ALL_SITES].sort((a, b) => a.name.localeCompare(b.name))) {
+      const option = document.createElement('label');
+      option.className = 'tjx-ms__option';
+
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.value = site.name;
+      box.checked = multiChosen.has(site.name);
+
+      const name = document.createElement('span');
+      name.textContent = site.name;
+
+      const meta = document.createElement('span');
+      meta.className = 'tjx-ms__meta';
+      meta.textContent = (LANG_TITLES[site.lang] || site.lang) + ' · ' + site.cat;
+
+      box.addEventListener('change', () => {
+        if (box.checked) multiChosen.add(site.name);
+        else multiChosen.delete(site.name);
+        paint();
+      });
+
+      option.appendChild(box);
+      option.appendChild(name);
+      option.appendChild(meta);
+      list.appendChild(option);
+    }
+
+    button.addEventListener('click', () => {
+      const open = select.classList.toggle('is-open');
+      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+
+    paint();
+
+    select.appendChild(button);
+    select.appendChild(list);
+
+    const wrap = document.createElement('div');
+    wrap.appendChild(field);
+    field.appendChild(caption);
+    field.appendChild(select);
+
+    const hint = document.createElement('p');
+    hint.className = 'tjx-hint';
+    hint.textContent = hintText;
+    wrap.appendChild(hint);
+
+    return wrap;
+  }
+
   // ---------- настройки ----------
 
   function renderSettings() {
@@ -378,6 +495,47 @@ export function openPanel(info, initialTab) {
     };
 
     form.appendChild(selectField(t('settings.language'), 'lang', getLang()));
+
+    // тугл «проверять доступность» — тем же компонентом, что и Absolute
+    const checkWrap = document.createElement('div');
+    checkWrap.className = 'tjx-field tjx-field-toggle';
+
+    const checkLabel = document.createElement('span');
+    checkLabel.textContent = t('settings.checkStatus');
+
+    const checkToggle = document.createElement('button');
+    checkToggle.type = 'button';
+    checkToggle.className = 'tj-toggle';
+    checkToggle.setAttribute('role', 'switch');
+    checkToggle.setAttribute('aria-label', t('settings.checkStatus'));
+    checkToggle.innerHTML =
+      '<span class="tj-toggle__label">' + t('common.off') + '</span>' +
+      '<span class="tj-toggle__knob"></span>' +
+      '<span class="tj-toggle__label">' + t('common.on') + '</span>';
+
+    let checkOn = state.checkStatus;
+    const paintCheck = () => {
+      checkToggle.setAttribute('aria-checked', checkOn ? 'true' : 'false');
+      checkToggle.classList.toggle('is-on', checkOn);
+    };
+    paintCheck();
+
+    checkToggle.addEventListener('click', () => {
+      checkOn = !checkOn;
+      paintCheck();
+    });
+
+    checkWrap.appendChild(checkLabel);
+    checkWrap.appendChild(checkToggle);
+    form.appendChild(checkWrap);
+
+    const checkHint = document.createElement('p');
+    checkHint.className = 'tjx-hint';
+    checkHint.textContent = t('settings.checkStatusHint');
+    form.appendChild(checkHint);
+
+    // исключённые сайты — мультивыбор в дропдауне как в UI-ките
+    form.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
     form.appendChild(
       field(t('settings.address'), 'base', 'text', state.base, 'http://127.0.0.1:9117')
     );
@@ -427,6 +585,8 @@ export function openPanel(info, initialTab) {
       setKey(form.elements.key.value);
       setTraktKey(form.elements.traktKey.value);
       setTmdbKey(form.elements.tmdbKey.value);
+      setExcluded(multiSelection());
+      setCheckStatus(checkOn);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
@@ -586,6 +746,7 @@ export function openPanel(info, initialTab) {
     const query = input.value.trim();
     const visible = ALL_SITES.filter(
       (site) =>
+        !state.excluded.includes(site.name) &&
         (filters.lang === 'all' || site.lang === filters.lang) &&
         (filters.section === 'all' || site.section === filters.section) &&
         (filters.cat === 'all' || site.cat === filters.cat)
@@ -630,15 +791,33 @@ export function openPanel(info, initialTab) {
       button.className = 'tjx-site';
       button.title = siteUrl(site, query);
 
+      const head = document.createElement('span');
+      head.className = 'tjx-site-name';
+
+      if (state.checkStatus) {
+        const dot = document.createElement('span');
+        dot.className = 'tjx-dot';
+        dot.dataset.state = 'checking';
+        dot.title = t('status.checking');
+        dot.setAttribute('aria-hidden', 'true');
+        probeSite(siteOrigin(site.link), (url, result) => {
+          dot.dataset.state = result;
+          dot.title = t(result === 'ok' ? 'status.ok' : 'status.down');
+        });
+        head.appendChild(dot);
+      }
+
       const name = document.createElement('span');
+      name.className = 'tjx-site-label';
       name.textContent = site.name;
+      head.appendChild(name);
 
       const cat = document.createElement('span');
       cat.className = 'tjx-site-cat';
       cat.textContent =
         (LANG_TITLES[site.lang] || site.lang) + ' · ' + site.section + ' · ' + site.cat;
 
-      button.appendChild(name);
+      button.appendChild(head);
       button.appendChild(cat);
       button.addEventListener('click', () => openFrame(site.name, siteUrl(site, query)));
       list.appendChild(button);
