@@ -89,10 +89,16 @@ TMDB не зависит от Trakt: если Trakt недоступен (клю
 
 ## Компоненты интерфейса
 
-Дропдауны и туглы повторяют компоненты сайта MoonCellar, а не рисуются заново:
+Дропдауны и туглы повторяют компоненты сайта MoonCellar, а не рисуются заново.
+Нативных `<select>` в интерфейсе нет — только `createDropdown`:
 
-- `select.tjx-input` — нативная `<select>` без штатной стрелки (`appearance:
-  none`) с шевроном из данных-URL, высота 40px, фон `--wna-bg`;
+- `src/ui/dropdown.js` — универсальный дропдаун (`createDropdown({ options,
+  value, onChange, name, ariaLabel })`): `.tjx-dd__button` с шевроном,
+  `.tjx-dd__list[role=listbox]` с `role=option`, открытие по клику,
+  `ArrowUp`/`ArrowDown`/`Esc`, закрытие по клику вне; классы
+  `is-open`/`is-disabled`, `data-name` и `data-value` для тестов. На нём
+  собраны выбор названия (`.tjx-alias-holder`), порядок сортировки
+  (`.tjx-order`) и выбор языка в настройках;
 - `.tjx-opts` — поповер настроек поиска у кнопки со слайдерами; закрывается по
   клику вне, `×` и Esc (первый Esc закрывает поповер, второй — окно);
 - окно имеет постоянную высоту `min(84vh, 720px)` (настройки — `min(92vh,

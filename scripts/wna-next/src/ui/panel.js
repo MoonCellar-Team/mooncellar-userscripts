@@ -14,6 +14,7 @@ import {
   setCheckStatus
 } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
+import { createDropdown } from './dropdown.js';
 import { composeQuery, normalizeTitle } from '../core/query.js';
 import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
@@ -92,14 +93,7 @@ export function openPanel(info, initialTab) {
     '      </div>',
     '      <label class="tjx-opts-row tjx-opts-col">',
     '        <span class="tjx-opts-label">' + t('alias.title') + '</span>',
-    '        <div class="tjx-dd tjx-alias-select">',
-    '          <button class="tjx-dd__button" type="button" aria-haspopup="listbox"' +
-      ' aria-expanded="false" aria-label="' + t('alias.title') + '">',
-    '            <span class="tjx-dd__value"></span>',
-    '            <span class="tjx-dd__chevron" aria-hidden="true"></span>',
-    '          </button>',
-    '          <div class="tjx-dd__list" role="listbox"></div>',
-    '        </div>',
+    '        <div class="tjx-alias-holder"></div>',
     '      </label>',
     '      <div class="tjx-opts-row">',
     '        <span class="tjx-opts-label">' + t('alias.absolute') + '</span>',
@@ -131,13 +125,7 @@ export function openPanel(info, initialTab) {
     '      </div>',
     '      <label class="tjx-opts-row tjx-opts-col">',
     '        <span class="tjx-opts-label">' + t('opts.order') + '</span>',
-    '        <select class="tjx-input tjx-order">',
-    '          <option value="seeds">' + t('order.seeds') + '</option>',
-    '          <option value="peers">' + t('order.peers') + '</option>',
-    '          <option value="size">' + t('order.size') + '</option>',
-    '          <option value="date">' + t('order.date') + '</option>',
-    '          <option value="title">' + t('order.title') + '</option>',
-    '        </select>',
+    '        <div class="tjx-order-holder"></div>',
     '      </label>',
     '      <button class="tjx-btn tjx-normalize" type="button" aria-pressed="false">' +
       t('opts.normalize') + '</button>',
@@ -161,17 +149,43 @@ export function openPanel(info, initialTab) {
   const body = shell.querySelector('.tjx-body');
   const count = shell.querySelector('.tjx-count');
   const external = shell.querySelector('.tjx-ext');
-  const aliasSelect = shell.querySelector('.tjx-alias-select');
-  const aliasButton = aliasSelect.querySelector('.tjx-dd__button');
-  const aliasValue = aliasSelect.querySelector('.tjx-dd__value');
-  const aliasList = aliasSelect.querySelector('.tjx-dd__list');
+  const aliasSelect = createDropdown({
+    value: info.title,
+    name: 'alias',
+    ariaLabel: t('alias.title'),
+    onChange: (title) => {
+      queryTouched = true;
+      rebuild();
+    }
+  });
+  shell.querySelector('.tjx-alias-holder').appendChild(aliasSelect.element);
+  aliasSelect.element.classList.add('tjx-alias-select');
+  const aliasButton = aliasSelect.getButton();
   const optsPanel = shell.querySelector('.tjx-opts');
   const optsButton = shell.querySelector('.tjx-opts-btn');
   const absoluteToggle = shell.querySelector('.tjx-absolute-toggle');
   const scopeSeasonToggle = shell.querySelector('.tjx-scope-season');
   const scopeTitleToggle = shell.querySelector('.tjx-scope-title');
   const normalizeButton = shell.querySelector('.tjx-normalize');
-  const orderSelect = shell.querySelector('.tjx-order');
+  const orderSelect = createDropdown({
+    options: [
+      { value: 'seeds', label: t('order.seeds') },
+      { value: 'peers', label: t('order.peers') },
+      { value: 'size', label: t('order.size') },
+      { value: 'date', label: t('order.date') },
+      { value: 'title', label: t('order.title') }
+    ],
+    value: 'seeds',
+    name: 'order',
+    ariaLabel: t('opts.order'),
+    onChange: (next) => {
+      order = next;
+      // пересортировываем то, что уже на экране; новый запрос не нужен
+      if (lastItems) paintResults(lastItems);
+    }
+  });
+  shell.querySelector('.tjx-order-holder').appendChild(orderSelect.element);
+  orderSelect.element.classList.add('tjx-order');
 
   let tab = initialTab === 'sites' ? 'sites' : 'jackett';
   let previousTab = tab; // куда вернуться из настроек
@@ -196,61 +210,14 @@ export function openPanel(info, initialTab) {
 
   let titles = [info.title];
 
-  const setAlias = (title) => {
-    aliasValue.textContent = title;
-    aliasValue.title = title;
-    aliasList.querySelectorAll('.tjx-dd__option').forEach((option) => {
-      const selected = option.dataset.title === title;
-      option.classList.toggle('is-selected', selected);
-      option.setAttribute('aria-selected', selected ? 'true' : 'false');
-    });
-  };
-
-  const closeAlias = () => {
-    aliasSelect.classList.remove('is-open');
-    aliasButton.setAttribute('aria-expanded', 'false');
-  };
-
   const fillAliases = (next, keep) => {
     titles = next;
-    aliasList.replaceChildren();
-
-    for (const title of titles) {
-      const option = document.createElement('button');
-      option.type = 'button';
-      option.className = 'tjx-dd__option';
-      option.dataset.title = title;
-      option.setAttribute('role', 'option');
-      option.textContent = title;
-      option.addEventListener('click', () => {
-        setAlias(title);
-        closeAlias();
-        queryTouched = true;
-        rebuild();
-      });
-      aliasList.appendChild(option);
-    }
-
-    aliasSelect.classList.toggle('is-disabled', titles.length < 2);
-    setAlias(titles.includes(keep) ? keep : titles[0] || info.title);
+    aliasSelect.setOptions(titles.map((title) => ({ value: title, label: title })));
+    aliasSelect.setDisabled(titles.length < 2);
+    aliasSelect.setValue(titles.includes(keep) ? keep : titles[0] || info.title);
   };
 
-  const currentAlias = () => aliasValue.textContent || info.title;
-
-  aliasButton.addEventListener('click', () => {
-    if (titles.length < 2) return;
-
-    const open = aliasSelect.classList.toggle('is-open');
-    aliasButton.setAttribute('aria-expanded', open ? 'true' : 'false');
-  });
-
-  document.addEventListener('click', (event) => {
-    if (!aliasSelect.contains(event.target)) closeAlias();
-  });
-
-  aliasButton.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeAlias();
-  });
+  const currentAlias = () => aliasSelect.getValue() || info.title;
 
   const rebuild = () => {
     const title = normalizeOn ? normalizeTitle(currentAlias()) || currentAlias() : currentAlias();
@@ -317,6 +284,10 @@ export function openPanel(info, initialTab) {
 
   const closeOpts = () => {
     optsPanel.hidden = true;
+    optsPanel.style.position = '';
+    optsPanel.style.top = '';
+    optsPanel.style.right = '';
+    optsPanel.style.maxHeight = '';
     optsButton.setAttribute('aria-expanded', 'false');
     optsButton.classList.remove('is-active');
     block.classList.remove('is-opts');
@@ -328,16 +299,20 @@ export function openPanel(info, initialTab) {
     optsButton.setAttribute('aria-expanded', open ? 'true' : 'false');
     optsButton.classList.toggle('is-active', open);
     block.classList.toggle('is-opts', open);
+
+    if (!open) return;
+
+    // позиционируем от кнопки: поповер не должен обрезаться окном фиксированной
+    // высоты, поэтому он fixed и ограничен видимой областью
+    const rect = optsButton.getBoundingClientRect();
+    optsPanel.style.position = 'fixed';
+    optsPanel.style.top = Math.round(rect.bottom + 6) + 'px';
+    optsPanel.style.right = Math.round(window.innerWidth - rect.right) + 'px';
+    optsPanel.style.maxHeight = Math.max(240, window.innerHeight - rect.bottom - 12) + 'px';
   };
 
   optsButton.addEventListener('click', toggleOpts);
   shell.querySelector('.tjx-opts-x').addEventListener('click', closeOpts);
-
-  orderSelect.addEventListener('change', () => {
-    order = orderSelect.value;
-    // пересортировываем то, что уже на экране; новый запрос не нужен
-    if (lastItems) paintResults(lastItems);
-  });
 
   // альтернативные названия подгружаются после открытия окна; ручная правка
   // запроса важнее — её не перетираем
@@ -519,6 +494,7 @@ export function openPanel(info, initialTab) {
 
       const box = document.createElement('input');
       box.type = 'checkbox';
+      box.className = 'tj-checkbox';
       box.value = site.name;
       box.checked = multiChosen.has(site.name);
 
@@ -593,32 +569,23 @@ export function openPanel(info, initialTab) {
       return wrap;
     };
 
-    const selectField = (label, name, value) => {
-      const wrap = document.createElement('label');
-      wrap.className = 'tjx-field';
-
-      const caption = document.createElement('span');
-      caption.textContent = label;
-
-      const select = document.createElement('select');
-      select.className = 'tjx-input';
-      select.name = name;
-
-      for (const item of availableLangs()) {
-        const option = document.createElement('option');
-        option.value = item.code;
-        option.textContent = item.name;
-        select.appendChild(option);
+    // выбор языка — тем же дропдауном, что и остальные списки
+    let langValue = getLang();
+    const langWrap = document.createElement('div');
+    langWrap.className = 'tjx-field';
+    const langCaption = document.createElement('span');
+    langCaption.textContent = t('settings.language');
+    const langPick = createDropdown({
+      name: 'lang',
+      ariaLabel: t('settings.language'),
+      options: availableLangs().map((item) => ({ value: item.code, label: item.name })),
+      value: langValue,
+      onChange: (code) => {
+        langValue = code;
       }
-
-      select.value = value;
-
-      wrap.appendChild(caption);
-      wrap.appendChild(select);
-      return wrap;
-    };
-
-    form.appendChild(selectField(t('settings.language'), 'lang', getLang()));
+    });
+    langWrap.append(langCaption, langPick.element);
+    form.appendChild(langWrap);
 
     // тугл «проверять доступность» — тем же компонентом, что и Absolute
     const checkWrap = document.createElement('div');
@@ -704,7 +671,7 @@ export function openPanel(info, initialTab) {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
 
-      setLang(form.elements.lang.value);
+      setLang(langValue);
       setBase(form.elements.base.value);
       setKey(form.elements.key.value);
       setTraktKey(form.elements.traktKey.value);

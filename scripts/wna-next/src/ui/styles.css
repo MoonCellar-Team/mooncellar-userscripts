@@ -240,7 +240,7 @@ a:hover > .tj-btn,
   top: 58px;
   right: 16px;
   width: 262px;
-  max-height: 380px;
+  max-height: 480px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -298,11 +298,31 @@ a:hover > .tj-btn,
   color: var(--wna-text);
 }
 
+/* в поповере список раскрывается на месте, а не поверх: иначе его режет
+   ограниченная высота поповера */
 .tjx-opts .tjx-dd__list {
-  max-height: 190px;
+  position: static;
+  margin-top: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+  border-radius: var(--wna-radius-button);
+}
+
+.tjx-opts .tjx-dd.is-open .tjx-dd__button {
+  border-radius: var(--wna-radius-control);
 }
 
 .tjx-opts .tjx-order {
+  width: 100%;
+}
+
+/* слот под универсальный дропдаун в шапке и в настройках */
+.tjx-alias-holder {
+  flex: 1;
+  min-width: 0;
+}
+
+.tjx-alias-holder .tjx-dd {
   width: 100%;
 }
 
@@ -1053,10 +1073,29 @@ select.tjx-input:hover {
   background: var(--wna-hover);
 }
 
-.tjx-ms__option input {
+/* Checkbox как в UI-ките MoonCellar: круглый, 18px, заливка акцентом */
+.tj-checkbox {
   flex: none;
-  accent-color: var(--wna-accent);
+  width: 18px;
+  height: 18px;
   margin: 0;
+  padding: 0;
+  appearance: none;
+  background: var(--wna-bg);
+  border: 2px solid var(--wna-muted);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.tj-checkbox:checked {
+  background: var(--wna-accent);
+  border-color: var(--wna-text);
+}
+
+.tj-checkbox:focus-visible {
+  outline: 2px solid var(--wna-accent);
+  outline-offset: 2px;
 }
 
 .tjx-ms__meta {

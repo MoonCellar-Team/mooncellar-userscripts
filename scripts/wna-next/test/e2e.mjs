@@ -200,7 +200,17 @@ const server = createServer((request, response) => {
       const scopeSeason = document.querySelector('.tjx-scope-season');
       const scopeTitle = document.querySelector('.tjx-scope-title');
       const normalizeBtn = document.querySelector('.tjx-normalize');
-      const orderSelect = document.querySelector('.tjx-order');
+      // порядок результатов — тоже универсальный дропдаун
+      const orderSelect = document.querySelector('.tjx-dd[data-name="order"]');
+      const pickIn = async (host, label) => {
+        host.querySelector('.tjx-dd__button').click();
+        await wait(50);
+        const option = [...host.querySelectorAll('.tjx-dd__option')].find(
+          (item) => item.textContent.trim() === label
+        );
+        option.click();
+        await wait(120);
+      };
       // бренд: логотип в шапке окна и акцент из палитры MoonCellar
       const brandImg = document.querySelector('.tjx-brand-img');
       const brand = {
@@ -213,14 +223,14 @@ const server = createServer((request, response) => {
         aliasButton.click();
         await wait(50);
         const option = [...aliasSelect.querySelectorAll('.tjx-dd__option')]
-          .find((node) => node.dataset.title === title);
+          .find((node) => node.dataset.value === title);
         if (!option) throw new Error('нет варианта ' + title);
         option.click();
         await wait(50);
       };
 
       const alias = {
-        options: [...aliasSelect.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.title),
+        options: [...aliasSelect.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.value),
         hidden: absoluteToggle.closest('.tjx-opts-row').classList.contains('tjx-hidden'),
         role: absoluteToggle && absoluteToggle.getAttribute('role'),
         checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
@@ -259,13 +269,9 @@ const server = createServer((request, response) => {
       scopes.restored = query();
 
       // порядок результатов: по размеру первым идёт самая большая раздача
-      orderSelect.value = 'size';
-      orderSelect.dispatchEvent(new Event('change'));
-      await wait(120);
+      await pickIn(orderSelect, 'By size');
       const bySize = (document.querySelector('.tjx-row') || {}).textContent || '';
-      orderSelect.value = 'seeds';
-      orderSelect.dispatchEvent(new Event('change'));
-      await wait(120);
+      await pickIn(orderSelect, 'By seeders');
       const bySeeds = (document.querySelector('.tjx-row') || {}).textContent || '';
 
       await pick('Mobland');
@@ -297,11 +303,11 @@ const server = createServer((request, response) => {
         traktKeyType: form.elements.traktKey.type,
         tmdbKey: form.elements.tmdbKey.value,
         tmdbKeyType: form.elements.tmdbKey.type,
-        langSelect: form.elements.lang.value
+        langSelect: document.querySelector('.tjx-dd[data-name="lang"]').dataset.value
       };
 
-      // переключаем язык на русский и сохраняем вместе с ключами
-      form.elements.lang.value = 'ru';
+      // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
+      await pickIn(document.querySelector('.tjx-dd[data-name="lang"]'), 'Русский');
       form.elements.key.value = 'NEWKEY2';
       form.elements.traktKey.value = 'TRAKT2';
       form.elements.tmdbKey.value = '';
