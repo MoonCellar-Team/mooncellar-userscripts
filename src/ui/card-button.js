@@ -8,6 +8,18 @@
 import { buildQueryFromCard } from '../core/query.js';
 import { openPanel } from './panel.js';
 
+/**
+ * Иконка запуска как в старом скрипте (sergeyhist/trakt-watch-now-alternative):
+ * залитый треугольник Trakt `trakt-icon-play2-thick` на красной кнопке.
+ * Там это был шрифт Trakt, здесь — свой SVG: на app.trakt.tv иконочный шрифт
+ * старого сайта может быть не загружен, а глиф должен быть всегда.
+ */
+const PLAY_ICON = [
+  '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">',
+  '<path fill="currentColor" d="M9 6.6v10.8a1 1 0 0 0 1.53.85l8.4-5.4a1 1 0 0 0 0-1.7l-8.4-5.4A1 1 0 0 0 9 6.6Z"/>',
+  '</svg>'
+].join('');
+
 export const TARGET = 'a[href*="/shows/"], a[href*="/movies/"]';
 
 /** Ближайший к ссылке блок карточки — до сетки карточек. */
@@ -67,8 +79,9 @@ function attach(anchor) {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'tj-btn';
-  button.textContent = '⇩';
+  button.innerHTML = PLAY_ICON;
   button.title = 'Search: ' + info.q;
+  button.setAttribute('aria-label', 'Search: ' + info.q);
 
   button.addEventListener(
     'click',

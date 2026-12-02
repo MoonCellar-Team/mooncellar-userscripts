@@ -14,7 +14,8 @@ src/data/*.json  →  core/sites.js  ─┐
 ## Поток одного клика
 
 1. `watchCards()` в `ui/card-button.js` находит ссылки `a[href*="/shows/"]` и
-   `a[href*="/movies/"]` и ставит на карточку кнопку `⇩` (левый верхний угол —
+   `a[href*="/movies/"]` и ставит на карточку красную кнопку с play-глифом
+   (как `.aw-button` старого скрипта; левый верхний угол —
    правый занят нативным меню «…»).
 2. Клик не переходит по ссылке: `buildQuery(pathname, visibleTitle)` из
    `core/query.js` собирает `{title, q}`.

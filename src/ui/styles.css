@@ -2,31 +2,36 @@
 
 /* --- кнопка на карточке --- */
 
+/* как .aw-button старого скрипта: красная кнопка с play-глифом */
 .tj-btn {
   position: absolute;
   top: 6px;
   left: 6px;
   z-index: 5;
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: 3px;
-  background: rgba(17, 17, 17, 0.8);
+  background: #b110109e;
   color: #fff;
-  font: 600 14px/1 'proxima nova', system-ui, -apple-system, sans-serif;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, background 0.15s;
+  transition: opacity 0.15s, background 0.3s;
   box-shadow: 0 0 10px #000;
+}
+
+.tj-btn svg {
+  display: block;
+  margin-left: 1px; /* оптическое центрирование треугольника */
 }
 
 a:hover > .tj-btn,
 .tj-btn:focus-visible {
-  opacity: 0.85;
+  opacity: 1;
 }
 
 .tj-btn:hover {

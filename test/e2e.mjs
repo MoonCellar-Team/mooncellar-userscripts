@@ -102,6 +102,7 @@ const server = createServer((request, response) => {
 
       const panel = document.querySelector('.tjx-body');
       const jackett = {
+        hasIcon: !!document.querySelector('.tj-btn svg'),
         query: document.querySelector('.tjx-query').value,
         status: document.querySelector('.tjx-status').textContent,
         rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
@@ -198,6 +199,7 @@ if (!match || !match[1].trim()) {
     if (!ok) failures.push(message);
   };
 
+  check(result.jackett.hasIcon, 'кнопка без play-иконки');
   check(result.jackett.query === 'Mobland S02E08', 'запрос: ' + result.jackett.query);
   check(result.jackett.status === 'Done', 'статус Jackett: ' + result.jackett.status);
   check(result.jackett.rows.length === 2, 'строк: ' + result.jackett.rows.length);
