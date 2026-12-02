@@ -19,6 +19,8 @@ import {
 } from '../core/sites.js';
 import { openFrame, closeFrame, isFrameOpen } from './frame.js';
 import { toast } from './toast.js';
+// логотип бренда вшит в бандл: build.mjs отдаёт его как data URL
+import brandLogo from './logo.png';
 
 const PANEL_ID = 'tjx-panel';
 
@@ -50,6 +52,7 @@ export function openPanel(info, initialTab) {
   shell.className = 'tjx-modal';
   shell.innerHTML = [
     '<div class="tjx-block" data-tab="jackett">',
+    '  <div class="tjx-brand"><img class="tjx-brand-img" alt="MoonCellar" /></div>',
     '  <div class="tjx-tabs">',
     '    <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
     '    <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
@@ -76,6 +79,7 @@ export function openPanel(info, initialTab) {
   document.body.appendChild(shell);
 
   const block = shell.querySelector('.tjx-block');
+  shell.querySelector('.tjx-brand-img').src = brandLogo;
   const input = shell.querySelector('.tjx-query');
   const status = shell.querySelector('.tjx-status');
   const body = shell.querySelector('.tjx-body');

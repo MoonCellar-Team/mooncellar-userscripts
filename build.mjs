@@ -50,8 +50,9 @@ async function scriptBuild(name) {
       target: ['chrome100', 'firefox115'],
       charset: 'utf8',
       banner: { js: buildHeader({ ...META, version: pkg.version }) },
-      // CSS импортируется как строка и вставляется в <style> на старте
-      loader: { '.css': 'text' },
+      // CSS импортируется как строка и вставляется в <style> на старте,
+      // логотип бренда — как data URL, чтобы бандл оставался одним файлом
+      loader: { '.css': 'text', '.png': 'dataurl' },
       legalComments: 'none',
       logLevel: 'warning',
       // userscript остаётся читаемым: его смотрят и правят руками в менеджере

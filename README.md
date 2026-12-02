@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="brand/logo-full.png" alt="MoonCellar" width="260" />
+</p>
+
 # MoonCellar userscripts
 
 Хаб userscript'ов команды MoonCellar: исходники каждого скрипта — в своей папке,
@@ -32,6 +36,12 @@ pnpm check       # сборка + unit + e2e — перед коммитом
 Новый скрипт: папка `scripts/<имя>/` с `src/meta.js`, `src/index.js` и
 `package.json` — `pnpm build` подхватит её сам. Порядок и требования —
 в [AGENTS.md](AGENTS.md).
+
+## Бренд
+
+Оформление — по бренду MoonCellar: фиолетовый акцент `#6951ee`, тёмные
+поверхности, логотипы из `brand/`. Полные правила — [docs/branding.md](docs/branding.md),
+источник истины — `MoonCellar/docs/branding.md`.
 
 ## Установка скрипта
 

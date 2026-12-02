@@ -1,8 +1,32 @@
-/* Визуал из sergeyhist/trakt-watch-now-alternative: та же палитра и геометрия. */
+/*
+ * Оформление — бренд MoonCellar (docs/branding.md в репозитории компании):
+ * палитра из apps/web/src/lib/app/styles/vars/_colors.scss, радиусы кратны 4px.
+ * Токены объявлены один раз здесь с префиксом --wna-, чтобы не спорить
+ * с переменными страницы Trakt. Шрифт ApercuPro лицензирован и локальный,
+ * в userscript его не поставить — берём системный стек.
+ */
+
+:root {
+  --wna-bg: #191d24;
+  --wna-panel: #212731;
+  --wna-raise: #2c3340;
+  --wna-hover: #374151;
+  --wna-border: #262d2f;
+  --wna-accent: #6951ee;
+  --wna-text: #ffffff;
+  --wna-text-secondary: #d9d9d9;
+  --wna-muted: #b0b2bc;
+  --wna-positive: #00c292;
+  --wna-negative: #e5383b;
+  --wna-attention: #ffc451;
+  --wna-radius: 4px;
+  --wna-radius-lg: 8px;
+  --wna-font: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
 
 /* --- кнопка на карточке --- */
 
-/* как .aw-button старого скрипта: красная кнопка с play-глифом */
+/* как .aw-button старого скрипта: кнопка с play-глифом, но в акценте бренда */
 .tj-btn {
   position: absolute;
   top: 6px;
@@ -12,16 +36,16 @@
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
-  background: #b110109e;
-  color: #fff;
+  border-radius: var(--wna-radius);
+  background: var(--wna-accent);
+  color: var(--wna-text);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s, background 0.3s;
-  box-shadow: 0 0 10px #000;
+  transition: opacity 0.15s, filter 0.15s;
+  box-shadow: 0 0 10px rgb(0 0 0 / 55%);
 }
 
 .tj-btn svg {
@@ -35,7 +59,7 @@ a:hover > .tj-btn,
 }
 
 .tj-btn:hover {
-  background: #9e3131;
+  filter: brightness(1.15);
   opacity: 1;
 }
 
@@ -45,13 +69,13 @@ a:hover > .tj-btn,
 .tjx-frameshell {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.9);
+  background: rgb(8 10 11 / 82%);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   box-sizing: border-box;
-  font-family: 'proxima nova', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--wna-font);
 }
 
 .tjx-modal {
@@ -60,18 +84,19 @@ a:hover > .tj-btn,
 
 .tjx-frameshell {
   z-index: 2147483650;
-  background: rgba(0, 0, 0, 0.95);
+  background: rgb(8 10 11 / 88%);
 }
 
 .tjx-block {
   display: flex;
+  color-scheme: dark;
   flex-direction: column;
   width: min(760px, 94vw);
   max-height: min(84vh, 860px);
-  color: #fff;
-  background: #1d1d1d;
-  border: 1px solid #000;
-  border-radius: 4px;
+  color: var(--wna-text);
+  background: var(--wna-panel);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-lg);
   overflow: hidden;
   transition: width 0.25s ease;
 }
@@ -85,33 +110,48 @@ a:hover > .tj-btn,
   display: none;
 }
 
+.tjx-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 8px;
+  background: var(--wna-bg);
+}
+
+.tjx-brand-img {
+  display: block;
+  height: 22px;
+  width: auto;
+  opacity: 1;
+}
+
 .tjx-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
   gap: 2px;
-  background: #161616;
-  border-bottom: 1px solid #000;
+  background: var(--wna-bg);
+  border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-tab {
   height: 38px;
   border: 0;
   background: transparent;
-  color: #a9a9a9;
+  color: var(--wna-muted);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: background 0.2s, color 0.2s;
 }
 
 .tjx-tab:hover {
-  background: #232323;
-  color: #fff;
+  background: var(--wna-raise);
+  color: var(--wna-text);
 }
 
 .tjx-tab.is-active {
-  background: #b11010;
-  color: #fff;
+  background: var(--wna-accent);
+  color: var(--wna-text);
 }
 
 .tjx-gear {
@@ -120,20 +160,20 @@ a:hover > .tj-btn,
   padding: 0;
   border: 0;
   background: transparent;
-  color: #8f8f8f;
+  color: var(--wna-muted);
   font: 15px/1 system-ui, sans-serif;
   cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 
 .tjx-gear:hover {
-  background: #232323;
-  color: #fff;
+  background: var(--wna-raise);
+  color: var(--wna-text);
 }
 
 .tjx-gear.is-active {
-  background: #b11010;
-  color: #fff;
+  background: var(--wna-accent);
+  color: var(--wna-text);
 }
 
 .tjx-header {
@@ -145,10 +185,10 @@ a:hover > .tj-btn,
   box-sizing: border-box;
   height: 34px;
   padding: 0 10px;
-  background: #333;
-  color: #fff;
-  border: 0;
-  border-radius: 3px;
+  background: var(--wna-bg);
+  color: var(--wna-text);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius);
   font: inherit;
   font-size: 15px;
   text-align: center;
@@ -156,33 +196,34 @@ a:hover > .tj-btn,
 }
 
 .tjx-query:focus {
-  background: #3b3b3b;
+  border-color: var(--wna-accent);
 }
 
 .tjx-status {
   margin-top: 7px;
   min-height: 15px;
   font-size: 11.5px;
-  color: #9a9a9a;
+  color: var(--wna-muted);
   text-align: center;
 }
 
 .tjx-status[data-kind='error'] {
-  color: #ff8b7e;
+  color: var(--wna-negative);
 }
 
 .tjx-status[data-kind='ok'] {
-  color: #7fc98f;
+  color: var(--wna-positive);
 }
 
 .tjx-status[data-kind='empty'] {
-  color: #e8c86a;
+  color: var(--wna-attention);
 }
 
 .tjx-body {
   flex: 1;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-color: var(--wna-muted) var(--wna-bg);
 }
 
 /* --- результаты Jackett --- */
@@ -192,11 +233,11 @@ a:hover > .tj-btn,
   gap: 10px;
   align-items: center;
   padding: 8px 16px;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-row:hover {
-  background: #242424;
+  background: var(--wna-raise);
 }
 
 .tjx-row-main {
@@ -206,7 +247,7 @@ a:hover > .tj-btn,
 
 .tjx-title {
   font-size: 13px;
-  color: #e9e9e9;
+  color: var(--wna-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -215,7 +256,7 @@ a:hover > .tj-btn,
 .tjx-meta {
   margin-top: 2px;
   font-size: 11.5px;
-  color: #8f8f8f;
+  color: var(--wna-muted);
 }
 
 .tjx-actions {
@@ -232,16 +273,16 @@ a:hover > .tj-btn,
   height: 26px;
   padding: 0 8px;
   box-sizing: border-box;
-  background: #333;
-  color: #e3e3e3;
+  background: var(--wna-raise);
+  color: var(--wna-text-secondary);
   text-decoration: none;
-  border-radius: 3px;
+  border-radius: var(--wna-radius);
   font-size: 12px;
 }
 
 .tjx-act:hover {
-  background: #4a4a4a;
-  color: #fff;
+  background: var(--wna-hover);
+  color: var(--wna-text);
 }
 
 .tjx-act-dl {
@@ -254,30 +295,30 @@ a:hover > .tj-btn,
   justify-content: space-between;
   gap: 10px;
   padding: 9px 14px;
-  background: #161616;
-  border-top: 1px solid #000;
+  background: var(--wna-bg);
+  border-top: 1px solid var(--wna-border);
 }
 
 .tjx-count {
   font-size: 11.5px;
-  color: #8f8f8f;
+  color: var(--wna-muted);
 }
 
 .tjx-ext {
   height: 28px;
   padding: 0 12px;
   border: 0;
-  border-radius: 3px;
-  background: #b11010;
-  color: #fff;
+  border-radius: var(--wna-radius);
+  background: var(--wna-accent);
+  color: var(--wna-text);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
-  transition: background 0.2s;
+  transition: filter 0.2s;
 }
 
 .tjx-ext:hover {
-  background: #9e3131;
+  filter: brightness(1.15);
 }
 
 /* --- настройки --- */
@@ -306,14 +347,14 @@ a:hover > .tj-btn,
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
-  color: #9a9a9a;
+  color: var(--wna-muted);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .tjx-absolute input {
   margin: 0;
-  accent-color: #b11010;
+  accent-color: var(--wna-accent);
 }
 
 .tjx-hidden {
@@ -325,17 +366,17 @@ a:hover > .tj-btn,
   flex-direction: column;
   gap: 5px;
   font-size: 11.5px;
-  color: #9a9a9a;
+  color: var(--wna-muted);
 }
 
 .tjx-input {
   height: 32px;
   padding: 0 10px;
   box-sizing: border-box;
-  background: #333;
-  color: #fff;
-  border: 1px solid #000;
-  border-radius: 3px;
+  background: var(--wna-bg);
+  color: var(--wna-text);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius);
   font: inherit;
   font-size: 13px;
   outline: 0;
@@ -348,15 +389,14 @@ select.tjx-input {
 }
 
 .tjx-input:focus {
-  border-color: #b11010;
-  background: #3b3b3b;
+  border-color: var(--wna-accent);
 }
 
 .tjx-hint {
   margin: 0;
   font-size: 11px;
   line-height: 1.45;
-  color: #7d7d7d;
+  color: var(--wna-muted);
 }
 
 .tjx-settings-actions {
@@ -369,26 +409,27 @@ select.tjx-input {
   height: 30px;
   padding: 0 14px;
   border: 0;
-  border-radius: 3px;
-  background: #333;
-  color: #ddd;
+  border-radius: var(--wna-radius);
+  background: var(--wna-raise);
+  color: var(--wna-text-secondary);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 
 .tjx-btn:hover {
-  background: #4a4a4a;
-  color: #fff;
+  background: var(--wna-hover);
+  color: var(--wna-text);
 }
 
 .tjx-btn-primary {
-  background: #b11010;
-  color: #fff;
+  background: var(--wna-accent);
+  color: var(--wna-text);
 }
 
 .tjx-btn-primary:hover {
-  background: #9e3131;
+  background: var(--wna-accent);
+  filter: brightness(1.15);
 }
 
 /* --- сайты --- */
@@ -410,22 +451,22 @@ select.tjx-input {
   height: 24px;
   padding: 0 9px;
   border: 0;
-  border-radius: 3px;
-  background: #333;
-  color: #a9a9a9;
+  border-radius: var(--wna-radius);
+  background: var(--wna-raise);
+  color: var(--wna-muted);
   font: inherit;
   font-size: 11.5px;
   cursor: pointer;
 }
 
 .tjx-chip:hover {
-  background: #444;
-  color: #fff;
+  background: var(--wna-hover);
+  color: var(--wna-text);
 }
 
 .tjx-chip.is-active {
-  background: #b11010;
-  color: #fff;
+  background: var(--wna-accent);
+  color: var(--wna-text);
 }
 
 .tjx-sites {
@@ -441,10 +482,10 @@ select.tjx-input {
   height: 40px;
   padding: 0 10px;
   box-sizing: border-box;
-  background: #242424;
-  border: 1px solid #000;
-  border-radius: 3px;
-  color: #fff;
+  background: var(--wna-raise);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius);
+  color: var(--wna-text);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -453,18 +494,18 @@ select.tjx-input {
 }
 
 .tjx-site:hover {
-  background: #333;
+  background: var(--wna-hover);
 }
 
 .tjx-site-cat {
-  color: #868686;
+  color: var(--wna-muted);
   font-size: 10.5px;
   flex: none;
 }
 
 .tjx-empty {
   padding: 14px 0;
-  color: #8f8f8f;
+  color: var(--wna-muted);
   font-size: 12px;
   text-align: center;
 }
@@ -476,9 +517,9 @@ select.tjx-input {
   flex-direction: column;
   width: min(1280px, 96vw);
   height: min(900px, 92vh);
-  background: #1d1d1d;
-  border: 1px solid #000;
-  border-radius: 4px;
+  background: var(--wna-panel);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-lg);
   overflow: hidden;
 }
 
@@ -487,14 +528,14 @@ select.tjx-input {
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  background: #161616;
-  border-bottom: 1px solid #000;
+  background: var(--wna-bg);
+  border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-frame-name {
   font-size: 13px;
   font-weight: 600;
-  color: #fff;
+  color: var(--wna-text);
   flex: none;
 }
 
@@ -502,7 +543,7 @@ select.tjx-input {
   flex: 1;
   min-width: 0;
   font-size: 11px;
-  color: #7d7d7d;
+  color: var(--wna-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -515,15 +556,15 @@ select.tjx-input {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
-  background: #b11010;
-  color: #fff;
+  background: var(--wna-accent);
+  color: var(--wna-text);
   text-decoration: none;
-  border-radius: 3px;
+  border-radius: var(--wna-radius);
   font-size: 11.5px;
 }
 
 .tjx-frame-btn:hover {
-  background: #9e3131;
+  filter: brightness(1.15);
 }
 
 .tjx-frame-close {
@@ -532,24 +573,24 @@ select.tjx-input {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
-  background: #333;
-  color: #ccc;
+  border-radius: var(--wna-radius);
+  background: var(--wna-raise);
+  color: var(--wna-text-secondary);
   font: 16px/1 system-ui, sans-serif;
   cursor: pointer;
 }
 
 .tjx-frame-close:hover {
-  background: #4a4a4a;
-  color: #fff;
+  background: var(--wna-hover);
+  color: var(--wna-text);
 }
 
 .tjx-frame-note {
   padding: 6px 12px;
-  background: #2a2413;
-  color: #d9bf7a;
+  background: rgb(255 196 81 / 12%);
+  color: var(--wna-attention);
   font-size: 11.5px;
-  border-bottom: 1px solid #000;
+  border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-frame-iframe {
@@ -568,12 +609,12 @@ select.tjx-input {
   z-index: 2147483647;
   max-width: min(70vw, 560px);
   padding: 10px 14px;
-  border-radius: 3px;
-  background: #1d1d1d;
-  color: #eee;
-  border: 1px solid #000;
-  font: 13px/1.35 'proxima nova', system-ui, sans-serif;
-  box-shadow: 0 0 10px #000;
+  border-radius: var(--wna-radius);
+  background: var(--wna-bg);
+  color: var(--wna-text-secondary);
+  border: 1px solid var(--wna-border);
+  font: 13px/1.35 var(--wna-font);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
   opacity: 0;
   transform: translateY(6px);
   pointer-events: none;

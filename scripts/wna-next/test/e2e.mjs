@@ -139,6 +139,13 @@ const server = createServer((request, response) => {
       // альтернативные названия и абсолютная нумерация
       const aliasSelect = document.querySelector('.tjx-alias-select');
       const absoluteToggle = document.querySelector('.tjx-absolute input');
+      // бренд: логотип в шапке окна и акцент из палитры MoonCellar
+      const brandImg = document.querySelector('.tjx-brand-img');
+      const brand = {
+        logo: !!brandImg && brandImg.naturalWidth > 0,
+        accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).backgroundColor
+      };
+
       const alias = {
         options: [...aliasSelect.options].map((option) => option.value),
         hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden')
@@ -197,6 +204,7 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         jackett,
+        brand,
         alias,
         sites,
         settings,
@@ -265,6 +273,8 @@ if (!match || !match[1].trim()) {
   check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
+  check(result.brand.accent === 'rgb(105, 81, 238)', 'акцент не из палитры: ' + result.brand.accent);
   check(
     result.alias.options.join('|') === 'Mobland|Mobland Original|Mobland City|Mobland Town',
     'альтернативные названия: ' + result.alias.options.join('|')
