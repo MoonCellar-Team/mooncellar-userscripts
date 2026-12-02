@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { classifyContent, parseFmhy, toSources } from '../tools/fmhy.ts';
+import {
+  classifyContent,
+  guessLang,
+  parseFmhy,
+  searchTemplate,
+  toSources
+} from '../tools/fmhy.ts';
 
 /**
  * Фрагмент страницы fmhy.net/video: две нужные секции, служебные ссылки
@@ -41,40 +47,84 @@ test('parseFmhy берёт только сайты нужных разделов
   const sites = parseFmhy(HTML);
 
   assert.deepEqual(
-    sites.map((site) => [site.section, site.name, site.host]),
+    sites.map((site) => [site.section, site.name, site.host, site.cat]),
     [
-      ['General', 'Lightflix', 'lightflix.app'],
-      ['General', 'M-Zone', 'm-zone.cc'],
-      ['General', 'ThugTV', 'thugtv.st'],
-      ['General', '7Movies', '7movies.org'],
-      ['Anime', '9anime', '9anime.to'],
-      ['General', 'Interactive Player', 'bad.example'],
-      ['General', 'DDL Place', 'ddl.example'],
-      ['General', 'Torrent Place', 'torrent.example']
+      ['General', 'Lightflix', 'lightflix.app', 'Online'],
+      ['General', 'M-Zone', 'm-zone.cc', 'Online'],
+      ['General', 'ThugTV', 'thugtv.st', 'Online'],
+      ['General', '7Movies', '7movies.org', 'Online'],
+      ['Anime', '9anime', '9anime.to', 'Online'],
+      ['General', 'Interactive Player', 'bad.example', 'Online'],
+      ['General', 'DDL Place', 'ddl.example', 'DDL'],
+      ['General', 'Torrent Place', 'torrent.example', 'Torrent']
     ]
   );
 });
 
-test('toSources раскладывает сайты в формат базы', () => {
-  const sources = toSources(parseFmhy(HTML));
+test('классификатор раскладывает по типам контента', () => {
+  assert.equal(classifyContent('Ani.pm'), 'Anime');
+  assert.equal(classifyContent('Nyaa', 'nyaa.si'), 'Anime');
+  assert.equal(classifyContent('Animation Station'), 'Cartoon');
+  assert.equal(classifyContent('KissKH'), 'Asian Drama');
+  assert.equal(classifyContent('Interactive Player', 'bad.example'), 'General');
+});
 
-  // разделы — тип контента в порядке базы: General, Anime, Asian Drama, Cartoon
+test('язык: кириллица, TLD и <html lang> дают русский', () => {
+  assert.equal(guessLang('example.ru', 'Example'), 'Russian');
+  assert.equal(guessLang('example.com', 'Пример'), 'Russian');
+  assert.equal(guessLang('example.com', 'Example', '<html lang="ru-RU">'), 'Russian');
+  assert.equal(guessLang('example.com', 'Example'), 'English');
+  assert.equal(guessLang('example.kz', 'Example'), 'Russian');
+});
+
+test('шаблон поиска из формы, из ссылки и из WordPress', () => {
+  const form = `<form action="/search" method="get"><input name="q" type="text"></form>`;
+  assert.equal(searchTemplate(form, 'https://site.example/'), 'https://site.example/search?q=%s');
+
+  const navLink = `<a href="/find?keyword=film">Search</a>`;
+  assert.equal(searchTemplate(navLink, 'https://site.example/'), 'https://site.example/find?keyword=%s');
+
+  const wp = `<link href="/wp-content/themes/x/style.css">`;
+  assert.equal(searchTemplate(wp, 'https://site.example/'), 'https://site.example/?s=%s');
+
+  // POST-формой поделиться нельзя
+  const post = `<form action="/search" method="post"><input name="q"></form>`;
+  assert.equal(searchTemplate(post, 'https://site.example/'), null);
+});
+
+test('toSources раскладывает по языкам, а не по отдельной категории', () => {
+  const sites = parseFmhy(HTML).map((site, index) => ({
+    ...site,
+    lang: (site.name === 'M-Zone' ? 'Russian' : 'English') as 'Russian' | 'English',
+    link: site.link + '?q=%s'
+  }));
+
+  const sources = toSources(sites);
+
+  assert.deepEqual(Object.keys(sources), ['Russian', 'English']);
+  // у FMHY нет своей категории: русский сайт попал в русскую базу
   assert.deepEqual(
-    sources.map((section) => section.name),
+    sources.Russian[0].list[0].list.map((site) => site.name),
+    ['M-Zone']
+  );
+  assert.deepEqual(
+    sources.English.map((section) => section.name),
     ['General', 'Anime']
   );
   assert.deepEqual(
-    sources.map((section) => section.list[0].name),
-    ['Online', 'Online']
+    sources.English[0].list.map((cat) => cat.name),
+    ['Torrent', 'Online', 'DDL']
   );
+
+  const online = sources.English[0].list.find((cat) => cat.name === 'Online');
   assert.deepEqual(
-    sources[0].list[0].list.map((site) => site.name),
-    ['7Movies', 'Interactive Player', 'Lightflix', 'M-Zone', 'ThugTV']
+    online!.list.map((site) => site.name),
+    ['7Movies', 'Interactive Player', 'Lightflix', 'ThugTV']
   );
-  assert.ok(sources[0].list[0].list.every((site) => !site.link.includes('%s')));
+  assert.ok(online!.list.every((site) => site.link.includes('%s')));
 });
 
 test('parseFmhy не падает на пустой разметке', () => {
   assert.deepEqual(parseFmhy(''), []);
-  assert.deepEqual(toSources([]), []);
+  assert.deepEqual(toSources([]), { Russian: [], English: [] });
 });

@@ -23,20 +23,25 @@ import fmhy from '../data/fmhy-sources.json' with { type: 'json' };
 
 type SourceTree = SourceSection[];
 
+/**
+ * Каталог FMHY разложен по языкам ещё на сборке (`{ Russian, English }`),
+ * поэтому отдельного языка FMHY в интерфейсе нет: сайты попадают в RU или EN
+ * рядом с легальными площадками.
+ */
+const fmhyTree = fmhy as { Russian: SourceTree; English: SourceTree };
+
 export const SOURCES = {
-  Russian: russian as SourceTree,
-  English: english as SourceTree,
-  Fmhy: fmhy as SourceTree
+  Russian: [...(russian as SourceTree), ...(fmhyTree.Russian || [])],
+  English: [...(english as SourceTree), ...(fmhyTree.English || [])]
 };
 
-export const SITE_LANGS = (['Russian', 'English', 'Fmhy'] as const).filter(
+export const SITE_LANGS = (['Russian', 'English'] as const).filter(
   (lang) => SOURCES[lang].length > 0
 );
 
 export const LANG_TITLES: Record<string, string> = {
   Russian: 'RU',
-  English: 'EN',
-  Fmhy: 'FMHY'
+  English: 'EN'
 };
 
 const CAT_ORDER = ['Torrent', 'Online', 'DDL', 'Database'];

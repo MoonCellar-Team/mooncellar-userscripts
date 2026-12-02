@@ -11,33 +11,37 @@ import {
   siteUrl
 } from '../src/core/sites.ts';
 
-test('в репозитории только легальные источники, остальное — из FMHY', () => {
-  const byLang: [string, number][] = SITE_LANGS.map((lang) => [lang, ALL_SITES.filter((s) => s.lang === lang).length]);
+/** Легальные площадки из репозитория; всё остальное приходит с FMHY. */
+const LEGAL = [
+  'AniDB',
+  'AniList',
+  'IMDB',
+  'Kinopoisk',
+  'MyAnimeList',
+  'MyDramaList',
+  'Shikimori',
+  'TheMovieDB',
+  'TheTVDB',
+  'VK Video',
+  'Yandex',
+  'Youtube'
+];
 
-  assert.deepEqual(byLang, [
-    ['Russian', 4],
-    ['English', 8],
-    ['Fmhy', allOf(ALL_SITES, 'Fmhy')]
-  ]);
-  // каталог fmhy.net — сотни сайтов; точное число меняется от сборки к сборке
-  assert.ok(byLang[2][1] > 300, 'сайтов из FMHY: ' + byLang[2][1]);
+test('каталог FMHY не идёт отдельным языком, а лежит в RU и EN', () => {
+  assert.deepEqual([...SITE_LANGS], ['Russian', 'English']);
+  assert.ok(ALL_SITES.length > 300, 'всего сайтов: ' + ALL_SITES.length);
 
-  // пиратских трекеров и стримингов в репозитории быть не должно
-  const legal = ALL_SITES.filter((site) => site.lang !== 'Fmhy').map((site) => site.name);
-  assert.deepEqual(legal.sort(), [
-    'AniDB',
-    'AniList',
-    'IMDB',
-    'Kinopoisk',
-    'MyAnimeList',
-    'MyDramaList',
-    'Shikimori',
-    'TheMovieDB',
-    'TheTVDB',
-    'VK Video',
-    'Yandex',
-    'Youtube'
-  ]);
+  for (const name of LEGAL) {
+    assert.ok(
+      ALL_SITES.some((site) => site.name === name),
+      'нет легального сайта: ' + name
+    );
+  }
+
+  const fromCatalog = ALL_SITES.filter((site) => !LEGAL.includes(site.name));
+  assert.ok(fromCatalog.length > 300, 'сайтов из каталога: ' + fromCatalog.length);
+  assert.ok(fromCatalog.some((site) => site.lang === 'Russian'), 'в каталоге есть русские сайты');
+  assert.ok(fromCatalog.some((site) => site.lang === 'English'), 'в каталоге есть английские сайты');
 });
 
 test('у каждого сайта есть уровни фильтра и ссылка', () => {
@@ -46,8 +50,14 @@ test('у каждого сайта есть уровни фильтра и сс�
     assert.ok(site.section, site.name + ': раздел');
     assert.ok(site.cat, site.name + ': категория');
     assert.match(site.link, /^https?:\/\//, site.name + ': ссылка');
-    // у сайтов из FMHY шаблона поиска нет — открывается их главная
-    if (site.lang !== 'Fmhy') assert.match(site.link, /%s/, site.name + ': плейсхолдер');
+  }
+});
+
+test('легальные площадки ищутся по шаблону с «%s»', () => {
+  for (const name of LEGAL) {
+    const site = ALL_SITES.find((item) => item.name === name);
+    assert.ok(site, 'сайт ' + name);
+    assert.match(site!.link, /%s/, name + ': плейсхолдер поиска');
   }
 });
 
@@ -61,14 +71,11 @@ test('siteOrigin отдаёт оригин из шаблона ссылки', ()
   assert.equal(siteOrigin('not a url'), 'not a url');
 });
 
-function allOf(sites: Site[], lang: string): number {
-  return sites.filter((site) => site.lang === lang).length;
-}
-
 test('сайт без «%s» открывается своей главной страницей', () => {
-  const fmhy = ALL_SITES.find((site) => site.lang === 'Fmhy');
-  assert.ok(fmhy, 'есть сайты из FMHY');
-  assert.equal(siteUrl(fmhy!, 'Mobland S02E08'), fmhy!.link);
+  const plain = ALL_SITES.find((site) => !site.link.includes('%s'));
+  if (!plain) return; // у всего каталога нашёлся шаблон поиска
+
+  assert.equal(siteUrl(plain, 'Mobland S02E08'), plain.link);
 });
 
 test('siteUrl кодирует запрос и уважает разделитель сайта', () => {

@@ -8,3 +8,4 @@ dist/
 
 # каталог fmhy.net собирается при билде (tools/fmhy.mjs) — в репозитории не храним
 scripts/wna-next/src/data/fmhy-sources.json
+scripts/wna-next/src/data/fmhy-meta.json
