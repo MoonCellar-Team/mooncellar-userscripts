@@ -18,7 +18,7 @@ dist/               собранные userscript'ы (в git не попадаю
 
 | Папка | Имя в менеджере | Что делает |
 |---|---|---|
-| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: кнопка на карточке эпизода/фильма Trakt → поиск в Jackett или на сайте из базы во встроенном окне; каталог онлайн-сайтов подтягивается с fmhy.net при сборке |
+| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: кнопка на карточке эпизода/фильма Trakt → поиск в Jackett или на сайте из базы во встроенном окне; в репозитории только легальные источники, каталог стримингов/DDL/торрентов подтягивается с fmhy.net при сборке |
 
 ## Команды
 

@@ -23,6 +23,14 @@ const HTML = `
   <li><a href="http://\u2060bad.example/">\u2060Interactive Player</a> - junk name</li>
   <li><a href="https://9anime.to/mirror">9anime mirror</a> - дубль домена</li>
 </ul>
+<h2 id="download-sites" tabindex="-1">Download Sites</h2>
+<ul>
+  <li><a href="https://ddl.example/">DDL Place</a> - 1080p <a href="https://discord.com/invite/y">Discord</a></li>
+</ul>
+<h2 id="torrent-sites" tabindex="-1">Torrent Sites</h2>
+<ul>
+  <li><a href="https://torrent.example/">Torrent Place</a> - magnets</li>
+</ul>
 <h2 id="live-tv-sports" tabindex="-1">Live TV / Sports</h2>
 <ul>
   <li><a href="https://iptv.example/">#IPTV</a> - не берём</li>
@@ -40,7 +48,9 @@ test('parseFmhy берёт только сайты нужных разделов
       ['Streaming', 'ThugTV', 'thugtv.st'],
       ['Streaming', '7Movies', '7movies.org'],
       ['Specialty', '9anime', '9anime.to'],
-      ['Specialty', 'Interactive Player', 'bad.example']
+      ['Specialty', 'Interactive Player', 'bad.example'],
+      ['Download', 'DDL Place', 'ddl.example'],
+      ['Torrent', 'Torrent Place', 'torrent.example']
     ]
   );
 });
@@ -48,12 +58,15 @@ test('parseFmhy берёт только сайты нужных разделов
 test('toSources раскладывает сайты в формат базы', () => {
   const sources = toSources(parseFmhy(HTML));
 
-  // порядок разделов — как на странице FMHY: Streaming, затем Specialty
+  // порядок разделов — как на странице FMHY
   assert.deepEqual(
     sources.map((section) => section.name),
-    ['Streaming', 'Specialty']
+    ['Streaming', 'Specialty', 'Download', 'Torrent']
   );
-  assert.equal(sources[0].list[0].name, 'Online');
+  assert.deepEqual(
+    sources.map((section) => section.list[0].name),
+    ['Online', 'Online', 'DDL', 'Torrent']
+  );
   assert.deepEqual(
     sources[0].list[0].list.map((site) => site.name),
     ['7Movies', 'Lightflix', 'M-Zone', 'ThugTV']

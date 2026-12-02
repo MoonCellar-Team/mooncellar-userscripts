@@ -1,30 +1,41 @@
 /**
- * База сайтов (из sergeyhist/trakt-watch-now-alternative).
+ * База сайтов: официальные площадки — в репозитории, остальное — с fmhy.net.
  *
- * Формат файлов src/data/*-sources.json:
- *   [ { name: "General", list: [ { name: "Torrent",
- *       list: [ { name: "Rutracker", link: "…/tracker.php?nm=%s", space?: "%20" } ] } ] } ]
- * Язык → раздел (General/Anime/Asian Drama/Cartoon) → категория
- * (Online/Torrent/DDL/Database) → сайт.
+ * В репозитории лежат только легальные источники (платформы и базы данных):
+ * `src/data/russian-sources.json`, `src/data/english-sources.json`. Формат:
+ *   [ { name: "General", list: [ { name: "Online",
+ *       list: [ { name: "Yandex", link: "…/search/?text=%s" } ] } ] } ]
  *
- * В ссылке ровно один «%s» — на его место идёт закодированный запрос;
- * space задаёт чем заменять пробел («+» у Nyaa, «-» у сайтов со slug-поиском).
- * У сайтов из fmhy.net шаблона нет — открывается их главная, поиск уже внутри
- * (файл src/data/fmhy-sources.json собирается build-хуком tools/fmhy.mjs).
+ * Каталог стриминговых/торрент/DDL-сайтов не хранится в git: он собирается из
+ * https://fmhy.net/video на этапе сборки (`tools/fmhy.mjs`, хук
+ * `tools/pregenerate.mjs`) в `src/data/fmhy-sources.json` — файл в .gitignore.
+ * У этих сайтов шаблона нет: открывается главная, поиск уже внутри.
+ *
+ * Язык → раздел (General/Anime/Asian Drama/Cartoon, а также разделы FMHY
+ * Streaming/Specialty/Download/Torrent) → категория (Online/Torrent/DDL/
+ * Database) → сайт. «%s» заменяется закодированным запросом.
  */
 import russian from '../data/russian-sources.json' with { type: 'json' };
 import english from '../data/english-sources.json' with { type: 'json' };
-import raw from '../data/raw-sources.json' with { type: 'json' };
 import fmhy from '../data/fmhy-sources.json' with { type: 'json' };
 
-export const SOURCES = { Russian: russian, English: english, Raw: raw, Fmhy: fmhy };
+export const SOURCES = { Russian: russian, English: english, Fmhy: fmhy };
 
-export const SITE_LANGS = ['Russian', 'English', 'Raw', 'Fmhy'].filter((lang) => SOURCES[lang]);
+export const SITE_LANGS = ['Russian', 'English', 'Fmhy'].filter((lang) => SOURCES[lang]);
 
-export const LANG_TITLES = { Russian: 'RU', English: 'EN', Raw: 'Raw', Fmhy: 'FMHY' };
+export const LANG_TITLES = { Russian: 'RU', English: 'EN', Fmhy: 'FMHY' };
 
 const CAT_ORDER = ['Torrent', 'Online', 'DDL', 'Database'];
-const SECTION_ORDER = ['General', 'Anime', 'Asian Drama', 'Cartoon', 'Streaming', 'Specialty', 'Live TV'];
+const SECTION_ORDER = [
+  'General',
+  'Anime',
+  'Asian Drama',
+  'Cartoon',
+  'Streaming',
+  'Specialty',
+  'Download',
+  'Torrent'
+];
 
 function byOrder(order) {
   return (a, b) => {

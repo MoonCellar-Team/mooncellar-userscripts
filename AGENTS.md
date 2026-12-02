@@ -49,7 +49,7 @@ scripts/wna-next/             скрипт: package.json, src/, test/, docs/, RE
   src/ui/frame.js             iframe-окно сайта (sandbox, warning, Esc)
   src/ui/card-button.js       вставка кнопки в карточку Trakt
   src/ui/styles.css           CSS (loader text, вставляется одним <style>)
-  src/data/*-sources.json     база сайтов (RU / EN / Raw)
+  src/data/*-sources.json     легальные источники (RU / EN); каталог FMHY — из tools/fmhy.mjs
   src/data/fmhy-sources.json  каталог с fmhy.net — генерируется, руками не править
   tools/fmhy.mjs              разбор fmhy.net + обновление JSON
   tools/pregenerate.mjs       хук сборки: обновить каталог перед бандлом
@@ -105,6 +105,11 @@ dist/                         результаты сборки (в git не п�
 - **Чужой текст — только через `textContent` / `replaceChildren`.** Названия
   раздач и сайтов приходят извне; `innerHTML` для них запрещён (см. тест с
   `<script>` в названии).
+- **В git — только легальные источники.** `src/data/*-sources.json` содержат
+  официальные платформы и базы данных (Yandex, VK Video, Kinopoisk, YouTube,
+  IMDb, TMDB, TheTVDB, MyAnimeList, AniList, AniDB, MyDramaList, Shikimori).
+  Пиратские стриминги, DDL и торренты в репозиторий не добавлять: они приходят
+  из fmhy.net на сборке в `src/data/fmhy-sources.json`, а файл в `.gitignore`.
 - **Сеть — Jackett, каталоги названий (Trakt, TMDB) и проверка доступности
   сайтов.** База сайтов — статические данные, iframe открывает сам браузер.
   Сборка (`build.mjs`) один раз ходит на fmhy.net через

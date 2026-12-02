@@ -10,17 +10,33 @@ import {
   siteUrl
 } from '../src/core/sites.js';
 
-test('база разворачивается в четыре языка, включая FMHY', () => {
+test('в репозитории только легальные источники, остальное — из FMHY', () => {
   const byLang = SITE_LANGS.map((lang) => [lang, ALL_SITES.filter((s) => s.lang === lang).length]);
 
   assert.deepEqual(byLang, [
-    ['Russian', 19],
-    ['English', 63],
-    ['Raw', 3],
+    ['Russian', 4],
+    ['English', 8],
     ['Fmhy', allOf(ALL_SITES, 'Fmhy')]
   ]);
-  // онлайн-каталог fmhy.net — сотни сайтов; точное число меняется от сборки к сборке
-  assert.ok(byLang[3][1] > 300, 'сайтов из FMHY: ' + byLang[3][1]);
+  // каталог fmhy.net — сотни сайтов; точное число меняется от сборки к сборке
+  assert.ok(byLang[2][1] > 300, 'сайтов из FMHY: ' + byLang[2][1]);
+
+  // пиратских трекеров и стримингов в репозитории быть не должно
+  const legal = ALL_SITES.filter((site) => site.lang !== 'Fmhy').map((site) => site.name);
+  assert.deepEqual(legal.sort(), [
+    'AniDB',
+    'AniList',
+    'IMDB',
+    'Kinopoisk',
+    'MyAnimeList',
+    'MyDramaList',
+    'Shikimori',
+    'TheMovieDB',
+    'TheTVDB',
+    'VK Video',
+    'Yandex',
+    'Youtube'
+  ]);
 });
 
 test('у каждого сайта есть уровни фильтра и ссылка', () => {
@@ -40,9 +56,10 @@ test('порядок фильтров — от торрентов к базам'
     'General',
     'Anime',
     'Asian Drama',
-    'Cartoon',
     'Streaming',
-    'Specialty'
+    'Specialty',
+    'Download',
+    'Torrent'
   ]);
 });
 
@@ -62,9 +79,9 @@ test('сайт без «%s» открывается своей главной с
 });
 
 test('siteUrl кодирует запрос и уважает разделитель сайта', () => {
-  const rutracker = ALL_SITES.find((site) => site.name === 'Rutracker');
-  assert.ok(siteUrl(rutracker, 'Mobland S02E08').includes('Mobland%20S02E08'));
+  const kinopoisk = ALL_SITES.find((site) => site.name === 'Kinopoisk');
+  assert.ok(siteUrl(kinopoisk, 'Mobland S02E08').includes('Mobland%20S02E08'));
 
-  const nyaa = ALL_SITES.find((site) => site.name === 'Nyaa');
-  assert.ok(siteUrl(nyaa, 'Dan Da Dan').includes('Dan+Da+Dan'));
+  const spaced = { link: 'https://example.org/?q=%s', space: '+' };
+  assert.ok(siteUrl(spaced, 'Dan Da Dan').includes('Dan+Da+Dan'));
 });

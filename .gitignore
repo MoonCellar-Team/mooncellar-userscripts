@@ -5,3 +5,6 @@ dist/
 
 # временные профили headless Chrome из e2e уже в tmp, но на всякий случай
 .tmp/
+
+# каталог fmhy.net собирается при билде (tools/fmhy.mjs) — в репозитории не храним
+scripts/wna-next/src/data/fmhy-sources.json

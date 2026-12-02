@@ -1,13 +1,18 @@
 # База сайтов
 
-Два источника:
+Репозиторий хранит **только легальные источники** — официальные платформы и
+базы данных. Всё остальное (стриминги, DDL, торренты) в git не попадает и
+собирается с fmhy.net во время сборки.
 
-1. [sergeyhist/trakt-watch-now-alternative](https://github.com/sergeyhist/trakt-watch-now-alternative) —
-   файлы `russian-sources.json`, `english-sources.json`, `raw-sources.json`.
-   Скопированы как есть; правятся здесь.
-2. [fmhy.net/video](https://fmhy.net/video) — `src/data/fmhy-sources.json`
-   собирается автоматически на сборке (`tools/fmhy.mjs`), руками не правится:
-   изменение перезапишет ближайший прогон.
+1. **Легальные источники** — `src/data/russian-sources.json`,
+   `src/data/english-sources.json`:
+   RU — Yandex, VK Video, Kinopoisk, Shikimori;
+   EN — YouTube, IMDb, TheMovieDB, TheTVDB, MyAnimeList, AniList, AniDB,
+   MyDramaList. Правятся руками, ревьюируются как обычный код.
+2. **[fmhy.net/video](https://fmhy.net/video)** — `src/data/fmhy-sources.json`
+   собирается автоматически на сборке (`tools/fmhy.mjs`), руками не правится и
+   в `.gitignore`: изменение перезапишет ближайший прогон. В каталог идут
+   стриминги, DDL и торренты FMHY.
 
 ## Формат
 
@@ -19,9 +24,9 @@
     "name": "General",
     "list": [
       {
-        "name": "Torrent",
+        "name": "Online",
         "list": [
-          { "name": "Rutracker", "link": "https://rutracker.org/forum/tracker.php?nm=%s" }
+          { "name": "VK Video", "link": "https://vk.com/video?q=%s" }
         ]
       }
     ]
@@ -29,15 +34,17 @@
 ]
 ```
 
-- **Язык** — имя файла: `Russian`, `English`, `Raw` (подписи RU / EN / Raw).
-- **Раздел** — `General`, `Anime`, `Asian Drama`, `Cartoon` (у FMHY —
-  `Streaming`, `Specialty`).
+- **Язык** — имя файла: `Russian`, `English` (подписи RU / EN); у каталога FMHY
+  язык `Fmhy` (подпись `FMHY`).
+- **Раздел** — `General`, `Anime`, `Asian Drama` у легальных источников
+  (`Cartoon` зарезервирован); у FMHY — `Streaming`, `Specialty`, `Download`,
+  `Torrent`.
 - **Категория** — `Torrent`, `Online`, `DDL`, `Database`.
 - **Сайт** — `{ name, link, space? }`.
 
 `link` содержит ровно один `%s` — туда подставляется запрос, закодированный
 через `encodeURIComponent`. `space` задаёт, чем заменить пробел: по умолчанию
-`%20`, у Nyaa — `+`, у сайтов со slug-поиском встречается `-`.
+`%20` (у части сайтов встречается `+` или `-`).
 
 У сайтов из FMHY `%s` нет: FMHY даёт только адрес главной, формы поиска у всех
 разные. Такой `link` открывается как есть (`siteUrl` не трогает строку без
@@ -45,16 +52,18 @@
 
 ## FMHY: как собирается
 
-- Разделы страницы `streaming-sites` (Streaming) и `specialty-streaming`
-  (Specialty). `live-tv-sports` пропускается: IPTV и прямые эфиры — не фильмы
-  и сериалы.
+- Разделы страницы: `streaming-sites` (Streaming), `specialty-streaming`
+  (Specialty), `download-sites` (Download, категория DDL) и `torrent-sites`
+  (Torrent, категория Torrent). `live-tv-sports` пропускается: IPTV и прямые
+  эфиры — не фильмы и сериалы; приложения и Smart TV — тоже.
 - Из каждого `<li>` берётся первая ссылка, кроме служебных доменов (discord,
   t.me, reddit, rentry, github, patreon, youtube, wikipedia, fmhy.net,
   google, app-магазины, archive.org — список `SKIP_HOSTS`).
 - Имя чистится: до ` - `, затем до ` or `, убираются зеркальные «, 2, 3» и
   zero-width символы; дубли по домену и по имени отбрасываются.
 - Сеть: `refreshFmhy` ходит на сайт, если файл старше 6 часов или задан
-  `WNA_FMHY_REFRESH=1`; ошибка сети не ломает сборку — остаётся прежний файл.
+  `WNA_FMHY_REFRESH=1`; ошибка сети не ломает сборку — остаётся прежний файл,
+  а на свежем клоне пишется пустой каталог, чтобы esbuild не падал на импорте.
 - Меньше 50 сайтов в ответе считается сбоем разметки — файл не перезаписывается.
 
 ## Как править
@@ -64,16 +73,18 @@
 - Новый раздел или категория появятся в фильтрах сами: `SITE_CATS` и
   `SITE_SECTIONS` собираются из данных, порядок задаётся списками
   `CAT_ORDER` / `SECTION_ORDER` в `src/core/sites.js` (неизвестное уезжает в конец).
-- Удалять сайты, которые умерли, лучше сразу: база видна пользователю и обещает
-  только то, что в ней есть.
+- Сайты в FMHY-каталоге не правятся вручную: умерший сайт либо исчезнет из
+  FMHY, либо его отметит проверка доступности (красная точка в списке).
 
 ## Текущее состояние
 
-85 сайтов из исходного проекта: RU — 19, EN — 63, Raw — 3 (разделы General,
-Anime, Asian Drama, Cartoon; категории Torrent, Online, DDL, Database)
-плюс каталог FMHY — около 350 сайтов в разделах Streaming и Specialty,
-категория Online, язык `FMHY`.
+В репозитории 12 легальных сайтов: RU — 4 (Yandex, VK Video, Kinopoisk,
+Shikimori), EN — 8 (YouTube, IMDb, TheMovieDB, TheTVDB, MyAnimeList, AniList,
+AniDB, MyDramaList); категории Online и Database.
 
-Unit-тест (`test/sites.test.mjs`) фиксирует точные числа для исходных языков и
+Каталог FMHY — около 440 сайтов: Streaming и Specialty (Online), Download
+(DDL), Torrent; язык `FMHY`, шаблона `%s` нет — открывается главная.
+
+Unit-тест (`test/sites.test.mjs`) фиксирует точный список легальных сайтов и
 только нижнюю границу для FMHY: тот список меняется от сборки к сборке.
-Добавили сайт в исходную базу — обновите ожидание в тесте осознанно.
+Добавили легальный сайт — обновите ожидание в тесте осознанно.

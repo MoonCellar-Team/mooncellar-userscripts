@@ -45,12 +45,16 @@ const SKIP_HOSTS = [
 
 // Live TV / Sports (IPTV, ставки, прямые эфиры) — не источники фильмов и
 // сериалов, поэтому в базу скрипта не берём.
+// id раздела на странице → название раздела → категория в базе
 const SECTIONS = [
-  ['streaming-sites', 'Streaming'],
-  ['specialty-streaming', 'Specialty']
+  ['streaming-sites', 'Streaming', 'Online'],
+  ['specialty-streaming', 'Specialty', 'Online'],
+  ['download-sites', 'Download', 'DDL'],
+  ['torrent-sites', 'Torrent', 'Torrent']
 ];
 
-const NAMES = new Map(SECTIONS);
+const SECTION_BY_ID = new Map(SECTIONS.map(([id, name, cat]) => [id, { name, cat }]));
+const NAMES = { has: (id) => SECTION_BY_ID.has(id), get: (id) => SECTION_BY_ID.get(id) };
 
 const ZERO_WIDTH = /[\u200b-\u200f\u2060\ufeff]/g;
 
@@ -86,7 +90,7 @@ function hostOf(url) {
 
 /**
  * @param {string} html — разметка fmhy.net/video
- * @returns {{section: string, name: string, link: string, host: string}[]}
+ * @returns {{section: string, cat: string, name: string, link: string, host: string}[]}
  */
 export function parseFmhy(html) {
   const source = String(html || '');
@@ -94,7 +98,7 @@ export function parseFmhy(html) {
   const seenHosts = new Set();
   const seenNames = new Set();
 
-  for (const [id, title] of SECTIONS) {
+  for (const [id] of SECTIONS) {
     const start = source.indexOf('id="' + id + '"');
     if (start < 0) continue;
 
@@ -121,7 +125,8 @@ export function parseFmhy(html) {
 
       seenHosts.add(host);
       seenNames.add(key);
-      result.push({ section: NAMES.get(id) || title, name, link, host });
+      const meta = NAMES.get(id);
+      result.push({ section: meta.name, cat: meta.cat, name, link, host });
     }
   }
 
@@ -133,14 +138,14 @@ export function toSources(sites) {
   const groups = new Map();
 
   for (const site of sites) {
-    if (!groups.has(site.section)) groups.set(site.section, []);
-    groups.get(site.section).push({ name: site.name, link: site.link });
+    if (!groups.has(site.section)) groups.set(site.section, { cat: site.cat, list: [] });
+    groups.get(site.section).list.push({ name: site.name, link: site.link });
   }
 
-  // разделы идут в порядке страницы (Streaming, затем Specialty)
-  return [...groups.entries()].map(([name, list]) => ({
+  // разделы идут в порядке страницы: Streaming, Specialty, Download, Torrent
+  return [...groups.entries()].map(([name, group]) => ({
     name,
-    list: [{ name: 'Online', list: list.sort((a, b) => a.name.localeCompare(b.name)) }]
+    list: [{ name: group.cat, list: group.list.sort((a, b) => a.name.localeCompare(b.name)) }]
   }));
 }
 
@@ -187,8 +192,14 @@ export async function refreshFmhy({ log = console.log, force = false, maxAgeMs }
 
     return { updated: true, count: sites.length };
   } catch (error) {
-    const fallback = existsSync(FMHY_FILE);
-    log(`fmhy: не обновили (${error.message})` + (fallback ? ', остаётся прежний список' : ''));
+    if (existsSync(FMHY_FILE)) {
+      log(`fmhy: не обновили (${error.message}), остаётся прежний список`);
+      return { updated: false, count: 0, error: error.message };
+    }
+
+    // файла нет (свежий клон): пишем пустой каталог, чтобы сборка не падала
+    writeFileSync(FMHY_FILE, '[]\n', 'utf8');
+    log(`fmhy: не обновили (${error.message}), каталог пуст до следующей сборки`);
 
     return { updated: false, count: 0, error: error.message };
   }
