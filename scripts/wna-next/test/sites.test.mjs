@@ -52,15 +52,7 @@ test('у каждого сайта есть уровни фильтра и сс�
 
 test('порядок фильтров — от торрентов к базам', () => {
   assert.deepEqual(SITE_CATS, ['Torrent', 'Online', 'DDL', 'Database']);
-  assert.deepEqual(SITE_SECTIONS, [
-    'General',
-    'Anime',
-    'Asian Drama',
-    'Streaming',
-    'Specialty',
-    'Download',
-    'Torrent'
-  ]);
+  assert.deepEqual(SITE_SECTIONS, ['General', 'Anime', 'Asian Drama', 'Cartoon']);
 });
 
 test('siteOrigin отдаёт оригин из шаблона ссылки', () => {

@@ -11,9 +11,10 @@
  * `tools/pregenerate.mjs`) в `src/data/fmhy-sources.json` — файл в .gitignore.
  * У этих сайтов шаблона нет: открывается главная, поиск уже внутри.
  *
- * Язык → раздел (General/Anime/Asian Drama/Cartoon, а также разделы FMHY
- * Streaming/Specialty/Download/Torrent) → категория (Online/Torrent/DDL/
- * Database) → сайт. «%s» заменяется закодированным запросом.
+ * Язык → раздел (General/Anime/Asian Drama/Cartoon) → категория
+ * (Online/Torrent/DDL/Database) → сайт. «%s» заменяется закодированным
+ * запросом; у сайтов FMHY шаблона нет. Раздел FMHY-сайта определяется по
+ * имени и домену (`classifyContent` в `tools/fmhy.mjs`).
  */
 import russian from '../data/russian-sources.json' with { type: 'json' };
 import english from '../data/english-sources.json' with { type: 'json' };
@@ -26,16 +27,7 @@ export const SITE_LANGS = ['Russian', 'English', 'Fmhy'].filter((lang) => SOURCE
 export const LANG_TITLES = { Russian: 'RU', English: 'EN', Fmhy: 'FMHY' };
 
 const CAT_ORDER = ['Torrent', 'Online', 'DDL', 'Database'];
-const SECTION_ORDER = [
-  'General',
-  'Anime',
-  'Asian Drama',
-  'Cartoon',
-  'Streaming',
-  'Specialty',
-  'Download',
-  'Torrent'
-];
+const SECTION_ORDER = ['General', 'Anime', 'Asian Drama', 'Cartoon'];
 
 function byOrder(order) {
   return (a, b) => {

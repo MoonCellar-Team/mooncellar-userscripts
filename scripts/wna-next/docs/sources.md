@@ -36,9 +36,9 @@
 
 - **Язык** — имя файла: `Russian`, `English` (подписи RU / EN); у каталога FMHY
   язык `Fmhy` (подпись `FMHY`).
-- **Раздел** — `General`, `Anime`, `Asian Drama` у легальных источников
-  (`Cartoon` зарезервирован); у FMHY — `Streaming`, `Specialty`, `Download`,
-  `Torrent`.
+- **Раздел** — тип контента: `General`, `Anime`, `Asian Drama`, `Cartoon`
+  (у легальных источников задан в JSON, у сайтов FMHY определяется по имени и
+  домену — см. ниже).
 - **Категория** — `Torrent`, `Online`, `DDL`, `Database`.
 - **Сайт** — `{ name, link, space? }`.
 
@@ -52,10 +52,17 @@
 
 ## FMHY: как собирается
 
-- Разделы страницы: `streaming-sites` (Streaming), `specialty-streaming`
-  (Specialty), `download-sites` (Download, категория DDL) и `torrent-sites`
-  (Torrent, категория Torrent). `live-tv-sports` пропускается: IPTV и прямые
+- Разделы страницы задают только **категорию**: `streaming-sites` и
+  `specialty-streaming` → `Online`, `download-sites` → `DDL`,
+  `torrent-sites` → `Torrent`. `live-tv-sports` пропускается: IPTV и прямые
   эфиры — не фильмы и сериалы; приложения и Smart TV — тоже.
+- **Раздел (тип контента)** считается функцией `classifyContent(name, host)`:
+  аниме — `anime`, `anidb`, `anilist`, `myanimelist`, `kitsu`, `nyaa`,
+  `manga`, `fansub`, префикс `ani…` (`Ani.pm`, `AniChan`), кроме `animation`;
+  дорамы — `drama`, `dorama`, `kisskh`, `viki`, `iqiyi` и т. п.; мультфильмы —
+  `cartoon`, `toon`, `animation`, `pixar`, `disney`; остальное — `General`.
+  Эвристика, а не разметка FMHY: сайт, названный без этих слов, попадёт в
+  `General` — это безопаснее, чем потерять его.
 - Из каждого `<li>` берётся первая ссылка, кроме служебных доменов (discord,
   t.me, reddit, rentry, github, patreon, youtube, wikipedia, fmhy.net,
   google, app-магазины, archive.org — список `SKIP_HOSTS`).
@@ -82,8 +89,9 @@
 Shikimori), EN — 8 (YouTube, IMDb, TheMovieDB, TheTVDB, MyAnimeList, AniList,
 AniDB, MyDramaList); категории Online и Database.
 
-Каталог FMHY — около 440 сайтов: Streaming и Specialty (Online), Download
-(DDL), Torrent; язык `FMHY`, шаблона `%s` нет — открывается главная.
+Каталог FMHY — около 440 сайтов, разложенных по типам контента (General,
+Anime, Asian Drama, Cartoon) и категориям (Online, DDL, Torrent); язык `FMHY`,
+шаблона `%s` нет — открывается главная.
 
 Unit-тест (`test/sites.test.mjs`) фиксирует точный список легальных сайтов и
 только нижнюю границу для FMHY: тот список меняется от сборки к сборке.

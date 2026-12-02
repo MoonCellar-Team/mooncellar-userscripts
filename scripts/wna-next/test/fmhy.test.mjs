@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseFmhy, toSources } from '../tools/fmhy.mjs';
+import { classifyContent, parseFmhy, toSources } from '../tools/fmhy.mjs';
 
 /**
  * Фрагмент страницы fmhy.net/video: две нужные секции, служебные ссылки
@@ -43,14 +43,14 @@ test('parseFmhy берёт только сайты нужных разделов
   assert.deepEqual(
     sites.map((site) => [site.section, site.name, site.host]),
     [
-      ['Streaming', 'Lightflix', 'lightflix.app'],
-      ['Streaming', 'M-Zone', 'm-zone.cc'],
-      ['Streaming', 'ThugTV', 'thugtv.st'],
-      ['Streaming', '7Movies', '7movies.org'],
-      ['Specialty', '9anime', '9anime.to'],
-      ['Specialty', 'Interactive Player', 'bad.example'],
-      ['Download', 'DDL Place', 'ddl.example'],
-      ['Torrent', 'Torrent Place', 'torrent.example']
+      ['General', 'Lightflix', 'lightflix.app'],
+      ['General', 'M-Zone', 'm-zone.cc'],
+      ['General', 'ThugTV', 'thugtv.st'],
+      ['General', '7Movies', '7movies.org'],
+      ['Anime', '9anime', '9anime.to'],
+      ['General', 'Interactive Player', 'bad.example'],
+      ['General', 'DDL Place', 'ddl.example'],
+      ['General', 'Torrent Place', 'torrent.example']
     ]
   );
 });
@@ -58,18 +58,18 @@ test('parseFmhy берёт только сайты нужных разделов
 test('toSources раскладывает сайты в формат базы', () => {
   const sources = toSources(parseFmhy(HTML));
 
-  // порядок разделов — как на странице FMHY
+  // разделы — тип контента в порядке базы: General, Anime, Asian Drama, Cartoon
   assert.deepEqual(
     sources.map((section) => section.name),
-    ['Streaming', 'Specialty', 'Download', 'Torrent']
+    ['General', 'Anime']
   );
   assert.deepEqual(
     sources.map((section) => section.list[0].name),
-    ['Online', 'Online', 'DDL', 'Torrent']
+    ['Online', 'Online']
   );
   assert.deepEqual(
     sources[0].list[0].list.map((site) => site.name),
-    ['7Movies', 'Lightflix', 'M-Zone', 'ThugTV']
+    ['7Movies', 'Interactive Player', 'Lightflix', 'M-Zone', 'ThugTV']
   );
   assert.ok(sources[0].list[0].list.every((site) => !site.link.includes('%s')));
 });

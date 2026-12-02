@@ -45,16 +45,85 @@ const SKIP_HOSTS = [
 
 // Live TV / Sports (IPTV, ставки, прямые эфиры) — не источники фильмов и
 // сериалов, поэтому в базу скрипта не берём.
-// id раздела на странице → название раздела → категория в базе
+// id раздела на странице → категория в базе (Online / DDL / Torrent).
+// Раздел в базе — это тип контента (Anime, Asian Drama и т. д.), его
+// определяем по имени сайта и домену: у FMHY нет своей разметки по жанрам.
 const SECTIONS = [
-  ['streaming-sites', 'Streaming', 'Online'],
-  ['specialty-streaming', 'Specialty', 'Online'],
-  ['download-sites', 'Download', 'DDL'],
-  ['torrent-sites', 'Torrent', 'Torrent']
+  ['streaming-sites', 'Online'],
+  ['specialty-streaming', 'Online'],
+  ['download-sites', 'DDL'],
+  ['torrent-sites', 'Torrent']
 ];
 
-const SECTION_BY_ID = new Map(SECTIONS.map(([id, name, cat]) => [id, { name, cat }]));
-const NAMES = { has: (id) => SECTION_BY_ID.has(id), get: (id) => SECTION_BY_ID.get(id) };
+const CAT_BY_ID = new Map(SECTIONS.map(([id, cat]) => [id, cat]));
+
+/** Порядок разделов и категорий такой же, как у остальной базы. */
+const SECTION_ORDER = ['General', 'Anime', 'Asian Drama', 'Cartoon'];
+const CAT_ORDER = ['Online', 'Torrent', 'DDL', 'Database'];
+
+/**
+ * Тип контента по имени и домену. Список слов намеренно короткий и явный:
+ * ошибка классификации стоит одной неверной вкладки, а не потери сайта.
+ */
+const ANIME_WORDS = [
+  'anime',
+  'anidb',
+  'anilist',
+  'myanimelist',
+  'kitsu',
+  'shikimori',
+  'nyaa',
+  'manga',
+  'otaku',
+  'animepahe',
+  'hianime',
+  '9anime',
+  'danbooru',
+  'sakugabooru',
+  'moe',
+  'fansub',
+  'subs'
+];
+
+// Ani.pm, AniChan, AniZone… — почти все сайты с префиксом «ani» анимешные,
+// но «animation» относится к мультфильмам
+const ANIME_PREFIX = /\bani[a-z0-9]/;
+
+const DRAMA_WORDS = [
+  'drama',
+  'dorama',
+  'kisskh',
+  'kissasian',
+  'viki',
+  'mydramalist',
+  'iqiyi',
+  'wetv',
+  'tencent'
+];
+
+const CARTOON_WORDS = [
+  'cartoon',
+  'toon',
+  'animation',
+  'pixar',
+  'disney',
+  'adult swim',
+  'nickelodeon',
+  'boomerang'
+];
+
+/** @returns {'General'|'Anime'|'Asian Drama'|'Cartoon'} */
+export function classifyContent(name, host = '') {
+  const haystack = String(name + ' ' + host).toLowerCase();
+  const has = (words) => words.some((word) => haystack.includes(word));
+
+  if (has(ANIME_WORDS)) return 'Anime';
+  if (ANIME_PREFIX.test(haystack) && !haystack.includes('animation')) return 'Anime';
+  if (has(DRAMA_WORDS)) return 'Asian Drama';
+  if (has(CARTOON_WORDS)) return 'Cartoon';
+  return 'General';
+}
+
 
 const ZERO_WIDTH = /[\u200b-\u200f\u2060\ufeff]/g;
 
@@ -125,8 +194,7 @@ export function parseFmhy(html) {
 
       seenHosts.add(host);
       seenNames.add(key);
-      const meta = NAMES.get(id);
-      result.push({ section: meta.name, cat: meta.cat, name, link, host });
+      result.push({ section: classifyContent(name, host), cat: CAT_BY_ID.get(id), name, link, host });
     }
   }
 
@@ -138,15 +206,28 @@ export function toSources(sites) {
   const groups = new Map();
 
   for (const site of sites) {
-    if (!groups.has(site.section)) groups.set(site.section, { cat: site.cat, list: [] });
-    groups.get(site.section).list.push({ name: site.name, link: site.link });
+    if (!groups.has(site.section)) groups.set(site.section, new Map());
+    const cats = groups.get(site.section);
+    if (!cats.has(site.cat)) cats.set(site.cat, []);
+    cats.get(site.cat).push({ name: site.name, link: site.link });
   }
 
-  // разделы идут в порядке страницы: Streaming, Specialty, Download, Torrent
-  return [...groups.entries()].map(([name, group]) => ({
-    name,
-    list: [{ name: group.cat, list: group.list.sort((a, b) => a.name.localeCompare(b.name)) }]
-  }));
+  const rank = (order, value) => {
+    const index = order.indexOf(value);
+    return index < 0 ? 99 : index;
+  };
+
+  return [...groups.entries()]
+    .sort((a, b) => rank(SECTION_ORDER, a[0]) - rank(SECTION_ORDER, b[0]))
+    .map(([name, cats]) => ({
+      name,
+      list: [...cats.entries()]
+        .sort((a, b) => rank(CAT_ORDER, a[0]) - rank(CAT_ORDER, b[0]))
+        .map(([cat, list]) => ({
+          name: cat,
+          list: [...list].sort((a, b) => a.name.localeCompare(b.name))
+        }))
+    }));
 }
 
 export function isFresh(file, maxAgeMs = 6 * 60 * 60 * 1000) {
