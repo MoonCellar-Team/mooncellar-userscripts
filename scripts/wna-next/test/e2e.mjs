@@ -322,6 +322,28 @@ const server = createServer((request, response) => {
       if (searchInput && !document.querySelector('.tjx-search-btn')) {
         throw new Error('нет кнопки поиска');
       }
+      const icons = (() => {
+        const out = {};
+        for (const [key, selector] of [
+          ['search', '.tjx-search-btn'],
+          ['opts', '.tjx-opts-btn'],
+          ['gear', '.tjx-gear']
+        ]) {
+          const button = document.querySelector(selector);
+          const glyph = button && button.querySelector('svg');
+          const b = button.getBoundingClientRect();
+          const g = glyph ? glyph.getBoundingClientRect() : b;
+          out[key] = {
+            width: Math.round(b.width),
+            height: Math.round(b.height),
+            dx: Math.round((b.left + b.right) / 2 - (g.left + g.right) / 2),
+            dy: Math.round((b.top + b.bottom) / 2 - (g.top + g.bottom) / 2),
+            glyph: glyph ? Math.round(g.width) : 0
+          };
+        }
+        return out;
+      })();
+
       const blockHeight = () =>
         Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height);
       const heightBefore = blockHeight();
@@ -331,6 +353,7 @@ const server = createServer((request, response) => {
       const searchButton = {
         heightBefore,
         heightAfter: blockHeight(),
+        icons,
         tab: document.querySelector('.tjx-block').dataset.tab,
         rows: document.querySelectorAll('.tjx-row').length,
         status: document.querySelector('.tjx-status').textContent,
@@ -480,6 +503,19 @@ if (!match || !match[1].trim()) {
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
   check(result.searchButton.rows === 3, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
+  for (const key of ['search', 'opts']) {
+    const icon = result.searchButton.icons[key];
+    check(icon.width === 40 && icon.height === 40, key + ': кнопка ' + icon.width + '×' + icon.height);
+    check(
+      Math.abs(icon.dx) <= 1 && Math.abs(icon.dy) <= 1,
+      key + ': иконка смещена на ' + icon.dx + '×' + icon.dy + 'px'
+    );
+    check(icon.glyph === 16, key + ': глиф ' );
+  }
+  check(
+    result.searchButton.icons.gear.width >= 30 && result.searchButton.icons.gear.height >= 30,
+    'шестерёнка: ' + result.searchButton.icons.gear.width + '×' + result.searchButton.icons.gear.height
+  );
   check(
     Math.abs(result.searchButton.heightAfter - result.searchButton.heightBefore) <= 1,
     'окно меняет высоту при поиске: ' +

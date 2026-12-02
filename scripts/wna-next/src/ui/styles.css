@@ -1069,3 +1069,16 @@ select.tjx-input:hover {
 .tjx-ms .tjx-dd__button.is-filled .tjx-dd__value {
   color: var(--wna-text);
 }
+
+/* кнопки-иконки: квадрат как поле ввода, глиф строго по центру
+   (общие .tjx-btn задают padding 0 16px и высоту 36px) */
+.tjx-btn.tjx-search-btn,
+.tjx-btn.tjx-opts-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0;
+}
