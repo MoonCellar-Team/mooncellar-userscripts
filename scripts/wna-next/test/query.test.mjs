@@ -128,3 +128,14 @@ test('composeQuery: абсолютная нумерация и год фильм
   assert.equal(composeQuery({ title: 'The Matrix', kind: 'movie', year: '1999' }), 'The Matrix 1999');
   assert.equal(composeQuery({ title: 'Mobland', kind: 'show', season: null }), 'Mobland');
 });
+
+test('composeQuery: абсолютный номер дополняется до двух знаков', () => {
+  assert.equal(
+    composeQuery({ title: 'Dan Da Dan', kind: 'show', season: 1, episode: 3, absolute: 3 }),
+    'Dan Da Dan 03'
+  );
+  assert.equal(
+    composeQuery({ title: 'Dan Da Dan', kind: 'show', season: 2, episode: 8, absolute: 18 }),
+    'Dan Da Dan 18'
+  );
+});

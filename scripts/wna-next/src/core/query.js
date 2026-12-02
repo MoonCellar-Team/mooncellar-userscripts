@@ -74,13 +74,16 @@ export function pickTitle(slug, visible) {
  * Собирает поисковую строку из частей.
  *
  * `absolute` — номер эпизода без сезона: на аниме-трекерах серии нумеруются
- * подряд, и «Title 18» ищется лучше, чем «Title S02E08».
+ * подряд, и «Title 18» ищется лучше, чем «Title S02E08». Номер дополняется
+ * до двух знаков («08»), потому что трекеры пишут серии в две цифры.
  *
  * @returns {string}
  */
 export function composeQuery({ title, kind, season, episode, year, absolute }) {
   if (kind === 'show' && season && episode) {
-    return absolute ? `${title} ${absolute}` : `${title} S${pad(season)}E${pad(episode)}`;
+    return absolute
+      ? `${title} ${pad(absolute)}`
+      : `${title} S${pad(season)}E${pad(episode)}`;
   }
 
   if (kind === 'movie' && year) return `${title} ${year}`;
