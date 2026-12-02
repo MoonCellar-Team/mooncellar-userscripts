@@ -18,6 +18,9 @@
   --wna-muted: #b0b2bc;
   --wna-positive: #00c292;
   --wna-negative: #e5383b;
+  --wna-scrollbar-thumb: #5e636e;
+  --wna-scrollbar-thumb-hover: #6d8097;
+  --wna-scrollbar-track-hover: #6d809752;
   --wna-attention: #ffc451;
   --wna-radius: 4px;
   --wna-radius-lg: 8px;
@@ -378,7 +381,7 @@ a:hover > .tj-btn,
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  scrollbar-color: var(--wna-muted) var(--wna-bg);
+
 }
 
 /* --- результаты Jackett --- */
@@ -1160,4 +1163,73 @@ select.tjx-input:hover {
 /* вне .tjx-dd правила `.is-open .tjx-dd__list` не работают — включаем явно */
 .tjx-dd__list--portal:not([hidden]) {
   display: block;
+}
+
+/* Скроллбары как на MoonCellar (mixin scroll): 8px, тёмный ползунок,
+   трек подсвечивается при наведении, скругление — как у карточек. */
+/* Firefox: стандартные свойства; в Chrome они отключают ::-webkit-scrollbar,
+   поэтому только внутри @-moz-document — как в mixin scroll на MoonCellar */
+@-moz-document url-prefix() {
+  .tjx-body,
+  .tjx-opts,
+  .tjx-dd__list,
+  .tjx-ms__list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--wna-scrollbar-thumb) transparent;
+  }
+}
+
+.tjx-body::-webkit-scrollbar-button,
+.tjx-opts::-webkit-scrollbar-button,
+.tjx-dd__list::-webkit-scrollbar-button,
+.tjx-ms__list::-webkit-scrollbar-button {
+  display: none;
+}
+
+.tjx-body::-webkit-scrollbar-corner,
+.tjx-opts::-webkit-scrollbar-corner,
+.tjx-dd__list::-webkit-scrollbar-corner,
+.tjx-ms__list::-webkit-scrollbar-corner {
+  background-color: transparent;
+}
+
+.tjx-body::-webkit-scrollbar,
+.tjx-opts::-webkit-scrollbar,
+.tjx-dd__list::-webkit-scrollbar,
+.tjx-ms__list::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background-color: transparent;
+}
+
+.tjx-body::-webkit-scrollbar-track,
+.tjx-opts::-webkit-scrollbar-track,
+.tjx-dd__list::-webkit-scrollbar-track,
+.tjx-ms__list::-webkit-scrollbar-track {
+  width: 8px;
+  border-radius: 24px;
+  transition: background-color 0.2s;
+}
+
+.tjx-body::-webkit-scrollbar-track:hover,
+.tjx-opts::-webkit-scrollbar-track:hover,
+.tjx-dd__list::-webkit-scrollbar-track:hover,
+.tjx-ms__list::-webkit-scrollbar-track:hover {
+  background-color: var(--wna-scrollbar-track-hover);
+}
+
+.tjx-body::-webkit-scrollbar-thumb,
+.tjx-opts::-webkit-scrollbar-thumb,
+.tjx-dd__list::-webkit-scrollbar-thumb,
+.tjx-ms__list::-webkit-scrollbar-thumb {
+  width: 8px;
+  border-radius: 24px;
+  background-color: var(--wna-scrollbar-thumb);
+}
+
+.tjx-body::-webkit-scrollbar-thumb:hover,
+.tjx-opts::-webkit-scrollbar-thumb:hover,
+.tjx-dd__list::-webkit-scrollbar-thumb:hover,
+.tjx-ms__list::-webkit-scrollbar-thumb:hover {
+  background-color: var(--wna-scrollbar-thumb-hover);
 }
