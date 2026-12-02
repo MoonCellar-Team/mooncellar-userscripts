@@ -5,10 +5,10 @@
  * не было двух источников правды. Меняй только package.json.
  */
 export const META = {
-  name: 'Trakt: Jackett + сайты (wna-next)',
+  name: 'Trakt: Jackett + sites (wna-next)',
   namespace: 'wna-next',
   description:
-    'Кнопка на карточке Trakt: поиск в Jackett и открытие сайтов из базы во встроенном окне',
+    'Card button on Trakt: search Jackett and open catalog sites in a built-in window',
   matches: ['https://trakt.tv/*', 'https://app.trakt.tv/*'],
   // настройки живут в localStorage, меню GM не используется —
   // остался только запрос к Jackett в обход CORS

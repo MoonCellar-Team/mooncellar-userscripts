@@ -68,7 +68,7 @@ function attach(anchor) {
   button.type = 'button';
   button.className = 'tj-btn';
   button.textContent = '⇩';
-  button.title = 'Поиск: ' + info.q;
+  button.title = 'Search: ' + info.q;
 
   button.addEventListener(
     'click',

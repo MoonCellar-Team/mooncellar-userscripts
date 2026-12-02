@@ -112,6 +112,7 @@ const server = createServer((request, response) => {
       await wait(300);
 
       const sites = {
+        ui: document.querySelector('.tjx-block').innerText,
         count: document.querySelector('.tjx-count').textContent,
         first: (document.querySelector('.tjx-site') || {}).title || '',
         total: document.querySelectorAll('.tjx-site').length,
@@ -136,6 +137,7 @@ const server = createServer((request, response) => {
       settings.savedKey = localStorage.getItem('wna-next:key');
       settings.savedBase = localStorage.getItem('wna-next:base');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
+      settings.ui = document.querySelector('.tjx-block').innerText;
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
@@ -197,13 +199,13 @@ if (!match || !match[1].trim()) {
   };
 
   check(result.jackett.query === 'Mobland S02E08', 'запрос: ' + result.jackett.query);
-  check(result.jackett.status === 'Готово', 'статус Jackett: ' + result.jackett.status);
+  check(result.jackett.status === 'Done', 'статус Jackett: ' + result.jackett.status);
   check(result.jackett.rows.length === 2, 'строк: ' + result.jackett.rows.length);
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('kinozal'), 'первая строка — kinozal');
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('99'), 'сиды первой строки');
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
-  check(result.sites.count === '85 сайтов', 'счётчик сайтов: ' + result.sites.count);
+  check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
 
@@ -215,7 +217,7 @@ if (!match || !match[1].trim()) {
   check(result.settings.keyType === 'password', 'настройки: ключ скрыт полем password');
   check(result.settings.savedKey === 'NEWKEY2', 'настройки: ключ не сохранился — ' + result.settings.savedKey);
   check(result.settings.savedBase === result.settings.base, 'настройки: адрес перезаписан');
-  check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
+  check(result.settings.toast === 'Settings saved', 'настройки: toast — ' + result.settings.toast);
   check(result.settings.backToSites === 85, 'настройки: не вернулись на вкладку — ' + result.settings.backToSites);
 }
 

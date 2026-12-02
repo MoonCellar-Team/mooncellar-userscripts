@@ -40,8 +40,8 @@ export function openFrame(name, url) {
     '  <div class="tjx-frame-head">',
     '    <span class="tjx-frame-name"></span>',
     '    <span class="tjx-frame-url"></span>',
-    '    <a class="tjx-frame-btn" target="_blank" rel="noopener noreferrer">В новой вкладке ↗</a>',
-    '    <button class="tjx-frame-close" type="button" title="Закрыть (Esc)">×</button>',
+    '    <a class="tjx-frame-btn" target="_blank" rel="noopener noreferrer">Open in a new tab ↗</a>',
+    '    <button class="tjx-frame-close" type="button" title="Close (Esc)">×</button>',
     '  </div>',
     '  <div class="tjx-frame-note"></div>',
     '</div>'
@@ -56,8 +56,8 @@ export function openFrame(name, url) {
 
   if (blockedByProtocol) {
     note.textContent =
-      'Сайт открывается по http, а Trakt — по https: браузер не пустит его в рамку. ' +
-      'Кнопка «В новой вкладке» выше откроет поиск как обычно.';
+      'The site is served over http while Trakt is https: the browser blocks it in a frame. ' +
+      'The "Open in a new tab" button above opens the same search as usual.';
   } else {
     const frame = document.createElement('iframe');
     frame.className = 'tjx-frame-iframe';
@@ -66,7 +66,7 @@ export function openFrame(name, url) {
     frame.setAttribute('sandbox', SANDBOX);
     shell.querySelector('.tjx-frame').appendChild(frame);
     note.textContent =
-      'Пусто или ошибка? Сайт запрещает встраивание (X-Frame-Options / CSP) — открой в новой вкладке.';
+      'Empty or broken? The site blocks embedding (X-Frame-Options / CSP) — open it in a new tab.';
   }
 
   shell.querySelector('.tjx-frame-close').addEventListener('click', closeFrame);

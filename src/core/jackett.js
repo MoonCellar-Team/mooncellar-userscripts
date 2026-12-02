@@ -36,8 +36,8 @@ export function httpGet(url, callback) {
       url,
       timeout: 60000,
       onload: (response) => finish(null, response.responseText, response.status),
-      onerror: () => finish(new Error('нет соединения с Jackett')),
-      ontimeout: () => finish(new Error('Jackett не ответил за 60 с'))
+      onerror: () => finish(new Error('no connection to Jackett')),
+      ontimeout: () => finish(new Error('Jackett did not respond within 60 s'))
     });
     return;
   }
@@ -55,13 +55,13 @@ export function httpGet(url, callback) {
 export function parseResponse(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
 
-  if (!doc || !doc.documentElement) throw new Error('пустой ответ Jackett');
-  if (doc.querySelector('parsererror')) throw new Error('Jackett вернул не XML');
+  if (!doc || !doc.documentElement) throw new Error('empty response from Jackett');
+  if (doc.querySelector('parsererror')) throw new Error('Jackett returned non-XML');
 
   const root = doc.documentElement;
 
   if (root.localName === 'error') {
-    throw new Error(root.getAttribute('description') || 'ошибка Jackett');
+    throw new Error(root.getAttribute('description') || 'Jackett error');
   }
 
   return Array.from(doc.getElementsByTagName('item')).map((item) => {
@@ -85,7 +85,7 @@ export function parseResponse(xml) {
     }
 
     return {
-      title: text('title') || '(без названия)',
+      title: text('title') || '(untitled)',
       indexer: text('jackettindexer'),
       size: Number(text('size')) || 0,
       seeders: Number(attr('seeders')) || 0,
@@ -100,7 +100,7 @@ export function parseResponse(xml) {
 export function formatSize(bytes) {
   if (!bytes) return '—';
 
-  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   let index = 0;
   let value = bytes;
 
