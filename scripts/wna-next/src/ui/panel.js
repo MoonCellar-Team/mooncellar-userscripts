@@ -4,10 +4,10 @@
  * Окно создаётся заново на каждый клик (вызывающая сторона гарантирует, что
  * старого нет) и убирает за собой обработчик Esc.
  */
-import { state, setBase, setKey } from '../core/settings.js';
+import { state, setBase, setKey, setTraktKey, setTmdbKey } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
 import { composeQuery } from '../core/query.js';
-import { loadAlternatives } from '../core/aliases.js';
+import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
 import {
   ALL_SITES,
@@ -62,8 +62,15 @@ export function openPanel(info, initialTab) {
     '  <div class="tjx-header">',
     '    <div class="tjx-alias">',
     '      <select class="tjx-input tjx-alias-select" aria-label="' + t('alias.title') + '"></select>',
-    '      <label class="tjx-absolute"><input type="checkbox" /><span>' +
-      t('alias.absolute') + '</span></label>',
+    '      <div class="tjx-absolute">',
+    '        <span class="tjx-absolute-label">' + t('alias.absolute') + '</span>',
+    '        <button class="tj-toggle" type="button" role="switch" aria-checked="false"' +
+      ' aria-label="' + t('alias.absolute') + '" title="' + t('alias.absoluteHint') + '">',
+    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
+    '          <span class="tj-toggle__knob"></span>',
+    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
+    '        </button>',
+    '      </div>',
     '    </div>',
     '    <input class="tjx-query" type="text" spellcheck="false" />',
     '    <div class="tjx-status"></div>',
@@ -87,7 +94,7 @@ export function openPanel(info, initialTab) {
   const external = shell.querySelector('.tjx-ext');
   const aliasSelect = shell.querySelector('.tjx-alias-select');
   const absoluteLabel = shell.querySelector('.tjx-absolute');
-  const absoluteToggle = absoluteLabel.querySelector('input');
+  const absoluteToggle = absoluteLabel.querySelector('.tj-toggle');
 
   let tab = initialTab === 'sites' ? 'sites' : 'jackett';
   let previousTab = tab; // куда вернуться из настроек
@@ -136,15 +143,25 @@ export function openPanel(info, initialTab) {
     rebuild();
   });
 
-  absoluteToggle.addEventListener('change', () => {
-    useAbsolute = absoluteToggle.checked;
+  const isAbsolute = () => absoluteToggle.getAttribute('aria-checked') === 'true';
+
+  const setAbsolute = (value) => {
+    useAbsolute = !!value;
+    absoluteToggle.setAttribute('aria-checked', value ? 'true' : 'false');
+    absoluteToggle.classList.toggle('is-on', !!value);
+  };
+
+  absoluteToggle.addEventListener('click', () => {
+    setAbsolute(!isAbsolute());
     queryTouched = true;
     rebuild();
   });
 
   // альтернативные названия подгружаются после открытия окна; ручная правка
   // запроса важнее — её не перетираем
-  if (info.slug) {
+  const refreshAliases = () => {
+    if (!info.slug) return;
+
     loadAlternatives(info)
       .then((data) => {
         if (!document.body.contains(shell)) return;
@@ -157,7 +174,9 @@ export function openPanel(info, initialTab) {
       .catch(() => {
         aliasSelect.title = t('alias.unavailable');
       });
-  }
+  };
+
+  refreshAliases();
 
   input.value = info.q;
   input.addEventListener('input', () => {
@@ -297,6 +316,14 @@ export function openPanel(info, initialTab) {
       field(t('settings.key'), 'key', 'password', state.key, t('settings.keyPlaceholder'))
     );
 
+    const keysHint = document.createElement('p');
+    keysHint.className = 'tjx-hint';
+    keysHint.textContent = t('settings.keysHint');
+    form.appendChild(keysHint);
+
+    form.appendChild(field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''));
+    form.appendChild(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''));
+
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
     hint.textContent = t('settings.hint');
@@ -329,10 +356,16 @@ export function openPanel(info, initialTab) {
       setLang(form.elements.lang.value);
       setBase(form.elements.base.value);
       setKey(form.elements.key.value);
+      setTraktKey(form.elements.traktKey.value);
+      setTmdbKey(form.elements.tmdbKey.value);
+
+      // ключи каталогов поменялись — старый список названий больше не годится
+      clearAliasCache();
 
       toast(t('settings.saved'));
       tab = previousTab;
       render();
+      refreshAliases();
     });
 
     body.appendChild(form);

@@ -11,21 +11,23 @@
  * Абсолютный номер — сумма эпизодов прошлых сезонов плюс текущий: «Dan Da Dan 18»
  * вместо «Dan Da Dan S02E08».
  *
- * Ключи — публичные ключи старого проекта (sergeyhist): читают только
- * каталоги названий. Своих ключей у скрипта нет, чтобы не просить у
- * пользователя регистрацию на двух сервисах ради одного выпадающего списка.
+ * Ключи Trakt и TMDB — из настроек скрипта (шестерёнка → поля «Trakt API key»
+ * и «TMDB API key»). Пустой ключ выключает источник: остальные запросы идут,
+ * список названий просто короче. По умолчанию в настройках лежат публичные
+ * ключи старого проекта (sergeyhist) — они читают только каталоги названий.
  */
+import { state } from './settings.js';
+
 const TRAKT_API = 'https://api.trakt.tv';
 const TMDB_API = 'https://api.themoviedb.org/3';
 
-const TRAKT_KEY = 'd87cd4dc7419e7be1f670003b112ccbd66c4a67e8f360c71abd7a9aef8f46e8d';
-const TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
-
-const TRAKT_HEADERS = {
-  'Content-Type': 'application/json',
-  'trakt-api-version': '2',
-  'trakt-api-key': TRAKT_KEY
-};
+function traktHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'trakt-api-version': '2',
+    'trakt-api-key': state.traktKey
+  };
+}
 
 /** GET → JSON; через GM_xmlhttpRequest (обход CORS), иначе fetch. */
 function requestJson(url, headers = {}) {
@@ -134,6 +136,11 @@ export function absoluteEpisode(seasons, season, episode) {
 
 const cache = new Map();
 
+/** Сброс кэша названий — после смены ключей в настройках. */
+export function clearAliasCache() {
+  cache.clear();
+}
+
 /**
  * Названия и абсолютный номер для карточки: Trakt (aliases, сезоны) и
  * TMDB (original_name, alternative_titles). Ошибки источников не валят
@@ -143,7 +150,12 @@ const cache = new Map();
  * @returns {Promise<{titles: string[], absolute: number}>}
  */
 export function loadAlternatives(info) {
-  const key = `${info.kind}:${info.slug || info.title}`;
+  const key = [
+    info.kind,
+    info.slug || info.title,
+    state.traktKey.length,
+    state.tmdbKey.length
+  ].join(':');
   if (cache.has(key)) return cache.get(key);
 
   const promise = (async () => {
@@ -157,12 +169,13 @@ export function loadAlternatives(info) {
     let tmdbInfo = null;
     let tmdbTitles = [];
 
-    if (slug) {
+    if (slug && state.traktKey) {
+      const headers = traktHeaders();
       const [baseResult, aliasResult, seasonResult] = await Promise.allSettled([
-        requestJson(`${TRAKT_API}/${type}/${slug}`, TRAKT_HEADERS),
-        requestJson(`${TRAKT_API}/${type}/${slug}/aliases`, TRAKT_HEADERS),
+        requestJson(`${TRAKT_API}/${type}/${slug}`, headers),
+        requestJson(`${TRAKT_API}/${type}/${slug}/aliases`, headers),
         info.kind === 'show'
-          ? requestJson(`${TRAKT_API}/${type}/${slug}/seasons?extended=full`, TRAKT_HEADERS)
+          ? requestJson(`${TRAKT_API}/${type}/${slug}/seasons?extended=full`, headers)
           : Promise.resolve([])
       ]);
 
@@ -172,10 +185,12 @@ export function loadAlternatives(info) {
 
       const tmdbId = base && base.ids && base.ids.tmdb;
 
-      if (tmdbId) {
+      if (tmdbId && state.tmdbKey) {
         const [infoResult, titlesResult] = await Promise.allSettled([
-          requestJson(`${TMDB_API}/${tmdbType}/${tmdbId}?api_key=${TMDB_KEY}&language=en-US`),
-          requestJson(`${TMDB_API}/${tmdbType}/${tmdbId}/alternative_titles?api_key=${TMDB_KEY}&language=en-US`)
+          requestJson(`${TMDB_API}/${tmdbType}/${tmdbId}?api_key=${state.tmdbKey}&language=en-US`),
+          requestJson(
+            `${TMDB_API}/${tmdbType}/${tmdbId}/alternative_titles?api_key=${state.tmdbKey}&language=en-US`
+          )
         ]);
 
         tmdbInfo = infoResult.status === 'fulfilled' ? infoResult.value : null;

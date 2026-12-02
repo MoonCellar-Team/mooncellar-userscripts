@@ -138,7 +138,7 @@ const server = createServer((request, response) => {
 
       // альтернативные названия и абсолютная нумерация
       const aliasSelect = document.querySelector('.tjx-alias-select');
-      const absoluteToggle = document.querySelector('.tjx-absolute input');
+      const absoluteToggle = document.querySelector('.tjx-absolute .tj-toggle');
       // бренд: логотип в шапке окна и акцент из палитры MoonCellar
       const brandImg = document.querySelector('.tjx-brand-img');
       const brand = {
@@ -148,22 +148,24 @@ const server = createServer((request, response) => {
 
       const alias = {
         options: [...aliasSelect.options].map((option) => option.value),
-        hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden')
+        hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden'),
+        role: absoluteToggle && absoluteToggle.getAttribute('role'),
+        checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
       };
 
       aliasSelect.value = 'Mobland Town';
       aliasSelect.dispatchEvent(new Event('change'));
       alias.afterSelect = document.querySelector('.tjx-query').value;
 
-      absoluteToggle.checked = true;
-      absoluteToggle.dispatchEvent(new Event('change'));
+      absoluteToggle.click();
+      alias.checkedAfter = absoluteToggle.getAttribute('aria-checked');
       alias.afterAbsolute = document.querySelector('.tjx-query').value;
 
       // возвращаем основной вариант: дальше проверяется обычный запрос
       aliasSelect.value = 'Mobland';
       aliasSelect.dispatchEvent(new Event('change'));
-      absoluteToggle.checked = false;
-      absoluteToggle.dispatchEvent(new Event('change'));
+      absoluteToggle.click();
+      alias.checkedReset = absoluteToggle.getAttribute('aria-checked');
 
       document.querySelector('.tjx-tab[data-tab="sites"]').click();
       await wait(300);
@@ -186,17 +188,25 @@ const server = createServer((request, response) => {
         base: form.elements.base.value,
         key: form.elements.key.value,
         keyType: form.elements.key.type,
+        traktKey: form.elements.traktKey.value,
+        traktKeyType: form.elements.traktKey.type,
+        tmdbKey: form.elements.tmdbKey.value,
+        tmdbKeyType: form.elements.tmdbKey.type,
         langSelect: form.elements.lang.value
       };
 
-      // переключаем язык на русский и сохраняем вместе с ключом
+      // переключаем язык на русский и сохраняем вместе с ключами
       form.elements.lang.value = 'ru';
       form.elements.key.value = 'NEWKEY2';
+      form.elements.traktKey.value = 'TRAKT2';
+      form.elements.tmdbKey.value = '';
       form.dispatchEvent(new Event('submit', { cancelable: true }));
       await wait(250);
 
       settings.savedKey = localStorage.getItem('wna-next:key');
       settings.savedBase = localStorage.getItem('wna-next:base');
+      settings.savedTrakt = localStorage.getItem('wna-next:traktKey');
+      settings.savedTmdb = localStorage.getItem('wna-next:tmdbKey');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
       settings.ruUi = document.querySelector('.tjx-block').innerText;
       settings.lang = localStorage.getItem('wna-next:lang');
@@ -273,7 +283,16 @@ if (!match || !match[1].trim()) {
   check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',
+    'поле ключа Trakt не предзаполнено или не скрыто');
+  check(result.settings.tmdbKeyType === 'password', 'поле ключа TMDB не password');
+  check(result.settings.savedTrakt === 'TRAKT2' && result.settings.savedTmdb === '',
+    'ключи Trakt/TMDB не сохранились');
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
+  check(result.alias.role === 'switch', 'переключатель Absolute не в роли switch');
+  check(result.alias.checkedBefore === 'false', 'Absolute по умолчанию включён');
+  check(result.alias.checkedAfter === 'true' && result.alias.checkedReset === 'false',
+    'тугл Absolute не переключается');
   check(result.brand.accent === 'rgb(105, 81, 238)', 'акцент не из палитры: ' + result.brand.accent);
   check(
     result.alias.options.join('|') === 'Mobland|Mobland Original|Mobland City|Mobland Town',

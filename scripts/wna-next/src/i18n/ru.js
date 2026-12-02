@@ -17,6 +17,8 @@ export default {
   'common.close': 'Закрыть (Esc)',
   'common.newTab': 'В новой вкладке ↗',
   'common.search': 'Поиск: {q}',
+  'common.off': 'ВЫКЛ',
+  'common.on': 'ВКЛ',
 
   'alias.title': 'Название',
   'alias.absolute': 'Абсолютная',
@@ -29,6 +31,10 @@ export default {
   'settings.keyPlaceholder': 'Jackett → Настройки → API Key',
   'settings.hint':
     'Ключ хранится в localStorage этого браузера вместе с данными trakt.tv — на другие устройства и в скрипт он не попадает.',
+  'settings.traktKey': 'Ключ API Trakt',
+  'settings.tmdbKey': 'Ключ API TMDB',
+  'settings.keysHint':
+    'Алиасы Trakt и оригинальные названия TMDB наполняют список названий над поиском. Пустое поле выключает источник.',
   'settings.saved': 'Настройки сохранены',
 
   'status.searching': 'Ищу…',

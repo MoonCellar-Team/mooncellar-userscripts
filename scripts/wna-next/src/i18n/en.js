@@ -19,6 +19,8 @@ export default {
   'common.close': 'Close (Esc)',
   'common.newTab': 'Open in a new tab ↗',
   'common.search': 'Search: {q}',
+  'common.off': 'OFF',
+  'common.on': 'ON',
 
   'alias.title': 'Title',
   'alias.absolute': 'Absolute',
@@ -31,6 +33,10 @@ export default {
   'settings.keyPlaceholder': 'Jackett → Settings → API Key',
   'settings.hint':
     "The key lives in this browser's localStorage next to trakt.tv data — it never reaches other devices or the script itself.",
+  'settings.traktKey': 'Trakt API key',
+  'settings.tmdbKey': 'TMDB API key',
+  'settings.keysHint':
+    'Trakt aliases and TMDB original titles feed the title list above the search field. Clear a field to turn that source off.',
   'settings.saved': 'Settings saved',
 
   'status.searching': 'Searching…',

@@ -1,15 +1,27 @@
 /**
- * Настройки скрипта: адрес Jackett и API key.
+ * Настройки скрипта: адрес и ключ Jackett, ключи Trakt и TMDB.
  *
  * Хранятся в localStorage страницы trakt.tv (префикс `wna-next:`), правятся
  * шестерёнкой в окне скрипта — GM-меню и GM-хранилище не используются.
  * Значения читаются один раз при старте; форма правит тот же объект state.
+ *
+ * Ключи Trakt и TMDB нужны только для альтернативных названий. По умолчанию
+ * подставлены публичные ключи старого проекта (sergeyhist) — они читают
+ * только каталоги названий; свой ключ можно вписать вместо них, пустое поле
+ * отключает источник.
  */
 const PREFIX = 'wna-next:';
 
+/** Публичные ключи старого trakt-watch-now-alternative — значения по умолчанию. */
+export const DEFAULT_TRAKT_KEY =
+  'd87cd4dc7419e7be1f670003b112ccbd66c4a67e8f360c71abd7a9aef8f46e8d';
+export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
+
 const DEFAULTS = {
   base: 'http://127.0.0.1:9117',
-  key: ''
+  key: '',
+  traktKey: DEFAULT_TRAKT_KEY,
+  tmdbKey: DEFAULT_TMDB_KEY
 };
 
 function read(name) {
@@ -34,7 +46,10 @@ export const STORAGE_PREFIX = PREFIX;
 
 export const state = {
   base: String(read('base') || DEFAULTS.base).replace(/\/+$/, ''),
-  key: String(read('key') || '')
+  key: String(read('key') || ''),
+  // пустая строка у ключей каталогов — осознанное «источник выключен»
+  traktKey: String(read('traktKey') || '').trim(),
+  tmdbKey: String(read('tmdbKey') || '').trim()
 };
 
 export function setBase(value) {
@@ -45,4 +60,14 @@ export function setBase(value) {
 export function setKey(value) {
   state.key = String(value || '').trim();
   write('key', state.key);
+}
+
+export function setTraktKey(value) {
+  state.traktKey = String(value || '').trim();
+  write('traktKey', state.traktKey);
+}
+
+export function setTmdbKey(value) {
+  state.tmdbKey = String(value || '').trim();
+  write('tmdbKey', state.tmdbKey);
 }
