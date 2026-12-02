@@ -95,7 +95,8 @@ a:hover > .tj-btn,
   color-scheme: dark;
   flex-direction: column;
   width: min(760px, 94vw);
-  max-height: min(84vh, 860px);
+  height: min(84vh, 720px);
+  max-height: min(84vh, 720px);
   color: var(--wna-text);
   background: var(--wna-panel);
   border: 1px solid var(--wna-border);
@@ -109,9 +110,10 @@ a:hover > .tj-btn,
   width: min(460px, 94vw);
 }
 
-/* в настройках полей больше — даём окну больше высоты до появления скролла */
+/* в настройках полей больше — окно той же высоты, содержимое скроллится */
 .tjx-block[data-tab='settings'] {
-  max-height: min(92vh, 900px);
+  height: min(92vh, 860px);
+  max-height: min(92vh, 860px);
 }
 
 .tjx-block[data-tab='settings'] .tjx-header {
@@ -254,10 +256,6 @@ a:hover > .tj-btn,
   display: none;
 }
 
-/* окно короткое (например, две раздачи) — всплывашка не должна упираться в край */
-.tjx-block.is-opts {
-  min-height: 520px;
-}
 
 .tjx-opts-head {
   display: flex;

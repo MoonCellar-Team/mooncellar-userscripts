@@ -322,10 +322,15 @@ const server = createServer((request, response) => {
       if (searchInput && !document.querySelector('.tjx-search-btn')) {
         throw new Error('нет кнопки поиска');
       }
+      const blockHeight = () =>
+        Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height);
+      const heightBefore = blockHeight();
       searchInput.value = 'Mobland S02E09';
       document.querySelector('.tjx-search-btn').click();
       await wait(700);
       const searchButton = {
+        heightBefore,
+        heightAfter: blockHeight(),
         tab: document.querySelector('.tjx-block').dataset.tab,
         rows: document.querySelectorAll('.tjx-row').length,
         status: document.querySelector('.tjx-status').textContent,
@@ -475,6 +480,13 @@ if (!match || !match[1].trim()) {
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
   check(result.searchButton.rows === 3, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
+  check(
+    Math.abs(result.searchButton.heightAfter - result.searchButton.heightBefore) <= 1,
+    'окно меняет высоту при поиске: ' +
+      result.searchButton.heightBefore +
+      ' → ' +
+      result.searchButton.heightAfter
+  );
   // язык уже переключён на русский — статус приходит переведённым
   check(/^(Done|Готово)$/.test(result.searchButton.status),
     'статус после кнопки: ' + result.searchButton.status);
