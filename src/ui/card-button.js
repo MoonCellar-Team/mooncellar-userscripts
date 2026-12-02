@@ -7,6 +7,7 @@
  */
 import { buildQueryFromCard } from '../core/query.js';
 import { openPanel } from './panel.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Иконка запуска как в старом скрипте (sergeyhist/trakt-watch-now-alternative):
@@ -80,8 +81,9 @@ function attach(anchor) {
   button.type = 'button';
   button.className = 'tj-btn';
   button.innerHTML = PLAY_ICON;
-  button.title = 'Search: ' + info.q;
-  button.setAttribute('aria-label', 'Search: ' + info.q);
+  const caption = t('common.search', { q: info.q });
+  button.title = caption;
+  button.setAttribute('aria-label', caption);
 
   button.addEventListener(
     'click',

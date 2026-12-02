@@ -22,6 +22,13 @@ Userscript для [Trakt](https://trakt.tv): кнопка на карточке 
   и API key. Хранятся в localStorage браузера (префикс `wna-next:`), GM-меню
   и GM-хранилище не используются.
 
+## Язык интерфейса
+
+По умолчанию английский — так скрипт выглядит у всех. Переключить можно
+в настройках (⚙ → Language): выбор хранится в `localStorage` этого браузера.
+Сейчас переведены английский и русский; как добавить свой язык —
+[`docs/i18n.md`](docs/i18n.md).
+
 ## Установка
 
 1. Собрать: `pnpm install && pnpm build` → `dist/wna-next.user.js`.
@@ -50,4 +57,5 @@ pnpm check      # сборка + unit + e2e в headless Chrome
 ```
 
 Правила для агентов — [AGENTS.md](AGENTS.md), устройство — [docs/architecture.md](docs/architecture.md),
-формат базы сайтов — [docs/sources.md](docs/sources.md), тесты — [docs/testing.md](docs/testing.md).
+формат базы сайтов — [docs/sources.md](docs/sources.md), тесты — [docs/testing.md](docs/testing.md),
+переводы — [docs/i18n.md](docs/i18n.md).

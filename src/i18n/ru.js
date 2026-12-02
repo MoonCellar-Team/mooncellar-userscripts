@@ -1,0 +1,60 @@
+/**
+ * Русский каталог — пример перевода, а не язык по умолчанию.
+ *
+ * Язык интерфейса по умолчанию — английский (src/i18n/en.js): скрипт публичный.
+ * Русский включается в настройках и хранится в localStorage (`wna-next:lang`).
+ * Формы множественного числа — как их выбирает Intl.PluralRules('ru'):
+ * one / few / many.
+ */
+export default {
+  'tabs.sites': 'Сайты',
+
+  'common.all': 'Все',
+  'common.settings': 'Настройки',
+  'common.save': 'Сохранить',
+  'common.cancel': 'Отмена',
+  'common.openJackett': 'Открыть Jackett',
+  'common.close': 'Закрыть (Esc)',
+  'common.newTab': 'В новой вкладке ↗',
+  'common.search': 'Поиск: {q}',
+
+  'settings.language': 'Язык',
+  'settings.address': 'Адрес Jackett',
+  'settings.key': 'API key',
+  'settings.keyPlaceholder': 'Jackett → Настройки → API Key',
+  'settings.hint':
+    'Ключ хранится в localStorage этого браузера вместе с данными trakt.tv — на другие устройства и в скрипт он не попадает.',
+  'settings.saved': 'Настройки сохранены',
+
+  'status.searching': 'Ищу…',
+  'status.done': 'Готово',
+  'status.noKey': 'Не задан API key — откройте настройки кнопкой ⚙ справа сверху',
+  'status.nothingFound': 'Ничего не найдено. Попробуйте укоротить запрос — например, без года.',
+  'status.httpStatus': 'Jackett ответил {status} — скорее всего неверный API key',
+  'status.parseError': 'Разбор ответа: {error}',
+  'status.checkAddress': 'проверьте адрес: {base}',
+  'status.sitesHint': 'Клик — поиск сайта во встроенном окне',
+
+  'count.showing': 'показано {shown} из {total} (по сидам)',
+  'count.releases.one': '{count} раздача',
+  'count.releases.few': '{count} раздачи',
+  'count.releases.many': '{count} раздач',
+  'count.sites.one': '{count} сайт',
+  'count.sites.few': '{count} сайта',
+  'count.sites.many': '{count} сайтов',
+
+  'sites.empty': 'Ничего не нашлось — попробуйте снять фильтры',
+
+  'frame.httpNote':
+    'Сайт открывается по http, а Trakt — по https: браузер не пустит его в рамку. Кнопка «В новой вкладке» выше откроет тот же поиск.',
+  'frame.embedNote':
+    'Пусто или ошибка? Сайт запрещает встраивание (X-Frame-Options / CSP) — откройте в новой вкладке.',
+
+  'item.openMagnet': 'Открыть magnet-ссылку',
+  'item.downloadTorrent': 'Скачать .torrent',
+
+  'error.noConnection': 'нет соединения с Jackett',
+  'error.timeout': 'Jackett не ответил за 60 с',
+  'error.empty': 'пустой ответ Jackett',
+  'error.notXml': 'Jackett вернул не XML'
+};

@@ -310,6 +310,12 @@ a:hover > .tj-btn,
   outline: 0;
 }
 
+select.tjx-input {
+  color-scheme: dark;
+  cursor: pointer;
+  height: 32px;
+}
+
 .tjx-input:focus {
   border-color: #b11010;
   background: #3b3b3b;

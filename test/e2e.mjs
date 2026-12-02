@@ -126,11 +126,15 @@ const server = createServer((request, response) => {
 
       const form = document.querySelector('.tjx-settings');
       const settings = {
+        enUi: document.querySelector('.tjx-block').innerText,
         base: form.elements.base.value,
         key: form.elements.key.value,
-        keyType: form.elements.key.type
+        keyType: form.elements.key.type,
+        langSelect: form.elements.lang.value
       };
 
+      // переключаем язык на русский и сохраняем вместе с ключом
+      form.elements.lang.value = 'ru';
       form.elements.key.value = 'NEWKEY2';
       form.dispatchEvent(new Event('submit', { cancelable: true }));
       await wait(250);
@@ -138,7 +142,8 @@ const server = createServer((request, response) => {
       settings.savedKey = localStorage.getItem('wna-next:key');
       settings.savedBase = localStorage.getItem('wna-next:base');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
-      settings.ui = document.querySelector('.tjx-block').innerText;
+      settings.ruUi = document.querySelector('.tjx-block').innerText;
+      settings.lang = localStorage.getItem('wna-next:lang');
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
@@ -219,7 +224,12 @@ if (!match || !match[1].trim()) {
   check(result.settings.keyType === 'password', 'настройки: ключ скрыт полем password');
   check(result.settings.savedKey === 'NEWKEY2', 'настройки: ключ не сохранился — ' + result.settings.savedKey);
   check(result.settings.savedBase === result.settings.base, 'настройки: адрес перезаписан');
-  check(result.settings.toast === 'Settings saved', 'настройки: toast — ' + result.settings.toast);
+  check(result.settings.langSelect === 'en', 'настройки: язык по умолчанию — ' + result.settings.langSelect);
+  check(/Jackett address/.test(result.settings.enUi), 'до переключения форма не на английском');
+  check(!/Адрес Jackett/.test(result.settings.enUi), 'до переключения форма уже на русском');
+  check(result.settings.lang === 'ru', 'язык не сохранился — ' + result.settings.lang);
+  check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
+  check(/85 сайтов/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
   check(result.settings.backToSites === 85, 'настройки: не вернулись на вкладку — ' + result.settings.backToSites);
 }
 

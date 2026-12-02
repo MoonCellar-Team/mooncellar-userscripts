@@ -8,6 +8,8 @@
  *     отдельная ветка с предупреждением вместо iframe;
  *   - sandbox без allow-top-navigation: сайт не уведёт вкладку Trakt.
  */
+import { t } from '../i18n/index.js';
+
 const FRAME_ID = 'tjx-frame-panel';
 
 const SANDBOX = [
@@ -40,8 +42,8 @@ export function openFrame(name, url) {
     '  <div class="tjx-frame-head">',
     '    <span class="tjx-frame-name"></span>',
     '    <span class="tjx-frame-url"></span>',
-    '    <a class="tjx-frame-btn" target="_blank" rel="noopener noreferrer">Open in a new tab ↗</a>',
-    '    <button class="tjx-frame-close" type="button" title="Close (Esc)">×</button>',
+    '    <a class="tjx-frame-btn" target="_blank" rel="noopener noreferrer">' + t('common.newTab') + '</a>',
+    '    <button class="tjx-frame-close" type="button" title="' + t('common.close') + '">×</button>',
     '  </div>',
     '  <div class="tjx-frame-note"></div>',
     '</div>'
@@ -55,9 +57,7 @@ export function openFrame(name, url) {
   const blockedByProtocol = url.startsWith('http://') && location.protocol === 'https:';
 
   if (blockedByProtocol) {
-    note.textContent =
-      'The site is served over http while Trakt is https: the browser blocks it in a frame. ' +
-      'The "Open in a new tab" button above opens the same search as usual.';
+    note.textContent = t('frame.httpNote');
   } else {
     const frame = document.createElement('iframe');
     frame.className = 'tjx-frame-iframe';
@@ -65,8 +65,7 @@ export function openFrame(name, url) {
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', SANDBOX);
     shell.querySelector('.tjx-frame').appendChild(frame);
-    note.textContent =
-      'Empty or broken? The site blocks embedding (X-Frame-Options / CSP) — open it in a new tab.';
+    note.textContent = t('frame.embedNote');
   }
 
   shell.querySelector('.tjx-frame-close').addEventListener('click', closeFrame);

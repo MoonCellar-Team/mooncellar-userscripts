@@ -5,6 +5,7 @@
  * старого нет) и убирает за собой обработчик Esc.
  */
 import { state, setBase, setKey } from '../core/settings.js';
+import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
 import {
   ALL_SITES,
@@ -49,8 +50,9 @@ export function openPanel(info, initialTab) {
     '<div class="tjx-block" data-tab="jackett">',
     '  <div class="tjx-tabs">',
     '    <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
-    '    <button class="tjx-tab" type="button" data-tab="sites">Sites</button>',
-    '    <button class="tjx-gear" type="button" title="Settings" aria-label="Settings">⚙</button>',
+    '    <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
+    '    <button class="tjx-gear" type="button" title="' + t('common.settings') +
+      '" aria-label="' + t('common.settings') + '">⚙</button>',
     '  </div>',
     '  <div class="tjx-header">',
     '    <input class="tjx-query" type="text" spellcheck="false" />',
@@ -59,7 +61,7 @@ export function openPanel(info, initialTab) {
     '  <div class="tjx-body"></div>',
     '  <div class="tjx-footer">',
     '    <span class="tjx-count"></span>',
-    '    <button class="tjx-ext" type="button">Open Jackett</button>',
+    '    <button class="tjx-ext" type="button">' + t('common.openJackett') + '</button>',
     '  </div>',
     '</div>'
   ].join('\n');
@@ -179,18 +181,42 @@ export function openPanel(info, initialTab) {
       return wrap;
     };
 
+    const selectField = (label, name, value) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'tjx-field';
+
+      const caption = document.createElement('span');
+      caption.textContent = label;
+
+      const select = document.createElement('select');
+      select.className = 'tjx-input';
+      select.name = name;
+
+      for (const item of availableLangs()) {
+        const option = document.createElement('option');
+        option.value = item.code;
+        option.textContent = item.name;
+        select.appendChild(option);
+      }
+
+      select.value = value;
+
+      wrap.appendChild(caption);
+      wrap.appendChild(select);
+      return wrap;
+    };
+
+    form.appendChild(selectField(t('settings.language'), 'lang', getLang()));
     form.appendChild(
-      field('Jackett address', 'base', 'text', state.base, 'http://127.0.0.1:9117')
+      field(t('settings.address'), 'base', 'text', state.base, 'http://127.0.0.1:9117')
     );
     form.appendChild(
-      field('API key', 'key', 'password', state.key, 'Jackett → Settings → API Key')
+      field(t('settings.key'), 'key', 'password', state.key, t('settings.keyPlaceholder'))
     );
 
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
-    hint.textContent =
-      'The key lives in this browser\'s localStorage next to trakt.tv data — ' +
-      'it never reaches other devices or the script itself.';
+    hint.textContent = t('settings.hint');
     form.appendChild(hint);
 
     const actions = document.createElement('div');
@@ -199,12 +225,12 @@ export function openPanel(info, initialTab) {
     const save = document.createElement('button');
     save.type = 'submit';
     save.className = 'tjx-btn tjx-btn-primary';
-    save.textContent = 'Save';
+    save.textContent = t('common.save');
 
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'tjx-btn';
-    cancel.textContent = 'Cancel';
+    cancel.textContent = t('common.cancel');
     cancel.addEventListener('click', () => {
       tab = previousTab;
       render();
@@ -217,10 +243,11 @@ export function openPanel(info, initialTab) {
     form.addEventListener('submit', (event) => {
       event.preventDefault();
 
+      setLang(form.elements.lang.value);
       setBase(form.elements.base.value);
       setKey(form.elements.key.value);
 
-      toast('Settings saved');
+      toast(t('settings.saved'));
       tab = previousTab;
       render();
     });
@@ -241,22 +268,23 @@ export function openPanel(info, initialTab) {
     if (!query) return;
 
     if (!state.key) {
-      setStatus('No API key — open Settings with the ⚙ button in the top-right corner', 'error');
+      setStatus(t('status.noKey'), 'error');
       return;
     }
 
-    setStatus('Searching…', 'busy');
+    setStatus(t('status.searching'), 'busy');
 
     httpGet(searchUrl(query), (error, xml, httpStatus) => {
       if (!isPanelOpen() || tab !== 'jackett') return;
 
       if (error) {
-        setStatus(error.message + ' — check the address: ' + state.base, 'error');
+        const message = error.code ? t(error.code) : error.message;
+        setStatus(message + ' — ' + t('status.checkAddress', { base: state.base }), 'error');
         return;
       }
 
       if (httpStatus && httpStatus >= 400) {
-        setStatus('Jackett responded ' + httpStatus + ' — most likely a wrong API key', 'error');
+        setStatus(t('status.httpStatus', { status: httpStatus }), 'error');
         return;
       }
 
@@ -265,12 +293,12 @@ export function openPanel(info, initialTab) {
       try {
         items = parseResponse(xml);
       } catch (parseError) {
-        setStatus('Response parse error: ' + parseError.message, 'error');
+        setStatus(t('status.parseError', { error: parseError.message }), 'error');
         return;
       }
 
       if (!items.length) {
-        setStatus('Nothing found. Try a shorter query — for example, without the year.', 'empty');
+        setStatus(t('status.nothingFound'), 'empty');
         return;
       }
 
@@ -310,7 +338,7 @@ export function openPanel(info, initialTab) {
           magnet.className = 'tjx-act';
           magnet.href = item.magnet;
           magnet.textContent = 'magnet';
-          magnet.title = 'Open magnet link';
+          magnet.title = t('item.openMagnet');
           actions.appendChild(magnet);
         }
 
@@ -319,7 +347,7 @@ export function openPanel(info, initialTab) {
           download.className = 'tjx-act tjx-act-dl';
           download.href = item.download;
           download.textContent = '↓';
-          download.title = 'Download .torrent';
+          download.title = t('item.downloadTorrent');
           actions.appendChild(download);
         }
 
@@ -334,18 +362,18 @@ export function openPanel(info, initialTab) {
       }
 
       body.appendChild(fragment);
-      setStatus('Done', 'ok');
+      setStatus(t('status.done'), 'ok');
       count.textContent =
         shown.length < items.length
-          ? 'showing ' + shown.length + ' of ' + items.length + ' (by seeders)'
-          : items.length + (items.length === 1 ? ' release' : ' releases');
+          ? t('count.showing', { shown: shown.length, total: items.length })
+          : tp('count.releases', items.length);
     });
   }
 
   // ---------- вкладка сайтов ----------
 
   function renderSites() {
-    setStatus('Click a site to search it in the built-in window', 'hint');
+    setStatus(t('status.sitesHint'), 'hint');
 
     body.innerHTML = '';
 
@@ -384,7 +412,7 @@ export function openPanel(info, initialTab) {
       row.className = 'tjx-chips';
 
       row.appendChild(
-        chipButton('All', filters[key] === 'all', () => {
+        chipButton(t('common.all'), filters[key] === 'all', () => {
           filters[key] = 'all';
           renderSitesBody();
         })
@@ -434,12 +462,12 @@ export function openPanel(info, initialTab) {
     if (!visible.length) {
       const empty = document.createElement('div');
       empty.className = 'tjx-empty';
-      empty.textContent = 'Nothing matches — try clearing the filters';
+      empty.textContent = t('sites.empty');
       list.appendChild(empty);
     }
 
     box.replaceChildren(langChips, sectionChips, catChips, list);
-    count.textContent = visible.length + ' sites';
+    count.textContent = tp('count.sites', visible.length);
   }
 
   render();

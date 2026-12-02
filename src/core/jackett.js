@@ -11,6 +11,13 @@
  */
 import { state } from './settings.js';
 
+/** Ошибка с кодом каталога: панель переводит её через t(error.code). */
+function failure(message, code) {
+  const error = new Error(message);
+  error.code = code;
+  return error;
+}
+
 export function searchUrl(query) {
   const params = new URLSearchParams({
     apikey: state.key,
@@ -36,8 +43,8 @@ export function httpGet(url, callback) {
       url,
       timeout: 60000,
       onload: (response) => finish(null, response.responseText, response.status),
-      onerror: () => finish(new Error('no connection to Jackett')),
-      ontimeout: () => finish(new Error('Jackett did not respond within 60 s'))
+      onerror: () => finish(failure('no connection to Jackett', 'error.noConnection')),
+      ontimeout: () => finish(failure('Jackett did not respond within 60 s', 'error.timeout'))
     });
     return;
   }
@@ -55,8 +62,8 @@ export function httpGet(url, callback) {
 export function parseResponse(xml) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
 
-  if (!doc || !doc.documentElement) throw new Error('empty response from Jackett');
-  if (doc.querySelector('parsererror')) throw new Error('Jackett returned non-XML');
+  if (!doc || !doc.documentElement) throw failure('empty response from Jackett', 'error.empty');
+  if (doc.querySelector('parsererror')) throw failure('Jackett returned non-XML', 'error.notXml');
 
   const root = doc.documentElement;
 
