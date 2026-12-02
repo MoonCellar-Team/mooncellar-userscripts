@@ -1,4 +1,7 @@
-# wna-next
+# Trakt Watch Now Alternative - Next
+
+Короткое имя скрипта — **WNA-Next** (так он называется в менеджере userscript'ов,
+`@name`), полное имя проекта — Trakt Watch Now Alternative - Next.
 
 Userscript для [Trakt](https://trakt.tv): кнопка на карточке эпизода или фильма
 открывает поиск раздачи — либо в вашем [Jackett](https://github.com/Jackett/Jackett),

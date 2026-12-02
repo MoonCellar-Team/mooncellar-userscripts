@@ -8,6 +8,9 @@
 Userscript для Trakt: кнопка на карточке эпизода/фильма → поиск в Jackett или
 на сайте из базы во встроенном iframe. Собирается в один файл `dist/wna-next.user.js`.
 
+Имя проекта — **Trakt Watch Now Alternative - Next**, `@name` в шапке — короткое
+**WNA-Next**. Артефакт, пакет и ключи localStorage остаются `wna-next`.
+
 ## Команды
 
 ```bash
