@@ -15,6 +15,7 @@ import {
 } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
 import { closeAllDropdowns, createDropdown } from './dropdown.js';
+import { floatList } from './floating.js';
 import { composeQuery, normalizeTitle } from '../core/query.js';
 import { loadAlternatives, clearAliasCache } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
@@ -482,6 +483,32 @@ export function openPanel(info, initialTab) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-multiselectable', 'true');
 
+    // поиск по названию и категории: в базе больше 450 сайтов
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'tjx-ms__search';
+
+    const query = document.createElement('input');
+    query.type = 'search';
+    query.className = 'tjx-input tjx-ms__query';
+    query.placeholder = t('settings.excludedSearch');
+    query.setAttribute('aria-label', t('settings.excludedSearch'));
+    searchWrap.appendChild(query);
+    list.appendChild(searchWrap);
+
+    const filtered = [];
+    let floating = null;
+
+    const applyFilter = () => {
+      const needle = query.value.trim().toLowerCase();
+      for (const { option, haystack } of filtered) {
+        option.classList.toggle('is-filtered', needle.length > 0 && !haystack.includes(needle));
+      }
+      list.scrollTop = 0;
+      if (floating) floating.place();
+    };
+
+    query.addEventListener('input', applyFilter);
+
     const paint = () => {
       const count = multiChosen.size;
       value.textContent = count
@@ -517,11 +544,67 @@ export function openPanel(info, initialTab) {
       option.appendChild(name);
       option.appendChild(meta);
       list.appendChild(option);
+
+      filtered.push({
+        option,
+        haystack: (site.name + ' ' + (LANG_TITLES[site.lang] || site.lang) + ' ' + site.cat).toLowerCase()
+      });
     }
 
+    const close = () => {
+      if (!select.classList.contains('is-open')) return;
+      select.classList.remove('is-open');
+      button.setAttribute('aria-expanded', 'false');
+      list.hidden = true;
+      select.appendChild(list);
+      if (floating) {
+        floating.close();
+        floating = null;
+      }
+      document.removeEventListener('pointerdown', onDocumentPointer, true);
+    };
+
+    function onDocumentPointer(event) {
+      if (!select.isConnected) {
+        close();
+        return;
+      }
+      if (select.contains(event.target) || list.contains(event.target)) return;
+      close();
+    }
+
+    const open = () => {
+      if (select.classList.contains('is-open')) return;
+      select.classList.add('is-open');
+      button.setAttribute('aria-expanded', 'true');
+      floating = floatList(list, button, { overlap: 5 });
+      list.scrollTop = 0;
+      query.focus({ preventScroll: true });
+      document.addEventListener('pointerdown', onDocumentPointer, true);
+    };
+
     button.addEventListener('click', () => {
-      const open = select.classList.toggle('is-open');
-      button.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (select.classList.contains('is-open')) close();
+      else open();
+    });
+
+    query.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      if (query.value) {
+        query.value = '';
+        applyFilter();
+        return;
+      }
+      close();
+      button.focus({ preventScroll: true });
+    });
+
+    list.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      close();
+      button.focus({ preventScroll: true });
     });
 
     paint();

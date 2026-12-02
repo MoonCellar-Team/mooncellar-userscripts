@@ -53,6 +53,7 @@ export default {
   'settings.excluded': 'Исключённые сайты',
   'settings.excludedHint': 'Не показывать в списке сайтов. Пусто — показываются все.',
   'settings.excludedNone': 'Ничего не выбрано',
+  'settings.excludedSearch': 'Поиск по сайтам',
   'settings.excludedCount': 'Выбрано: {n}',
 
   'settings.saved': 'Настройки сохранены',

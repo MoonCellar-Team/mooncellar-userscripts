@@ -55,6 +55,7 @@ export default {
   'settings.excluded': 'Excluded sites',
   'settings.excludedHint': 'Hidden from the sites list. Left empty — every site is shown.',
   'settings.excludedNone': 'None selected',
+  'settings.excludedSearch': 'Search sites',
   'settings.excludedCount': '{n} selected',
 
   'settings.saved': 'Settings saved',

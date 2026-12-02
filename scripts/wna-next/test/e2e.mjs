@@ -433,6 +433,19 @@ const server = createServer((request, response) => {
       msButton.click();
       await wait(100);
       const msOpen = !!document.querySelector('.tjx-ms.is-open');
+      const msPortal = !!document.body.querySelector('.tjx-ms__list');
+
+      // поиск внутри мультивыбора: фильтруем по названию
+      const msQuery = document.querySelector('.tjx-ms__query');
+      msQuery.value = 'yandex';
+      msQuery.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(60);
+      const msFiltered = [...document.querySelectorAll('.tjx-ms__option')]
+        .filter((option) => !option.classList.contains('is-filtered')).length;
+      msQuery.value = '';
+      msQuery.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(60);
+
       const yandexBox = [...document.querySelectorAll('.tjx-ms__option input')]
         .find((element) => element.value === 'Yandex');
       yandexBox.checked = true;
@@ -447,6 +460,8 @@ const server = createServer((request, response) => {
       await wait(400);
       const excluded = {
         msOpen,
+        msPortal,
+        msFiltered,
         msLabel,
         stored: localStorage.getItem('wna-next:excluded'),
         count: document.querySelector('.tjx-count').textContent,

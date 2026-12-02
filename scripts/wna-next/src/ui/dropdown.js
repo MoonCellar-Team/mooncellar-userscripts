@@ -20,17 +20,15 @@
  * Возвращает объект с `element`, `setOptions`, `setValue`, `getValue`, `close`.
  */
 
-/** Открытые сейчас списки — чтобы закрыть их вместе с окном скрипта. */
-const openLists = new Set();
+import { closeAllFloating, floatList } from './floating.js';
 
 /** Закрыть все открытые дропдауны (вызывается при закрытии окна/рамки). */
 export function closeAllDropdowns() {
-  for (const instance of [...openLists]) instance.close();
+  for (const instance of [...openInstances]) instance.close();
+  closeAllFloating();
 }
 
-const MIN_WIDTH = 160;
-const GAP = 4;
-const SPACE_FOR_BELOW = 140;
+const openInstances = new Set();
 
 /**
  * @param {object} config
@@ -72,23 +70,10 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
   let items = [];
   let current = '';
   let isOpen = false;
-  let observer = null;
+  let floating = null;
 
   const place = () => {
-    if (!isOpen) return;
-
-    const rect = button.getBoundingClientRect();
-    const width = Math.max(MIN_WIDTH, Math.round(rect.width));
-    const below = window.innerHeight - rect.bottom - GAP - 8;
-    const above = rect.top - GAP - 8;
-    const upwards = below < SPACE_FOR_BELOW && above > below;
-
-    list.style.width = width + 'px';
-    list.style.left = Math.round(Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
-    list.style.maxHeight = Math.max(SPACE_FOR_BELOW, Math.floor(upwards ? above : below)) + 'px';
-    list.style.top = upwards
-      ? Math.round(rect.top - GAP - Math.min(list.scrollHeight || 0, above)) + 'px'
-      : Math.round(rect.bottom + GAP) + 'px';
+    if (floating) floating.place();
   };
 
   const close = () => {
@@ -99,14 +84,12 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
     list.hidden = true;
     // возвращаем список под кнопку: он остаётся в разметке компонента
     element.append(list);
-    if (observer) {
-      observer.disconnect();
-      observer = null;
+    if (floating) {
+      floating.close();
+      floating = null;
     }
-    openLists.delete(instance);
+    openInstances.delete(instance);
     document.removeEventListener('pointerdown', onDocumentPointer, true);
-    window.removeEventListener('scroll', place, true);
-    window.removeEventListener('resize', place);
   };
 
   const open = () => {
@@ -117,27 +100,13 @@ export function createDropdown({ options = [], value = '', onChange, ariaLabel =
     element.classList.add('is-open');
     button.setAttribute('aria-expanded', 'true');
 
-    document.body.appendChild(list);
-    list.hidden = false;
-
-    // ставим по размеру кнопки, затем поправляем после загрузки шрифтов
-    place();
-    requestAnimationFrame(() => {
-      place();
-      requestAnimationFrame(place);
-    });
+    floating = floatList(list, button);
 
     const selected = list.querySelector('.tjx-dd__option.is-selected');
     if (selected) selected.focus({ preventScroll: true });
 
-    // высота поповера и шрифты устаканиваются не сразу — доводим позицию
-    observer = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
-    if (observer) observer.observe(button);
-
-    openLists.add(instance);
+    openInstances.add(instance);
     document.addEventListener('pointerdown', onDocumentPointer, true);
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
   };
 
   const setValue = (next) => {

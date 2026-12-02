@@ -1042,8 +1042,26 @@ select.tjx-input:hover {
 }
 
 .tjx-ms__list {
-  max-height: 220px;
-  padding: 4px;
+  max-height: 260px;
+  padding: 0 0 4px;
+}
+
+.tjx-ms__search {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 8px 8px 6px;
+  background: var(--wna-panel);
+  border-radius: 14px 14px 0 0;
+}
+
+.tjx-ms__query {
+  width: 100%;
+  height: 34px;
+}
+
+.tjx-ms__option.is-filtered {
+  display: none;
 }
 
 .tjx-site-name {
@@ -1065,6 +1083,7 @@ select.tjx-input:hover {
 }
 
 .tjx-ms__option {
+  margin: 1px 4px;
   display: flex;
   align-items: center;
   gap: 8px;
