@@ -7,8 +7,11 @@
  * Имя скрипта — имя его папки в scripts/. Версия и описание берутся из
  * scripts/<имя>/package.json, шапку собирает src/meta.js этого же скрипта.
  * Новый скрипт достаточно положить папкой в scripts/ — build.mjs найдёт его сам.
+ * Если у скрипта есть scripts/<имя>/tools/pregenerate.mjs с функцией
+ * pregenerate(), она выполняется до сборки (например, обновление базы сайтов).
  */
 import { build, context } from 'esbuild';
+import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -32,6 +35,7 @@ await mkdir(DIST, { recursive: true });
 async function scriptBuild(name) {
   const dir = join(SCRIPTS, name);
   const pkg = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+  await runPregenerate(dir, name);
   const metaUrl = pathToFileURL(join(dir, 'src/meta.js')).href;
   // в watch-режиме мета перечитывается, чтобы правка @name/@description
   // не требовала перезапуска сборки
@@ -60,6 +64,22 @@ async function scriptBuild(name) {
       sourcemap: watch ? 'inline' : false
     }
   };
+}
+
+/** Хук скрипта перед сборкой: scripts/<имя>/tools/pregenerate.mjs. */
+async function runPregenerate(dir, name) {
+  const file = join(dir, 'tools/pregenerate.mjs');
+  if (!existsSync(file)) return;
+
+  try {
+    const { pregenerate } = await import(pathToFileURL(file).href);
+    if (typeof pregenerate === 'function') {
+      await pregenerate({ log: (message) => console.log(`[${name}] ${message}`) });
+    }
+  } catch (error) {
+    // подготовка данных не должна ломать сборку: у скрипта есть запасной файл
+    console.warn(`[${name}] подготовка данных пропущена: ${error.message}`);
+  }
 }
 
 const builds = [];

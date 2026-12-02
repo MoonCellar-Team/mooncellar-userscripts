@@ -262,7 +262,8 @@ a:hover > .tj-btn,
 
 .tjx-body {
   flex: 1;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--wna-muted) var(--wna-bg);
 }
@@ -704,6 +705,7 @@ select.tjx-input:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
   height: 44px;
   padding: 0 14px;
   box-sizing: border-box;
@@ -865,6 +867,11 @@ select.tjx-input:hover {
   transition: background var(--wna-speed-fast);
 }
 
+.tjx-dot[data-state='idle'] {
+  background: var(--wna-border);
+  box-shadow: none;
+}
+
 .tjx-dot[data-state='ok'] {
   background: var(--wna-positive);
 }
@@ -915,7 +922,12 @@ select.tjx-input:hover {
   min-width: 0;
 }
 
+.tjx-site-name {
+  min-width: 0;
+}
+
 .tjx-site-label {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

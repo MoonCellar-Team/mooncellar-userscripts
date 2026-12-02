@@ -422,8 +422,11 @@ if (!match || !match[1].trim()) {
   // язык уже переключён на русский — статус приходит переведённым
   check(/^(Done|Готово)$/.test(result.searchButton.status),
     'статус после кнопки: ' + result.searchButton.status);
-  check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
-  check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
+  check(
+    result.sites.count === result.sites.total + ' sites',
+    'счётчик сайтов: ' + result.sites.count + ' при ' + result.sites.total + ' плитках'
+  );
+  check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
   check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',
     'поле ключа Trakt не предзаполнено или не скрыто');
@@ -459,8 +462,11 @@ if (!match || !match[1].trim()) {
   check(!/Адрес Jackett/.test(result.settings.enUi), 'до переключения форма уже на русском');
   check(result.settings.lang === 'ru', 'язык не сохранился — ' + result.settings.lang);
   check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
-  check(/85 сайтов/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
-  check(result.settings.backToSites === 85, 'настройки: не вернулись на вкладку — ' + result.settings.backToSites);
+  check(/сайтов/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
+  check(
+    result.settings.backToSites === result.sites.total,
+    'настройки: не вернулись на вкладку — ' + result.settings.backToSites
+  );
 }
 
 if (failures.length) {
@@ -468,4 +474,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log('[e2e] ok: кнопка, Jackett-поиск, magnet, вкладка сайтов (85), настройки в localStorage');
+console.log('[e2e] ok: кнопка, Jackett-поиск, magnet, вкладка сайтов, настройки в localStorage');

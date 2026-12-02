@@ -9,19 +9,22 @@
  *
  * В ссылке ровно один «%s» — на его место идёт закодированный запрос;
  * space задаёт чем заменять пробел («+» у Nyaa, «-» у сайтов со slug-поиском).
+ * У сайтов из fmhy.net шаблона нет — открывается их главная, поиск уже внутри
+ * (файл src/data/fmhy-sources.json собирается build-хуком tools/fmhy.mjs).
  */
 import russian from '../data/russian-sources.json' with { type: 'json' };
 import english from '../data/english-sources.json' with { type: 'json' };
 import raw from '../data/raw-sources.json' with { type: 'json' };
+import fmhy from '../data/fmhy-sources.json' with { type: 'json' };
 
-export const SOURCES = { Russian: russian, English: english, Raw: raw };
+export const SOURCES = { Russian: russian, English: english, Raw: raw, Fmhy: fmhy };
 
-export const SITE_LANGS = ['Russian', 'English', 'Raw'].filter((lang) => SOURCES[lang]);
+export const SITE_LANGS = ['Russian', 'English', 'Raw', 'Fmhy'].filter((lang) => SOURCES[lang]);
 
-export const LANG_TITLES = { Russian: 'RU', English: 'EN', Raw: 'Raw' };
+export const LANG_TITLES = { Russian: 'RU', English: 'EN', Raw: 'Raw', Fmhy: 'FMHY' };
 
 const CAT_ORDER = ['Torrent', 'Online', 'DDL', 'Database'];
-const SECTION_ORDER = ['General', 'Anime', 'Asian Drama', 'Cartoon'];
+const SECTION_ORDER = ['General', 'Anime', 'Asian Drama', 'Cartoon', 'Streaming', 'Specialty', 'Live TV'];
 
 function byOrder(order) {
   return (a, b) => {
@@ -60,8 +63,10 @@ export const SITE_SECTIONS = Array.from(new Set(ALL_SITES.map((site) => site.sec
   byOrder(SECTION_ORDER)
 );
 
-/** Подставляет запрос в ссылку сайта. */
+/** Подставляет запрос в ссылку сайта; без «%s» отдаёт ссылку как есть. */
 export function siteUrl(site, query) {
+  if (!site.link.includes('%s')) return site.link;
+
   const encoded = encodeURIComponent(query).replace(/%20/g, site.space);
   return site.link.replace('%s', encoded);
 }

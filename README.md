@@ -8,8 +8,8 @@
 сборка общая, результат — по одному `dist/<имя>.user.js` на скрипт.
 
 ```
-scripts/<имя>/      исходники скрипта (src, test, docs, README)
-build.mjs           сборка всех скриптов в dist/
+scripts/<имя>/      исходники скрипта (src, test, tools, docs, README)
+build.mjs           сборка всех скриптов в dist/ (перед сборкой — хуки tools/pregenerate.mjs)
 tools/              прогоны unit-тестов и e2e по всем скриптам
 dist/               собранные userscript'ы (в git не попадают)
 ```
@@ -18,7 +18,7 @@ dist/               собранные userscript'ы (в git не попадаю
 
 | Папка | Имя в менеджере | Что делает |
 |---|---|---|
-| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: кнопка на карточке эпизода/фильма Trakt → поиск в Jackett или на сайте из базы во встроенном окне |
+| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: кнопка на карточке эпизода/фильма Trakt → поиск в Jackett или на сайте из базы во встроенном окне; каталог онлайн-сайтов подтягивается с fmhy.net при сборке |
 
 ## Команды
 
@@ -34,8 +34,10 @@ pnpm check       # сборка + unit + e2e — перед коммитом
 ```
 
 Новый скрипт: папка `scripts/<имя>/` с `src/meta.js`, `src/index.js` и
-`package.json` — `pnpm build` подхватит её сам. Порядок и требования —
-в [AGENTS.md](AGENTS.md).
+`package.json` — `pnpm build` подхватит её сам. Если скрипту нужны данные из
+сети, он кладёт `tools/pregenerate.mjs` с `export async function pregenerate()`
+— сборка вызовет хук до бандла, а ошибка сети не свалит билд. Порядок и
+требования — в [AGENTS.md](AGENTS.md).
 
 ## Бренд
 

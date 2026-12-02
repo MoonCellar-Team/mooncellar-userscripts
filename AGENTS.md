@@ -43,12 +43,16 @@ scripts/wna-next/             скрипт: package.json, src/, test/, docs/, RE
   src/core/jackett.js         Torznab URL, запрос, разбор XML, размер, дашборд
   src/core/aliases.js         названия из Trakt/TMDB, абсолютный номер эпизода
   src/core/sites.js           база сайтов: импорт JSON, плоский список, URL поиска
+  src/core/availability.js    проверка хостов сайтов (GM-запрос, кэш 30 мин)
   src/i18n/                   каталоги строк (en — исходный, ru — перевод)
   src/ui/panel.js             окно с вкладками Jackett / Сайты / настройки
   src/ui/frame.js             iframe-окно сайта (sandbox, warning, Esc)
   src/ui/card-button.js       вставка кнопки в карточку Trakt
   src/ui/styles.css           CSS (loader text, вставляется одним <style>)
   src/data/*-sources.json     база сайтов (RU / EN / Raw)
+  src/data/fmhy-sources.json  каталог с fmhy.net — генерируется, руками не править
+  tools/fmhy.mjs              разбор fmhy.net + обновление JSON
+  tools/pregenerate.mjs       хук сборки: обновить каталог перед бандлом
   test/                       unit + e2e
   docs/                       архитектура, источники, тесты, переводы
 dist/                         результаты сборки (в git не попадают)
@@ -103,6 +107,9 @@ dist/                         результаты сборки (в git не п�
   `<script>` в названии).
 - **Сеть — Jackett, каталоги названий (Trakt, TMDB) и проверка доступности
   сайтов.** База сайтов — статические данные, iframe открывает сам браузер.
+  Сборка (`build.mjs`) один раз ходит на fmhy.net через
+  `scripts/wna-next/tools/pregenerate.mjs`; это единственный сетевой шаг
+  сборки, он не должен ронять билд — нет сети, остаётся прежний JSON.
   Запросы к Trakt/TMDB идут исключительно по клику на карточку
   (`loadAlternatives`) и только за названиями и числом эпизодов. Проверка
   доступности — при открытии вкладки «Сайты» и только для включённой

@@ -717,6 +717,36 @@ export function openPanel(info, initialTab) {
 
   // ---------- вкладка сайтов ----------
 
+  let sitesObserver;
+
+  /**
+   * Проверяет доступность сайта только когда он показался в прокрутке.
+   * Без IntersectionObserver (старые менеджеры) проверяем всё сразу, как раньше.
+   */
+  function watchVisibleSites(list) {
+    if (sitesObserver) sitesObserver.disconnect();
+
+    const items = Array.from(list.children).filter((item) => item.checkSite);
+
+    if (typeof IntersectionObserver !== 'function') {
+      items.forEach((item) => item.checkSite());
+      return;
+    }
+
+    sitesObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          sitesObserver.unobserve(entry.target);
+          entry.target.checkSite();
+        }
+      },
+      { root: body, rootMargin: '120px' }
+    );
+
+    items.forEach((item) => sitesObserver.observe(item));
+  }
+
   function renderSites() {
     setStatus(t('status.sitesHint'), 'hint');
 
@@ -797,14 +827,20 @@ export function openPanel(info, initialTab) {
       if (state.checkStatus) {
         const dot = document.createElement('span');
         dot.className = 'tjx-dot';
-        dot.dataset.state = 'checking';
-        dot.title = t('status.checking');
+        dot.dataset.state = 'idle';
         dot.setAttribute('aria-hidden', 'true');
-        probeSite(siteOrigin(site.link), (url, result) => {
-          dot.dataset.state = result;
-          dot.title = t(result === 'ok' ? 'status.ok' : 'status.down');
-        });
         head.appendChild(dot);
+
+        // проверяем только то, что реально попало в прокрутку: в базе бывает
+        // несколько сотен сайтов, стрелять запросами во все сразу нельзя
+        button.checkSite = () => {
+          dot.dataset.state = 'checking';
+          dot.title = t('status.checking');
+          probeSite(siteOrigin(site.link), (url, result) => {
+            dot.dataset.state = result;
+            dot.title = t(result === 'ok' ? 'status.ok' : 'status.down');
+          });
+        };
       }
 
       const name = document.createElement('span');
@@ -832,6 +868,8 @@ export function openPanel(info, initialTab) {
 
     box.replaceChildren(langChips, sectionChips, catChips, list);
     count.textContent = tp('count.sites', visible.length);
+
+    if (state.checkStatus) watchVisibleSites(list);
   }
 
   render();
