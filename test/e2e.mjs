@@ -1,0 +1,189 @@
+/**
+ * Сквозная проверка собранного userscript в headless Chrome.
+ *
+ * Что проверяется на живой DOM (а не в теории):
+ *   1. кнопка появляется на карточке и запрос собран из href;
+ *   2. запрос уходит на локальный Torznab-эндпоинт, ответ разбирается;
+ *   3. строки сортируются по сидам, magnet/размер/индексатор на месте;
+ *   4. вкладка «Сайты» показывает базу и подставляет запрос в ссылку.
+ *
+ * Запуск: node build.mjs && node test/e2e.mjs
+ * Нужен google-chrome в PATH (или CHROME=/путь).
+ */
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const BUNDLE = new URL('../dist/wna-next.user.js', import.meta.url).pathname;
+const CHROME = process.env.CHROME || 'google-chrome';
+
+const TORZNAB = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <item>
+      <title>Mobland S02E08 1080p WEB-DL</title>
+      <link>http://127.0.0.1/dl/kinozal.torrent</link>
+      <enclosure url="magnet:?xt=urn:btih:aaa" type="application/x-bittorrent"/>
+      <size>1500000000</size>
+      <jackettindexer>kinozal</jackettindexer>
+      <torznab:attr name="seeders" value="99"/>
+      <torznab:attr name="peers" value="120"/>
+    </item>
+    <item>
+      <title>Mobland S02E08 &lt;script&gt;alert(1)&lt;/script&gt;</title>
+      <link>http://127.0.0.1/dl/rutracker.torrent</link>
+      <size>800000000</size>
+      <jackettindexer>rutracker</jackettindexer>
+      <torznab:attr name="seeders" value="7"/>
+      <torznab:attr name="peers" value="30"/>
+    </item>
+  </channel>
+</rss>`;
+
+const bundle = await readFile(BUNDLE, 'utf8').catch(() => {
+  console.error('[e2e] нет dist/wna-next.user.js — сначала `node build.mjs`');
+  process.exit(2);
+});
+
+const server = createServer((request, response) => {
+  const url = new URL(request.url, 'http://localhost');
+
+  if (url.pathname === '/wna-next.user.js') {
+    response.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8' });
+    response.end(bundle);
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/v2.0/indexers')) {
+    response.writeHead(200, { 'content-type': 'text/xml; charset=utf-8' });
+    response.end(TORZNAB);
+    return;
+  }
+
+  response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+  response.end(`<!doctype html>
+<html><head><meta charset="utf-8"><title>fixture</title></head>
+<body>
+  <div class="grid">
+    <a class="card" href="/shows/mobland/seasons/2/episodes/8">
+      <img alt="Mobland" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <h2>Mobland</h2>
+    </a>
+    <a class="card" href="/movies/the-matrix-1999">
+      <img alt="The Matrix" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      <h2>The Matrix</h2>
+    </a>
+  </div>
+  <div id="e2e-out"></div>
+  <script>
+    const store = { base: 'http://' + location.host, key: 'TESTKEY' };
+    window.GM_getValue = (name, fallback) => (name in store ? store[name] : fallback);
+    window.GM_setValue = () => {};
+    window.GM_registerMenuCommand = () => {};
+    window.GM_xmlhttpRequest = (opts) => {
+      fetch(opts.url)
+        .then((r) => r.text().then((text) => opts.onload({ responseText: text, status: r.status })))
+        .catch(() => opts.onerror());
+    };
+  </script>
+  <script src="/wna-next.user.js"></script>
+  <script>
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    (async () => {
+      await wait(500);
+      document.querySelector('.tj-btn').click();
+      await wait(700);
+
+      const panel = document.querySelector('.tjx-body');
+      const jackett = {
+        query: document.querySelector('.tjx-query').value,
+        status: document.querySelector('.tjx-status').textContent,
+        rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
+        magnet: (document.querySelector('.tjx-act') || {}).href || ''
+      };
+
+      document.querySelector('.tjx-tab[data-tab="sites"]').click();
+      await wait(300);
+
+      const sites = {
+        count: document.querySelector('.tjx-count').textContent,
+        first: (document.querySelector('.tjx-site') || {}).title || '',
+        total: document.querySelectorAll('.tjx-site').length,
+        panelStillThere: !!document.querySelector('.tjx-body')
+      };
+
+      document.getElementById('e2e-out').textContent = JSON.stringify({ jackett, sites, panel: !!panel });
+    })();
+  </script>
+</body></html>`);
+});
+
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
+const profile = await mkdtemp(join(tmpdir(), 'wna-e2e-'));
+
+const dump = await new Promise((resolve, reject) => {
+  const child = spawn(
+    CHROME,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-sandbox',
+      '--no-first-run',
+      '--disable-dev-shm-usage',
+      '--user-data-dir=' + profile,
+      '--virtual-time-budget=12000',
+      '--dump-dom',
+      `http://127.0.0.1:${port}/`
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+
+  let out = '';
+  let err = '';
+  child.stdout.on('data', (chunk) => (out += chunk));
+  child.stderr.on('data', (chunk) => (err += chunk));
+  child.on('error', reject);
+  child.on('close', (code) =>
+    code === 0 ? resolve(out) : reject(new Error('chrome exit ' + code + '\n' + err.slice(-800)))
+  );
+});
+
+server.close();
+await rm(profile, { recursive: true, force: true });
+
+const match = /<div id="e2e-out">([\s\S]*?)<\/div>/.exec(dump);
+const failures = [];
+
+if (!match || !match[1].trim()) {
+  failures.push('страница не дошла до проверки (нет e2e-out) — смотри dump ниже');
+  console.log(dump.slice(-2000));
+} else {
+  const result = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+
+  const check = (ok, message) => {
+    if (!ok) failures.push(message);
+  };
+
+  check(result.jackett.query === 'Mobland S02E08', 'запрос: ' + result.jackett.query);
+  check(result.jackett.status === 'Готово', 'статус Jackett: ' + result.jackett.status);
+  check(result.jackett.rows.length === 2, 'строк: ' + result.jackett.rows.length);
+  check(result.jackett.rows[0] && result.jackett.rows[0].includes('kinozal'), 'первая строка — kinozal');
+  check(result.jackett.rows[0] && result.jackett.rows[0].includes('99'), 'сиды первой строки');
+  check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
+  check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
+  check(result.sites.count === '85 сайтов', 'счётчик сайтов: ' + result.sites.count);
+  check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
+  check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+}
+
+if (failures.length) {
+  console.error('[e2e] провал:\n - ' + failures.join('\n - '));
+  process.exit(1);
+}
+
+console.log('[e2e] ok: кнопка, Jackett-поиск, сортировка, magnet, вкладка сайтов (85)');

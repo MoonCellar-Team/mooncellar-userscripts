@@ -1,0 +1,117 @@
+/**
+ * Jackett: Torznab API, разбор ответа, сеть.
+ *
+ * CORS в Jackett по умолчанию выключен (AllowCORS: false), поэтому обычный
+ * fetch со страницы trakt.tv не годится — запрос идёт через GM_xmlhttpRequest,
+ * который не подчиняется CORS. Если менеджер его не дал, остаётся fetch
+ * (сработает только с включённым AllowCORS).
+ *
+ * Страницы с предзаполненным поиском у Jackett нет (/UI/Search/Results → 404),
+ * поэтому UI дёргает API сам.
+ */
+import { state } from './settings.js';
+
+export function searchUrl(query) {
+  const params = new URLSearchParams({
+    apikey: state.key,
+    t: 'search',
+    q: query
+  });
+  return state.base + '/api/v2.0/indexers/all/results/torznab/api?' + params.toString();
+}
+
+/** GET с колбэком (err, text, status) — общий вход для обоих способов. */
+export function httpGet(url, callback) {
+  let done = false;
+
+  const finish = (error, text, status) => {
+    if (done) return;
+    done = true;
+    callback(error, text, status);
+  };
+
+  if (typeof GM_xmlhttpRequest === 'function') {
+    GM_xmlhttpRequest({
+      method: 'GET',
+      url,
+      timeout: 60000,
+      onload: (response) => finish(null, response.responseText, response.status),
+      onerror: () => finish(new Error('нет соединения с Jackett')),
+      ontimeout: () => finish(new Error('Jackett не ответил за 60 с'))
+    });
+    return;
+  }
+
+  fetch(url)
+    .then((response) => response.text().then((text) => finish(null, text, response.status)))
+    .catch((error) => finish(error));
+}
+
+/**
+ * Разбирает Torznab XML в массив раздач.
+ * @param {string} xml
+ * @returns {Array<{title, indexer, size, seeders, peers, magnet, download}>}
+ */
+export function parseResponse(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+
+  if (!doc || !doc.documentElement) throw new Error('пустой ответ Jackett');
+  if (doc.querySelector('parsererror')) throw new Error('Jackett вернул не XML');
+
+  const root = doc.documentElement;
+
+  if (root.localName === 'error') {
+    throw new Error(root.getAttribute('description') || 'ошибка Jackett');
+  }
+
+  return Array.from(doc.getElementsByTagName('item')).map((item) => {
+    const attr = (name) => {
+      const nodes = Array.from(item.children).filter(
+        (node) => node.localName === 'attr' && node.getAttribute('name') === name
+      );
+      return nodes.length ? nodes[0].getAttribute('value') : '';
+    };
+
+    const text = (tag) => {
+      const el = item.getElementsByTagName(tag)[0];
+      return el ? (el.textContent || '').trim() : '';
+    };
+
+    let magnet = attr('magneturl');
+    if (!magnet) {
+      const enclosure = item.getElementsByTagName('enclosure')[0];
+      const url = enclosure ? enclosure.getAttribute('url') || '' : '';
+      if (url.startsWith('magnet:')) magnet = url;
+    }
+
+    return {
+      title: text('title') || '(без названия)',
+      indexer: text('jackettindexer'),
+      size: Number(text('size')) || 0,
+      seeders: Number(attr('seeders')) || 0,
+      peers: Number(attr('peers')) || 0,
+      magnet,
+      // Jackett кладёт в <link> готовый адрес скачивания с apikey внутри
+      download: text('link')
+    };
+  });
+}
+
+export function formatSize(bytes) {
+  if (!bytes) return '—';
+
+  const units = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  let index = 0;
+  let value = bytes;
+
+  while (value >= 1024 && index < units.length - 1) {
+    value /= 1024;
+    index++;
+  }
+
+  return (value >= 100 || index === 0 ? Math.round(value) : value.toFixed(1)) + ' ' + units[index];
+}
+
+export function openDashboard() {
+  window.open(state.base + '/UI/Dashboard', 'jackett');
+}
