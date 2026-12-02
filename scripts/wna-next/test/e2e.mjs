@@ -65,7 +65,8 @@ const server = createServer((request, response) => {
 
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
   response.end(`<!doctype html>
-<html><head><meta charset="utf-8"><title>fixture</title></head>
+<html><head><meta charset="utf-8"><title>fixture</title>
+<style>.card { border-radius: 10px; }</style></head>
 <body>
   <div class="grid">
     <!-- как на app.trakt.tv: постер ведёт на шоу, сезон и эпизод — в подписи -->
@@ -128,8 +129,15 @@ const server = createServer((request, response) => {
       await wait(700);
 
       const panel = document.querySelector('.tjx-body');
+      const firstButton = document.querySelector('.tj-btn');
+      const buttonIcon = firstButton && firstButton.querySelector('svg');
+      const button = {
+        count: document.querySelectorAll('.tj-btn').length,
+        radius: firstButton ? firstButton.style.borderRadius : '',
+        iconWidth: buttonIcon ? Number(buttonIcon.getAttribute('width')) : 0
+      };
       const jackett = {
-        hasIcon: !!document.querySelector('.tj-btn svg'),
+        hasIcon: !!buttonIcon,
         query: document.querySelector('.tjx-query').value,
         status: document.querySelector('.tjx-status').textContent,
         rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
@@ -214,6 +222,7 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         jackett,
+    button,
         brand,
         alias,
         sites,
@@ -280,6 +289,9 @@ if (!match || !match[1].trim()) {
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('99'), 'сиды первой строки');
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
+  check(result.button.count === 2, 'кнопок на карточках: ' + result.button.count);
+  check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
+  check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);

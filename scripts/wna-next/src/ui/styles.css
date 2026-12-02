@@ -50,7 +50,7 @@
 
 .tj-btn svg {
   display: block;
-  margin-left: 1px; /* оптическое центрирование треугольника */
+  margin: 0; /* треугольник по центру плашки, без сдвига */
 }
 
 a:hover > .tj-btn,

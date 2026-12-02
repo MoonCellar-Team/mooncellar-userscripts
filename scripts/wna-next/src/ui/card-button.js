@@ -16,7 +16,7 @@ import { t } from '../i18n/index.js';
  * старого сайта может быть не загружен, а глиф должен быть всегда.
  */
 const PLAY_ICON = [
-  '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" focusable="false">',
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">',
   '<path fill="currentColor" d="M9 6.6v10.8a1 1 0 0 0 1.53.85l8.4-5.4a1 1 0 0 0 0-1.7l-8.4-5.4A1 1 0 0 0 9 6.6Z"/>',
   '</svg>'
 ].join('');
@@ -69,6 +69,19 @@ function cardInfo(anchor) {
   });
 }
 
+/** Радиус карточки: постер-ссылка, иначе ближайший предок со скруглением. */
+function cardRadius(node) {
+  let current = node;
+
+  for (let depth = 0; depth < 4 && current && current !== document.body; depth++) {
+    const radius = parseFloat(getComputedStyle(current).borderTopLeftRadius);
+    if (radius > 0) return radius;
+    current = current.parentElement;
+  }
+
+  return 8; // --wna-radius-lg, если у карточки ничего не нашлось
+}
+
 function attach(anchor) {
   // Svelte пересоздаёт детей карточки — если кнопку снесли, ставим заново
   if (anchor.querySelector(':scope > .tj-btn')) return false;
@@ -84,6 +97,9 @@ function attach(anchor) {
   const caption = t('common.search', { q: info.q });
   button.title = caption;
   button.setAttribute('aria-label', caption);
+
+  // радиус на шаг больше карточки: 4px — шаг сетки MoonCellar
+  button.style.borderRadius = `${Math.round(cardRadius(anchor)) + 4}px`;
 
   button.addEventListener(
     'click',
