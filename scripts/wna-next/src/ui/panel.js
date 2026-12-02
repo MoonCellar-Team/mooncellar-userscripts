@@ -72,7 +72,11 @@ export function openPanel(info, initialTab) {
     '        </button>',
     '      </div>',
     '    </div>',
-    '    <input class="tjx-query" type="text" spellcheck="false" />',
+    '    <div class="tjx-search">',
+    '      <input class="tjx-query" type="text" spellcheck="false" />',
+    '      <button class="tjx-btn tjx-btn-primary tjx-search-btn" type="button">' +
+      t('common.find') + '</button>',
+    '    </div>',
     '    <div class="tjx-status"></div>',
     '  </div>',
     '  <div class="tjx-body"></div>',
@@ -186,6 +190,12 @@ export function openPanel(info, initialTab) {
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') render();
     if (event.key === 'Escape') closePanel();
+  });
+
+  // кнопка рядом с полем: поиск без Enter (и переход на вкладку Jackett)
+  shell.querySelector('.tjx-search-btn').addEventListener('click', () => {
+    if (tab !== 'jackett') tab = 'jackett';
+    render();
   });
 
   shell.addEventListener('click', (event) => {

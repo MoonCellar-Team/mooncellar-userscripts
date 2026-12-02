@@ -220,9 +220,25 @@ const server = createServer((request, response) => {
       settings.lang = localStorage.getItem('wna-next:lang');
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
+      // кнопка «Search» рядом с полем: поиск без Enter и возврат на Jackett
+      const searchInput = document.querySelector('.tjx-query');
+      if (searchInput && !document.querySelector('.tjx-search-btn')) {
+        throw new Error('нет кнопки поиска');
+      }
+      searchInput.value = 'Mobland S02E09';
+      document.querySelector('.tjx-search-btn').click();
+      await wait(700);
+      const searchButton = {
+        tab: document.querySelector('.tjx-block').dataset.tab,
+        rows: document.querySelectorAll('.tjx-row').length,
+        status: document.querySelector('.tjx-status').textContent,
+        label: document.querySelector('.tjx-search-btn').textContent
+      };
+
       document.getElementById('e2e-out').textContent = JSON.stringify({
         jackett,
-    button,
+        button,
+        searchButton,
         brand,
         alias,
         sites,
@@ -292,6 +308,11 @@ if (!match || !match[1].trim()) {
   check(result.button.count === 2, 'кнопок на карточках: ' + result.button.count);
   check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
+  check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
+  check(result.searchButton.rows === 2, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
+  // язык уже переключён на русский — статус приходит переведённым
+  check(/^(Done|Готово)$/.test(result.searchButton.status),
+    'статус после кнопки: ' + result.searchButton.status);
   check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);

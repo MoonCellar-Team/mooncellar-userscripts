@@ -16,6 +16,7 @@ export default {
   'common.openJackett': 'Открыть Jackett',
   'common.close': 'Закрыть (Esc)',
   'common.newTab': 'В новой вкладке ↗',
+  'common.find': 'Найти',
   'common.search': 'Поиск: {q}',
   'common.off': 'ВЫКЛ',
   'common.on': 'ВКЛ',

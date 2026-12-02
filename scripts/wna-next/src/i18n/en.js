@@ -18,6 +18,7 @@ export default {
   'common.openJackett': 'Open Jackett',
   'common.close': 'Close (Esc)',
   'common.newTab': 'Open in a new tab ↗',
+  'common.find': 'Search',
   'common.search': 'Search: {q}',
   'common.off': 'OFF',
   'common.on': 'ON',

@@ -185,8 +185,25 @@ a:hover > .tj-btn,
   padding: 14px 16px 10px;
 }
 
+.tjx-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.tjx-search-btn {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+}
+
+.tjx-block[data-tab='settings'] .tjx-search {
+  display: none;
+}
+
 .tjx-query {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   box-sizing: border-box;
   height: 40px;
   padding: 0 10px;

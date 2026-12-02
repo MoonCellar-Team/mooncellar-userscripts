@@ -1,6 +1,6 @@
 {
   "name": "wna-next",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "Trakt Watch Now Alternative - Next: кнопка на карточке Trakt с поиском в Jackett и базой сайтов"
