@@ -226,9 +226,15 @@ export function openPanel(info, initialTab) {
         absoluteNumber = data.absolute;
         fillAliases([info.title, ...data.titles], currentAlias());
 
+        const failed = data.failed || {};
+        if (failed.trakt && failed.tmdb) aliasButton.title = t('alias.unavailable');
+        else if (failed.trakt) aliasButton.title = t('alias.partial');
+        else aliasButton.removeAttribute('title');
+
         if (!queryTouched) rebuild();
       })
-      .catch(() => {
+      .catch((error) => {
+        console.warn('[wna-next] aliases:', error && (error.stack || error.message || error));
         aliasButton.title = t('alias.unavailable');
       });
   };

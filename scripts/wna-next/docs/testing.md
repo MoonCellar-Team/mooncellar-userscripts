@@ -17,6 +17,7 @@ pnpm check       # всё вместе — обязательный прогон
 |---|---|
 | `test/query.test.mjs` | `fromSlug`, `cleanTitle`, эпизоды/фильмы, кириллица, отсев страниц-списков |
 | `test/sites.test.mjs` | 85 сайтов, у каждого уровни и `%s`, порядок фильтров, `siteUrl` (в т.ч. `+` у Nyaa) |
+| `test/aliases.test.mjs` | склейка названий, абсолютный номер, `tmdbSearchUrl`/`tmdbSearchId` (в том числе `api_key` в поиске) |
 | `test/i18n.test.mjs` | паритет ключей en/ru, английский по умолчанию, формы числа (`1 сайт` / `3 сайта` / `85 сайтов`), подстановки `{name}`, неизвестный ключ |
 | `test/aliases.test.mjs` | `mergeTitles` (дубли, регистр, пустые), `absoluteEpisode` (сумма сезонов, спешлы, нет данных) |
 

@@ -24,6 +24,7 @@ export default {
   'alias.title': 'Название',
   'alias.absolute': 'Абсолютная',
   'alias.absoluteHint': 'Сквозной номер эпизода без сезона — так нумеруют серии аниме-трекеры',
+  'alias.partial': 'API Trakt недоступен — названия только из TMDB',
   'alias.unavailable': 'Альтернативные названия недоступны — проверьте соединение и ключи API',
 
   'settings.language': 'Язык',

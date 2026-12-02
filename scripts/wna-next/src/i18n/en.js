@@ -26,6 +26,7 @@ export default {
   'alias.title': 'Title',
   'alias.absolute': 'Absolute',
   'alias.absoluteHint': 'Running episode number without the season — the way anime trackers number episodes',
+  'alias.partial': 'Trakt API is unavailable — titles come from TMDB only',
   'alias.unavailable': 'Alternative titles are unavailable — check the connection and API keys',
 
   'settings.language': 'Language',

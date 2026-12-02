@@ -50,6 +50,13 @@ Trakt aliases → TMDB alternative titles.
 Запрос собирает `composeQuery(...)` из `core/query.js`: `absolute` даёт
 `Title 18`, иначе `Title S02E08`.
 
+TMDB не зависит от Trakt: если Trakt недоступен (ключ отозван — так было
+с публичным ключом старого проекта, он отдаёт `403 Forbidden`) или не вернул
+`ids.tmdb`, id берётся поиском `GET /3/search/{tv|movie}?query=…&year=…`, а
+дальше — те же запросы деталей и alternative titles. В подсказке кнопки
+названий тогда видно `alias.partial` («Trakt API недоступен — названия только
+из TMDB»), а если не ответил никто — `alias.unavailable`.
+
 Ключи Trakt и TMDB — из настроек (`settings.js`, ключи `wna-next:traktKey` и
 `wna-next:tmdbKey`): в форме они предзаполнены публичными ключами старого
 проекта, пользователь может вписать свои. Пустой ключ выключает источник —

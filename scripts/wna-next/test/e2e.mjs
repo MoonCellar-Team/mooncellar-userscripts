@@ -77,6 +77,13 @@ const server = createServer((request, response) => {
       </a>
       <p>S2 · E8 We Don't Talk Anymore</p>
     </div>
+    <div class="card">
+      <a class="poster" href="/shows/jujutsu-kaisen">
+        <img alt="Jujutsu Kaisen" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        <h2>Jujutsu Kaisen</h2>
+      </a>
+      <p>S1 · E3</p>
+    </div>
     <a class="card" href="/movies/the-matrix-1999">
       <img alt="The Matrix" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
       <h2>The Matrix</h2>
@@ -97,7 +104,14 @@ const server = createServer((request, response) => {
       '/tv/500/alternative_titles': {
         results: [{ title: 'Mobland City' }, { title: 'Mobland Town' }]
       },
-      '/tv/500': { original_name: 'Mobland Original' }
+      '/tv/500': { original_name: 'Mobland Original' },
+      // Trakt лежит (ключ отозван) — названия должны прийти только из TMDB
+      '/shows/jujutsu-kaisen': { __status: 403 },
+      '/shows/jujutsu-kaisen/aliases': { __status: 403 },
+      '/shows/jujutsu-kaisen/seasons': { __status: 403 },
+      '/search/tv': { results: [{ id: 777 }] },
+      '/tv/777/alternative_titles': { results: [{ title: 'Jujutsu Kaisen RU' }] },
+      '/tv/777': { original_name: 'Jujutsu Kaisen JP' }
     };
     const apiReply = (url) => {
       const key = Object.keys(API).find((path) => url.includes(path));
@@ -108,6 +122,11 @@ const server = createServer((request, response) => {
       const payload = opts.url.includes('api.trakt.tv') || opts.url.includes('api.themoviedb.org')
         ? apiReply(opts.url)
         : null;
+
+      if (payload && payload.__status) {
+        setTimeout(() => opts.onload({ responseText: '', status: payload.__status }), 0);
+        return;
+      }
 
       if (payload) {
         setTimeout(() => opts.onload({ responseText: JSON.stringify(payload), status: 200 }), 0);
@@ -248,7 +267,22 @@ const server = createServer((request, response) => {
         icon: !!document.querySelector('.tjx-search-btn svg')
       };
 
+      // Trakt недоступен: список названий собирается из одного TMDB
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(300);
+      const fallbackCard = [...document.querySelectorAll('.tj-btn')][2];
+      fallbackCard.click();
+      await wait(1200);
+      const fallback = {
+        options: [...document.querySelectorAll('.tjx-dd__option')].map((node) => node.dataset.title),
+        hint: document.querySelector('.tjx-dd__button').getAttribute('title'),
+        query: document.querySelector('.tjx-query').value
+      };
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
       document.getElementById('e2e-out').textContent = JSON.stringify({
+        fallback,
         jackett,
         button,
         searchButton,
@@ -318,7 +352,7 @@ if (!match || !match[1].trim()) {
   check(result.jackett.rows[0] && result.jackett.rows[0].includes('99'), 'сиды первой строки');
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
-  check(result.button.count === 2, 'кнопок на карточках: ' + result.button.count);
+  check(result.button.count === 3, 'кнопок на карточках: ' + result.button.count);
   check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);

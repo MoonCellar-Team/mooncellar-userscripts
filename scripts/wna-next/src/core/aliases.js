@@ -137,6 +137,31 @@ export function absoluteEpisode(seasons, season, episode) {
 const cache = new Map();
 
 /** Сброс кэша названий — после смены ключей в настройках. */
+/**
+ * TMDB не знает слагов Trakt: если Trakt недоступен (ключ отозван, 403),
+ * берём id по названию карточки. Год сужает выдачу, если он есть.
+ *
+ * @param {{kind: string, title: string, year?: number}} info
+ * @returns {string}
+ */
+export function tmdbSearchUrl(info) {
+  const type = info.kind === 'movie' ? 'movie' : 'tv';
+  const params = new URLSearchParams({ query: info.title, api_key: state.tmdbKey });
+
+  if (info.year) {
+    // у фильмов параметр year, у сериалов — year (первый эфир), TMDB принимает оба
+    params.set('year', String(info.year));
+  }
+
+  return `${TMDB_API}/search/${type}?${params.toString()}`;
+}
+
+/** Первый результат поиска TMDB → id; пусто, если ничего не нашлось. */
+export function tmdbSearchId(json) {
+  const first = json && Array.isArray(json.results) ? json.results[0] : null;
+  return first && first.id ? String(first.id) : '';
+}
+
 export function clearAliasCache() {
   cache.clear();
 }
@@ -168,6 +193,7 @@ export function loadAlternatives(info) {
     let seasons = [];
     let tmdbInfo = null;
     let tmdbTitles = [];
+    let traktOk = false;
 
     if (slug && state.traktKey) {
       const headers = traktHeaders();
@@ -182,20 +208,30 @@ export function loadAlternatives(info) {
       base = baseResult.status === 'fulfilled' ? baseResult.value : null;
       aliases = aliasResult.status === 'fulfilled' && Array.isArray(aliasResult.value) ? aliasResult.value : [];
       seasons = seasonResult.status === 'fulfilled' && Array.isArray(seasonResult.value) ? seasonResult.value : [];
+      traktOk = baseResult.status === 'fulfilled';
+    }
 
-      const tmdbId = base && base.ids && base.ids.tmdb;
+    // TMDB не зависит от Trakt: id из Trakt, иначе — поиск по названию карточки
+    let tmdbId = base && base.ids && base.ids.tmdb ? String(base.ids.tmdb) : '';
 
-      if (tmdbId && state.tmdbKey) {
-        const [infoResult, titlesResult] = await Promise.allSettled([
-          requestJson(`${TMDB_API}/${tmdbType}/${tmdbId}?api_key=${state.tmdbKey}&language=en-US`),
-          requestJson(
-            `${TMDB_API}/${tmdbType}/${tmdbId}/alternative_titles?api_key=${state.tmdbKey}&language=en-US`
-          )
-        ]);
-
-        tmdbInfo = infoResult.status === 'fulfilled' ? infoResult.value : null;
-        tmdbTitles = titlesResult.status === 'fulfilled' && titlesResult.value ? titlesResult.value : {};
+    if (!tmdbId && state.tmdbKey && info.title) {
+      try {
+        tmdbId = tmdbSearchId(await requestJson(tmdbSearchUrl(info)));
+      } catch {
+        tmdbId = '';
       }
+    }
+
+    if (tmdbId && state.tmdbKey) {
+      const [infoResult, titlesResult] = await Promise.allSettled([
+        requestJson(`${TMDB_API}/${tmdbType}/${tmdbId}?api_key=${state.tmdbKey}&language=en-US`),
+        requestJson(
+          `${TMDB_API}/${tmdbType}/${tmdbId}/alternative_titles?api_key=${state.tmdbKey}&language=en-US`
+        )
+      ]);
+
+      tmdbInfo = infoResult.status === 'fulfilled' ? infoResult.value : null;
+      tmdbTitles = titlesResult.status === 'fulfilled' && titlesResult.value ? titlesResult.value : {};
     }
 
     const tmdbOriginal =
@@ -211,7 +247,12 @@ export function loadAlternatives(info) {
 
     return {
       titles,
-      absolute: absoluteEpisode(seasons, info.season, info.episode)
+      absolute: absoluteEpisode(seasons, info.season, info.episode),
+      // для честной подсказки в интерфейсе: почему список короткий
+      failed: {
+        trakt: !!slug && !!state.traktKey && !traktOk,
+        tmdb: !!state.tmdbKey && !tmdbId
+      }
     };
   })();
 
