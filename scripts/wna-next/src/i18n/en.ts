@@ -70,7 +70,7 @@ export default {
   'status.httpStatus': 'Jackett responded {status} — most likely a wrong API key',
   'status.parseError': 'Response parse error: {error}',
   'status.checkAddress': 'check the address: {base}',
-  'status.sitesHint': 'Click a site to search it in the built-in window',
+  'status.sitesHint': 'Click a site — the search opens in a new tab',
 
   'count.showing': 'showing {shown} of {total} (by seeders)',
   'count.releases.one': '{count} release',
@@ -80,13 +80,6 @@ export default {
 
   'sites.empty': 'Nothing matches — try clearing the filters',
 
-  'frame.httpNote':
-    'The site is served over http while Trakt is https: the browser blocks it in a frame. The "Open in a new tab" button above opens the same search as usual.',
-  'frame.blocked': 'The site blocks embedding (X-Frame-Options / CSP)',
-  'frame.blockedNote':
-    'The site forbids embedding (X-Frame-Options / CSP) — the browser will not show it in a frame. It will open in a new tab next time.',
-  'frame.embedNote':
-    'Empty or broken? The site blocks embedding (X-Frame-Options / CSP) — open it in a new tab.',
 
   'item.openMagnet': 'Open magnet link',
   'item.downloadTorrent': 'Download .torrent',

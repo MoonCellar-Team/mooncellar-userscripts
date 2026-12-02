@@ -68,7 +68,7 @@ export default {
   'status.httpStatus': 'Jackett ответил {status} — скорее всего неверный API key',
   'status.parseError': 'Разбор ответа: {error}',
   'status.checkAddress': 'проверьте адрес: {base}',
-  'status.sitesHint': 'Клик — поиск сайта во встроенном окне',
+  'status.sitesHint': 'Клик по сайту открывает поиск в новой вкладке',
 
   'count.showing': 'показано {shown} из {total} (по сидам)',
   'count.releases.one': '{count} раздача',
@@ -79,14 +79,6 @@ export default {
   'count.sites.many': '{count} сайтов',
 
   'sites.empty': 'Ничего не нашлось — попробуйте снять фильтры',
-
-  'frame.httpNote':
-    'Сайт открывается по http, а Trakt — по https: браузер не пустит его в рамку. Кнопка «В новой вкладке» выше откроет тот же поиск.',
-  'frame.blocked': 'Сайт запрещает встраивание (X-Frame-Options / CSP)',
-  'frame.blockedNote':
-    'Сайт запрещает встраивание (X-Frame-Options / CSP): браузер такую страницу в рамке не покажет. В следующий раз откроем его в новой вкладке.',
-  'frame.embedNote':
-    'Пусто или ошибка? Сайт запрещает встраивание (X-Frame-Options / CSP) — откройте в новой вкладке.',
 
   'item.openMagnet': 'Открыть magnet-ссылку',
   'item.downloadTorrent': 'Скачать .torrent',

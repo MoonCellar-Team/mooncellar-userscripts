@@ -316,26 +316,16 @@ const server = createServer((request, response) => {
         panelStillThere: !!document.querySelector('.tjx-body')
       };
 
-      // встраивание: X-Frame-Options запоминается, повторный клик — в новой вкладке
+      // сайт открывается в новой вкладке — рамки больше нет
       const yandex = [...document.querySelectorAll('.tjx-site')].find((node) =>
         node.textContent.includes('Yandex')
       );
       yandex.click();
-      await wait(400);
-      const framePanel = () => document.querySelector('#tjx-frame-panel');
-      const embed = {
-        blocked: !!document.querySelector('#tjx-frame-panel .tjx-frame.is-blocked'),
-        note: (document.querySelector('#tjx-frame-panel .tjx-frame-note') || {}).textContent || '',
-        iframe: !!document.querySelector('#tjx-frame-panel .tjx-frame-iframe')
-      };
-      document.querySelector('#tjx-frame-panel .tjx-frame-close').click();
-      await wait(60);
-      yandex.click();
       await wait(250);
-      embed.openedInTab = (window.__opened || []).length;
-      embed.frameAgain = !!framePanel();
-      embed.marked = yandex.classList.contains('tjx-site-noembed');
-      if (framePanel()) framePanel().remove();
+      const siteOpen = {
+        tabs: (window.__opened || []).length,
+        frame: !!document.querySelector('#tjx-frame-panel')
+      };
 
       // настройки: шестерёнка → предзаполненные поля → сохранение в localStorage
       document.querySelector('.tjx-gear').click();
@@ -496,6 +486,7 @@ const server = createServer((request, response) => {
         brand,
         alias,
         sites,
+        siteOpen,
         settings,
         panel: !!panel
       });
@@ -601,6 +592,8 @@ if (!match || !match[1].trim()) {
   );
   check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(result.siteOpen.tabs === 1, 'клик по сайту открыл вкладок: ' + result.siteOpen.tabs);
+  check(!result.siteOpen.frame, 'рамка iframe осталась в окне');
   check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',
     'поле ключа Trakt не предзаполнено или не скрыто');
   check(result.settings.tmdbKeyType === 'password', 'поле ключа TMDB не password');

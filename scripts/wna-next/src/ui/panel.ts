@@ -38,8 +38,6 @@ import {
   siteUrl
 } from '../core/sites.ts';
 import { probeSite } from '../core/availability.ts';
-import { openFrame, closeFrame, isFrameOpen, markFrameBlocked } from './frame.ts';
-import { cachedEmbed, probeEmbed } from '../core/embed.ts';
 import { toast } from './toast.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
@@ -74,7 +72,6 @@ export function isPanelOpen(): boolean {
 
 export function closePanel(): void {
   closeAllDropdowns();
-  closeFrame();
 
   const element = document.getElementById(PANEL_ID);
   if (element) element.remove();
@@ -415,12 +412,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   escHandler = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
-
-    if (isFrameOpen()) {
-      event.stopPropagation();
-      closeFrame();
-      return;
-    }
 
     if (!optsPanel.hidden) {
       event.stopPropagation();
@@ -1090,28 +1081,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
       button.append(head, cat);
 
-      // знаем, что сайт закрывается заголовками, — рамку не показываем вовсе
-      if (cachedEmbed(target) === 'blocked') {
-        button.classList.add('tjx-site-noembed');
-        button.title = target + ' — ' + t('frame.blocked');
-      }
-
+      // как в старой версии: сайт открывается в новой вкладке, без рамки
       button.addEventListener('click', () => {
         if (!/^https?:/i.test(target)) return;
-
-        if (cachedEmbed(target) === 'blocked') {
-          window.open(target, '_blank', 'noopener,noreferrer');
-          return;
-        }
-
-        openFrame(site.name, target);
-
-        // узнаём вердикт и запоминаем: следующий клик откроет новую вкладку
-        probeEmbed(target, (blocked) => {
-          if (!blocked) return;
-          if (isFrameOpen()) markFrameBlocked(target);
-          button.classList.add('tjx-site-noembed');
-        });
+        window.open(target, '_blank', 'noopener,noreferrer');
       });
       list.appendChild(button);
     }
