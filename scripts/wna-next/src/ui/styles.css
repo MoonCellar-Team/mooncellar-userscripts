@@ -533,6 +533,8 @@ a:hover > .tj-btn,
 .tjx-dd.is-open .tjx-dd__button {
   border-color: var(--wna-accent);
   border-radius: var(--wna-radius-control) var(--wna-radius-control) 0 0;
+  /* низ кнопки не рисуется: список прижат вплотную, граница между ними — шов */
+  border-bottom-color: transparent;
 }
 
 .tjx-dd__value {
@@ -567,7 +569,8 @@ a:hover > .tj-btn,
   padding: 4px;
   box-sizing: border-box;
   overflow: auto;
-  background: var(--wna-panel);
+  /* тот же тон, что у кнопки: открытый список — продолжение поля */
+  background: var(--wna-bg);
   border: 1px solid var(--wna-accent);
   border-top: 0;
   border-radius: 0 0 var(--wna-radius-control) var(--wna-radius-control);
@@ -593,6 +596,11 @@ a:hover > .tj-btn,
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
+}
+
+.tjx-dd__option:focus-visible {
+  outline: 1px solid rgb(255 255 255 / 45%);
+  outline-offset: -2px;
 }
 
 .tjx-dd__option:hover {
@@ -1034,6 +1042,7 @@ select.tjx-input:hover {
 .tjx-ms.is-open .tjx-dd__button {
   border-color: var(--wna-accent);
   border-radius: var(--wna-radius-control) var(--wna-radius-control) 0 0;
+  border-bottom-color: transparent;
 }
 
 .tjx-ms.is-open .tjx-dd__list {
@@ -1054,7 +1063,7 @@ select.tjx-input:hover {
   top: 0;
   z-index: 2;
   padding: 8px 8px 6px;
-  background: var(--wna-panel);
+  background: var(--wna-bg);
   border-radius: 14px 14px 0 0;
 }
 

@@ -115,7 +115,8 @@ export function createDropdown({
     element.classList.add('is-open');
     button.setAttribute('aria-expanded', 'true');
 
-    floating = floatList(list, button);
+    // список прижат к кнопке: зазор читается как «разрыв» между кнопкой и меню
+    floating = floatList(list, button, { overlap: 4 });
 
     const selected = list.querySelector<HTMLElement>('.tjx-dd__option.is-selected');
     if (selected) selected.focus({ preventScroll: true });
