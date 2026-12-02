@@ -16,7 +16,8 @@ export const META = {
   // настройки живут в localStorage, меню GM не используется —
   // остался только запрос к Jackett в обход CORS
   grants: ['GM_xmlhttpRequest'],
-  connects: ['127.0.0.1', 'localhost', '*'],
+  // Jackett + каталоги названий (Trakt, TMDB) — других запросов нет
+  connects: ['127.0.0.1', 'localhost', 'api.trakt.tv', 'api.themoviedb.org'],
   runAt: 'document-idle',
   noframes: true
 };

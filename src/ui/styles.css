@@ -289,6 +289,37 @@ a:hover > .tj-btn,
   padding: 16px;
 }
 
+.tjx-alias {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.tjx-alias-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.tjx-absolute {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #9a9a9a;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tjx-absolute input {
+  margin: 0;
+  accent-color: #b11010;
+}
+
+.tjx-hidden {
+  display: none !important;
+}
+
 .tjx-field {
   display: flex;
   flex-direction: column;

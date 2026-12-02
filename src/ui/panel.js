@@ -6,6 +6,8 @@
  */
 import { state, setBase, setKey } from '../core/settings.js';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.js';
+import { composeQuery } from '../core/query.js';
+import { loadAlternatives } from '../core/aliases.js';
 import { searchUrl, httpGet, parseResponse, formatSize, openDashboard } from '../core/jackett.js';
 import {
   ALL_SITES,
@@ -55,6 +57,11 @@ export function openPanel(info, initialTab) {
       '" aria-label="' + t('common.settings') + '">⚙</button>',
     '  </div>',
     '  <div class="tjx-header">',
+    '    <div class="tjx-alias">',
+    '      <select class="tjx-input tjx-alias-select" aria-label="' + t('alias.title') + '"></select>',
+    '      <label class="tjx-absolute"><input type="checkbox" /><span>' +
+      t('alias.absolute') + '</span></label>',
+    '    </div>',
     '    <input class="tjx-query" type="text" spellcheck="false" />',
     '    <div class="tjx-status"></div>',
     '  </div>',
@@ -74,12 +81,84 @@ export function openPanel(info, initialTab) {
   const body = shell.querySelector('.tjx-body');
   const count = shell.querySelector('.tjx-count');
   const external = shell.querySelector('.tjx-ext');
+  const aliasSelect = shell.querySelector('.tjx-alias-select');
+  const absoluteLabel = shell.querySelector('.tjx-absolute');
+  const absoluteToggle = absoluteLabel.querySelector('input');
 
   let tab = initialTab === 'sites' ? 'sites' : 'jackett';
   let previousTab = tab; // куда вернуться из настроек
   const filters = { lang: 'all', section: 'all', cat: 'all' };
 
+  // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
+  let queryTouched = false;
+  let absoluteNumber = 0;
+  let useAbsolute = false;
+
+  absoluteLabel.title = t('alias.absoluteHint');
+
+  if (!info.episode) {
+    absoluteToggle.disabled = true;
+    absoluteLabel.classList.add('tjx-hidden');
+  }
+
+  const fillAliases = (titles, keep) => {
+    aliasSelect.replaceChildren();
+
+    for (const title of titles) {
+      const option = document.createElement('option');
+      option.value = title;
+      option.textContent = title;
+      aliasSelect.appendChild(option);
+    }
+
+    aliasSelect.value = titles.includes(keep) ? keep : titles[0] || info.title;
+  };
+
+  const rebuild = () => {
+    input.value = composeQuery({
+      title: aliasSelect.value || info.title,
+      kind: info.kind,
+      season: info.season,
+      episode: info.episode,
+      year: info.year,
+      absolute: useAbsolute && absoluteNumber ? absoluteNumber : undefined
+    });
+  };
+
+  fillAliases([info.title], info.title);
+
+  aliasSelect.addEventListener('change', () => {
+    queryTouched = true;
+    rebuild();
+  });
+
+  absoluteToggle.addEventListener('change', () => {
+    useAbsolute = absoluteToggle.checked;
+    queryTouched = true;
+    rebuild();
+  });
+
+  // альтернативные названия подгружаются после открытия окна; ручная правка
+  // запроса важнее — её не перетираем
+  if (info.slug) {
+    loadAlternatives(info)
+      .then((data) => {
+        if (!document.body.contains(shell)) return;
+
+        absoluteNumber = data.absolute;
+        fillAliases([info.title, ...data.titles], aliasSelect.value || info.title);
+
+        if (!queryTouched) rebuild();
+      })
+      .catch(() => {
+        aliasSelect.title = t('alias.unavailable');
+      });
+  }
+
   input.value = info.q;
+  input.addEventListener('input', () => {
+    queryTouched = true;
+  });
   input.addEventListener('click', () => input.select());
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') render();

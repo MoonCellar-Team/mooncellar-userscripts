@@ -18,6 +18,11 @@ export default {
   'common.newTab': 'В новой вкладке ↗',
   'common.search': 'Поиск: {q}',
 
+  'alias.title': 'Название',
+  'alias.absolute': 'Абсолютная',
+  'alias.absoluteHint': 'Сквозной номер эпизода без сезона — так нумеруют серии аниме-трекеры',
+  'alias.unavailable': 'Альтернативные названия недоступны — проверьте соединение и ключи API',
+
   'settings.language': 'Язык',
   'settings.address': 'Адрес Jackett',
   'settings.key': 'API key',

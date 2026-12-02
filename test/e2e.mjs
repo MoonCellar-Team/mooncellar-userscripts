@@ -85,7 +85,34 @@ const server = createServer((request, response) => {
   <script>
     localStorage.setItem('wna-next:base', 'http://' + location.host);
     localStorage.setItem('wna-next:key', 'TESTKEY');
+    // каталоги названий: Trakt и TMDB отвечают заглушками, как живые API
+    const API = {
+      '/shows/mobland/aliases': [{ title: 'Mobland City' }],
+      '/shows/mobland/seasons': [
+        { number: 1, episode_count: 10 },
+        { number: 2, episode_count: 10 }
+      ],
+      '/shows/mobland': { ids: { trakt: 1, tmdb: 500 }, title: 'Mobland', year: 2025 },
+      '/tv/500/alternative_titles': {
+        results: [{ title: 'Mobland City' }, { title: 'Mobland Town' }]
+      },
+      '/tv/500': { original_name: 'Mobland Original' }
+    };
+    const apiReply = (url) => {
+      const key = Object.keys(API).find((path) => url.includes(path));
+      return key ? API[key] : null;
+    };
+
     window.GM_xmlhttpRequest = (opts) => {
+      const payload = opts.url.includes('api.trakt.tv') || opts.url.includes('api.themoviedb.org')
+        ? apiReply(opts.url)
+        : null;
+
+      if (payload) {
+        setTimeout(() => opts.onload({ responseText: JSON.stringify(payload), status: 200 }), 0);
+        return;
+      }
+
       fetch(opts.url)
         .then((r) => r.text().then((text) => opts.onload({ responseText: text, status: r.status })))
         .catch(() => opts.onerror());
@@ -108,6 +135,28 @@ const server = createServer((request, response) => {
         rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
         magnet: (document.querySelector('.tjx-act') || {}).href || ''
       };
+
+      // альтернативные названия и абсолютная нумерация
+      const aliasSelect = document.querySelector('.tjx-alias-select');
+      const absoluteToggle = document.querySelector('.tjx-absolute input');
+      const alias = {
+        options: [...aliasSelect.options].map((option) => option.value),
+        hidden: document.querySelector('.tjx-absolute').classList.contains('tjx-hidden')
+      };
+
+      aliasSelect.value = 'Mobland Town';
+      aliasSelect.dispatchEvent(new Event('change'));
+      alias.afterSelect = document.querySelector('.tjx-query').value;
+
+      absoluteToggle.checked = true;
+      absoluteToggle.dispatchEvent(new Event('change'));
+      alias.afterAbsolute = document.querySelector('.tjx-query').value;
+
+      // возвращаем основной вариант: дальше проверяется обычный запрос
+      aliasSelect.value = 'Mobland';
+      aliasSelect.dispatchEvent(new Event('change'));
+      absoluteToggle.checked = false;
+      absoluteToggle.dispatchEvent(new Event('change'));
 
       document.querySelector('.tjx-tab[data-tab="sites"]').click();
       await wait(300);
@@ -148,6 +197,7 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         jackett,
+        alias,
         sites,
         settings,
         panel: !!panel
@@ -215,6 +265,13 @@ if (!match || !match[1].trim()) {
   check(result.sites.count === '85 sites', 'счётчик сайтов: ' + result.sites.count);
   check(result.sites.total === 85, 'плиток сайтов: ' + result.sites.total);
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(
+    result.alias.options.join('|') === 'Mobland|Mobland Original|Mobland City|Mobland Town',
+    'альтернативные названия: ' + result.alias.options.join('|')
+  );
+  check(!result.alias.hidden, 'тугл абсолютной нумерации скрыт у эпизода');
+  check(result.alias.afterSelect === 'Mobland Town S02E08', 'выбор названия — ' + result.alias.afterSelect);
+  check(result.alias.afterAbsolute === 'Mobland Town 18', 'абсолютный номер — ' + result.alias.afterAbsolute);
 
   check(
     /^http:\/\/127\.0\.0\.1:/.test(result.settings.base),

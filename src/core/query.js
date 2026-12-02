@@ -71,31 +71,73 @@ export function pickTitle(slug, visible) {
 }
 
 /**
+ * Собирает поисковую строку из частей.
+ *
+ * `absolute` — номер эпизода без сезона: на аниме-трекерах серии нумеруются
+ * подряд, и «Title 18» ищется лучше, чем «Title S02E08».
+ *
+ * @returns {string}
+ */
+export function composeQuery({ title, kind, season, episode, year, absolute }) {
+  if (kind === 'show' && season && episode) {
+    return absolute ? `${title} ${absolute}` : `${title} S${pad(season)}E${pad(episode)}`;
+  }
+
+  if (kind === 'movie' && year) return `${title} ${year}`;
+
+  return title || '';
+}
+
+/**
  * Собирает запрос по pathname страницы и видимому заголовку карточки.
- * @returns {{title: string, q: string} | null}
+ * @returns {{title, slug, kind, season, episode, year, q} | null}
  */
 export function buildQuery(pathname, visible) {
   let match = RE_EPISODE.exec(pathname);
 
   if (match) {
-    const season = pad(match[2] || 1);
-    const episode = pad(match[3]);
+    const season = Number(match[2] || 1);
+    const episode = Number(match[3]);
     const { title } = pickTitle(match[1], visible);
-    return { title, q: `${title} S${season}E${episode}` };
+    return {
+      title,
+      slug: match[1],
+      kind: 'show',
+      season,
+      episode,
+      year: undefined,
+      q: composeQuery({ title, kind: 'show', season, episode })
+    };
   }
 
   match = RE_MOVIE.exec(pathname);
 
   if (match && !NOT_A_TITLE.has(match[1])) {
     const { title, year } = pickTitle(match[1], visible);
-    return { title, q: title + (year ? ' ' + year : '') };
+    return {
+      title,
+      slug: match[1],
+      kind: 'movie',
+      season: null,
+      episode: null,
+      year,
+      q: composeQuery({ title, kind: 'movie', year })
+    };
   }
 
   match = RE_SHOW.exec(pathname);
 
   if (match && !NOT_A_TITLE.has(match[1])) {
     const { title } = pickTitle(match[1], visible);
-    return { title, q: title };
+    return {
+      title,
+      slug: match[1],
+      kind: 'show',
+      season: null,
+      episode: null,
+      year: undefined,
+      q: title
+    };
   }
 
   return null;
@@ -133,8 +175,10 @@ function withParams(info, url) {
   const episode =
     url.searchParams.get('episode') || url.searchParams.get('e') || url.searchParams.get('ep');
 
-  if (!season || !episode || /E\d/.test(info.q)) return info;
-  return { title: info.title, q: `${info.title} S${pad(season)}E${pad(episode)}` };
+  if (!season || !episode || info.episode) return info;
+
+  const parts = { title: info.title, kind: 'show', season: Number(season), episode: Number(episode) };
+  return { ...info, season: parts.season, episode: parts.episode, q: composeQuery(parts) };
 }
 
 function showTitleFromPath(pathname, visible) {
@@ -162,7 +206,7 @@ export function buildQueryFromCard({ href, visible, cardText = '', cardHrefs = [
   }
 
   const base = withParams(buildQuery(own.pathname, visible), own);
-  if (base && /E\d/.test(base.q)) return base;
+  if (base && base.episode) return base;
 
   for (const candidate of cardHrefs) {
     let url;
@@ -176,7 +220,7 @@ export function buildQueryFromCard({ href, visible, cardText = '', cardHrefs = [
     if (url.pathname === own.pathname) continue;
 
     const info = withParams(buildQuery(url.pathname, visible), url);
-    if (info && /E\d/.test(info.q)) return info;
+    if (info && info.episode) return info;
   }
 
   const title = base ? base.title : showTitleFromPath(own.pathname, visible);
@@ -184,7 +228,9 @@ export function buildQueryFromCard({ href, visible, cardText = '', cardHrefs = [
 
   const mark = episodeFromText(cardText);
   if (mark && (base || /\/shows\//i.test(own.pathname))) {
-    return { title, q: `${title} S${pad(mark.season)}E${pad(mark.episode)}` };
+    const slug = base ? base.slug : '';
+    const parts = { title, slug, kind: 'show', season: mark.season, episode: mark.episode };
+    return { ...parts, year: undefined, q: composeQuery(parts) };
   }
 
   return base;

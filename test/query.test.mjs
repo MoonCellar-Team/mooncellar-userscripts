@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildQuery, buildQueryFromCard, cleanTitle, fromSlug } from '../src/core/query.js';
+import {
+  buildQuery,
+  buildQueryFromCard,
+  cleanTitle,
+  composeQuery,
+  fromSlug
+} from '../src/core/query.js';
 
 test('fromSlug разбирает слаг с годом', () => {
   assert.deepEqual(fromSlug('the-matrix-1999'), { title: 'The Matrix', year: '1999' });
@@ -18,6 +24,11 @@ test('cleanTitle снимает обрезанный хвост и пункту�
 test('эпизод сериала: название + SxxExx', () => {
   assert.deepEqual(buildQuery('/shows/mobland/seasons/2/episodes/8', 'Mobland'), {
     title: 'Mobland',
+    slug: 'mobland',
+    kind: 'show',
+    season: 2,
+    episode: 8,
+    year: undefined,
     q: 'Mobland S02E08'
   });
 
@@ -35,6 +46,11 @@ test('кириллический заголовок важнее английс�
 test('фильм: название + год', () => {
   assert.deepEqual(buildQuery('/movies/the-matrix-1999', ''), {
     title: 'The Matrix',
+    slug: 'the-matrix-1999',
+    kind: 'movie',
+    season: null,
+    episode: null,
+    year: '1999',
     q: 'The Matrix 1999'
   });
   assert.equal(buildQuery('/movies/1917-2019', '').q, '1917 2019');
@@ -53,7 +69,15 @@ test('карточка без эпизода в href: сезон и эпизод
     cardText: 'Мобленд S2 · E8 We Don’t Talk Anymore'
   });
 
-  assert.deepEqual(info, { title: 'Мобленд', q: 'Мобленд S02E08' });
+  assert.deepEqual(info, {
+    title: 'Мобленд',
+    slug: 'mobland',
+    kind: 'show',
+    season: 2,
+    episode: 8,
+    year: undefined,
+    q: 'Мобленд S02E08'
+  });
 });
 
 test('эпизод ищется в соседней ссылке карточки', () => {
@@ -90,4 +114,17 @@ test('без подписи и эпизода в ссылках остаётся
   });
 
   assert.equal(info.q, 'Mobland');
+});
+
+test('composeQuery: абсолютная нумерация и год фильма', () => {
+  assert.equal(
+    composeQuery({ title: 'Dan Da Dan', kind: 'show', season: 2, episode: 8, absolute: 18 }),
+    'Dan Da Dan 18'
+  );
+  assert.equal(
+    composeQuery({ title: 'Dan Da Dan', kind: 'show', season: 2, episode: 8 }),
+    'Dan Da Dan S02E08'
+  );
+  assert.equal(composeQuery({ title: 'The Matrix', kind: 'movie', year: '1999' }), 'The Matrix 1999');
+  assert.equal(composeQuery({ title: 'Mobland', kind: 'show', season: null }), 'Mobland');
 });

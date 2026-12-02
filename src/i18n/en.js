@@ -20,6 +20,11 @@ export default {
   'common.newTab': 'Open in a new tab ↗',
   'common.search': 'Search: {q}',
 
+  'alias.title': 'Title',
+  'alias.absolute': 'Absolute',
+  'alias.absoluteHint': 'Running episode number without the season — the way anime trackers number episodes',
+  'alias.unavailable': 'Alternative titles are unavailable — check the connection and API keys',
+
   'settings.language': 'Language',
   'settings.address': 'Jackett address',
   'settings.key': 'API key',

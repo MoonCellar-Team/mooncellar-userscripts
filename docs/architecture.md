@@ -25,6 +25,34 @@ src/data/*.json  →  core/sites.js  ─┐
 5. Сайты: `ALL_SITES` из `core/sites.js` фильтруется чипами; клик по сайту
    открывает `siteUrl(site, q)` в `openFrame()`.
 
+## Названия и абсолютная нумерация
+
+`src/core/aliases.js` дёргает каталоги по клику на карточку (и только тогда):
+
+- Trakt `GET /{shows|movies}/{slug}` → `ids.tmdb`;
+- Trakt `GET /{shows|movies}/{slug}/aliases` → переводы названия;
+- Trakt `GET /shows/{slug}/seasons?extended=full` → `episode_count` по сезонам;
+- TMDB `GET /{tv|movie}/{tmdbId}` → `original_name`/`original_title`;
+- TMDB `GET /{tv|movie}/{tmdbId}/alternative_titles` → `results`/`titles`.
+
+Всё через `Promise.allSettled`: упавший источник не отменяет остальные, а пустой
+список просто оставляет основное название. Результат кэшируется в памяти
+страницы по `kind:slug` — повторное открытие карточки не ходит в сеть.
+
+Склейка — `mergeTitles(main, ...groups)`: без пустых, без повторов (регистр и
+пробелы не важны) и без самого основного названия. Порядок: TMDB original →
+Trakt aliases → TMDB alternative titles.
+
+Абсолютный номер — `absoluteEpisode(seasons, season, episode)`: сумма
+`episode_count` сезонов с номером `>= 1` и `< season`, плюс текущий эпизод;
+сезон 0 (спешлы) не считается, а без данных возвращается номер в сезоне.
+Запрос собирает `composeQuery(...)` из `core/query.js`: `absolute` даёт
+`Title 18`, иначе `Title S02E08`.
+
+Ключи Trakt и TMDB — публичные ключи старого проекта, лежат константами в
+`aliases.js`: скрипт только читает каталоги, и просить у пользователя две
+регистрации ради выпадающего списка не хочется.
+
 ## Переводы (i18n)
 
 `src/i18n/en.js` — исходный каталог: там лежит каждая видимая строка, ключи
