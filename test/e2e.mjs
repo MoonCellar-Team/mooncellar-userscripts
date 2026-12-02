@@ -68,10 +68,14 @@ const server = createServer((request, response) => {
 <html><head><meta charset="utf-8"><title>fixture</title></head>
 <body>
   <div class="grid">
-    <a class="card" href="/shows/mobland/seasons/2/episodes/8">
-      <img alt="Mobland" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
-      <h2>Mobland</h2>
-    </a>
+    <!-- как на app.trakt.tv: постер ведёт на шоу, сезон и эпизод — в подписи -->
+    <div class="card">
+      <a class="poster" href="/shows/mobland">
+        <img alt="Mobland" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        <h2>Mobland</h2>
+      </a>
+      <p>S2 · E8 We Don't Talk Anymore</p>
+    </div>
     <a class="card" href="/movies/the-matrix-1999">
       <img alt="The Matrix" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
       <h2>The Matrix</h2>

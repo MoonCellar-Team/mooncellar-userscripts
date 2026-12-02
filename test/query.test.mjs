@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildQuery, cleanTitle, fromSlug } from '../src/core/query.js';
+import { buildQuery, buildQueryFromCard, cleanTitle, fromSlug } from '../src/core/query.js';
 
 test('fromSlug разбирает слаг с годом', () => {
   assert.deepEqual(fromSlug('the-matrix-1999'), { title: 'The Matrix', year: '1999' });
@@ -44,4 +44,50 @@ test('страницы-списки не дают запроса', () => {
   assert.equal(buildQuery('/movies/trending', ''), null);
   assert.equal(buildQuery('/shows/trending', ''), null);
   assert.equal(buildQuery('/movies/watchlist', ''), null);
+});
+
+test('карточка без эпизода в href: сезон и эпизод берутся из подписи', () => {
+  const info = buildQueryFromCard({
+    href: 'https://app.trakt.tv/shows/mobland',
+    visible: 'Мобленд',
+    cardText: 'Мобленд S2 · E8 We Don’t Talk Anymore'
+  });
+
+  assert.deepEqual(info, { title: 'Мобленд', q: 'Мобленд S02E08' });
+});
+
+test('эпизод ищется в соседней ссылке карточки', () => {
+  const info = buildQueryFromCard({
+    href: 'https://app.trakt.tv/shows/dark-matter',
+    visible: 'Dark Matter',
+    cardText: 'Dark Matter',
+    cardHrefs: ['/shows/dark-matter', '/shows/dark-matter/seasons/2/episodes/8']
+  });
+
+  assert.equal(info.q, 'Dark Matter S02E08');
+});
+
+test('параметры ?season=&episode= понимаются', () => {
+  const info = buildQueryFromCard({
+    href: 'https://app.trakt.tv/shows/dark-matter?season=2&episode=10',
+    visible: 'Dark Matter'
+  });
+
+  assert.equal(info.q, 'Dark Matter S02E10');
+});
+
+test('подпись в других форматах: 2x08 и «Сезон 2 · Серия 8»', () => {
+  const base = { href: 'https://app.trakt.tv/shows/x', visible: 'X' };
+  assert.equal(buildQueryFromCard({ ...base, cardText: 'X 2x08' }).q, 'X S02E08');
+  assert.equal(buildQueryFromCard({ ...base, cardText: 'Сезон 2 · Серия 8' }).q, 'X S02E08');
+});
+
+test('без подписи и эпизода в ссылках остаётся название', () => {
+  const info = buildQueryFromCard({
+    href: 'https://app.trakt.tv/shows/mobland',
+    visible: 'Mobland',
+    cardText: 'Mobland'
+  });
+
+  assert.equal(info.q, 'Mobland');
 });

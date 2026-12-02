@@ -100,3 +100,92 @@ export function buildQuery(pathname, visible) {
 
   return null;
 }
+
+// ---------- карточка целиком ----------
+
+// «S2 · E8», «S02E08», «s2 e8»
+const RE_EPISODE_MARK = /\bS(\d{1,2})\s*[·•.,:;\-–—]?\s*E(\d{1,3})\b/i;
+// «2x08»
+const RE_ALT_MARK = /\b(\d{1,2})\s*x\s*(\d{1,3})\b/;
+// «Сезон 2 · Серия 8», «2 сезон 8 серия»
+const RE_RU_MARK = /(?:сезон|season)\s*(\d{1,2})[^0-9]{0,12}(\d{1,3})/i;
+const RE_RU_LEAD = /(\d{1,2})\s*(?:сезон|season)[^0-9]{0,12}(\d{1,3})/i;
+
+/**
+ * Ищет сезон/эпизод в тексте карточки: «S2 · E8», «2x08», «Сезон 2 · Серия 8».
+ * @returns {{season: number, episode: number} | null}
+ */
+export function episodeFromText(text) {
+  const source = String(text || '').replace(/\s+/g, ' ');
+
+  for (const pattern of [RE_EPISODE_MARK, RE_RU_MARK, RE_RU_LEAD, RE_ALT_MARK]) {
+    const match = pattern.exec(source);
+    if (match) return { season: Number(match[1]), episode: Number(match[2]) };
+  }
+
+  return null;
+}
+
+function withParams(info, url) {
+  if (!info) return info;
+
+  const season = url.searchParams.get('season') || url.searchParams.get('s');
+  const episode =
+    url.searchParams.get('episode') || url.searchParams.get('e') || url.searchParams.get('ep');
+
+  if (!season || !episode || /E\d/.test(info.q)) return info;
+  return { title: info.title, q: `${info.title} S${pad(season)}E${pad(episode)}` };
+}
+
+function showTitleFromPath(pathname, visible) {
+  const match = /\/shows\/([^/?#]+)/i.exec(pathname);
+  return match ? pickTitle(match[1], visible).title : '';
+}
+
+/**
+ * Запрос по карточке целиком, а не только по ссылке кнопки.
+ *
+ * На новом app.trakt.tv постер иногда ведёт на страницу шоу, а сезон и эпизод
+ * лежат в соседней ссылке карточки или прямо в подписи («S2 · E8 …»), поэтому
+ * источники пробуются по очереди: свой href → ссылки карточки → параметры
+ * ?season=&episode= → текст карточки. Первый, где есть эпизод, и выигрывает.
+ *
+ * @returns {{title: string, q: string} | null}
+ */
+export function buildQueryFromCard({ href, visible, cardText = '', cardHrefs = [] }) {
+  let own;
+
+  try {
+    own = new URL(href, 'https://trakt.tv');
+  } catch (error) {
+    return null;
+  }
+
+  const base = withParams(buildQuery(own.pathname, visible), own);
+  if (base && /E\d/.test(base.q)) return base;
+
+  for (const candidate of cardHrefs) {
+    let url;
+
+    try {
+      url = new URL(candidate, 'https://trakt.tv');
+    } catch (error) {
+      continue;
+    }
+
+    if (url.pathname === own.pathname) continue;
+
+    const info = withParams(buildQuery(url.pathname, visible), url);
+    if (info && /E\d/.test(info.q)) return info;
+  }
+
+  const title = base ? base.title : showTitleFromPath(own.pathname, visible);
+  if (!title) return base;
+
+  const mark = episodeFromText(cardText);
+  if (mark && (base || /\/shows\//i.test(own.pathname))) {
+    return { title, q: `${title} S${pad(mark.season)}E${pad(mark.episode)}` };
+  }
+
+  return base;
+}

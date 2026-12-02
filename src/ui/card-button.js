@@ -5,7 +5,7 @@
  * Поэтому якорь — только href, а кнопка переустанавливается после каждой
  * мутации DOM (проверка идёт по наличию :scope > .tj-btn).
  */
-import { buildQuery } from '../core/query.js';
+import { buildQueryFromCard } from '../core/query.js';
 import { openPanel } from './panel.js';
 
 export const TARGET = 'a[href*="/shows/"], a[href*="/movies/"]';
@@ -33,19 +33,35 @@ export function visibleTitle(anchor) {
   return heading ? heading.textContent.trim() : '';
 }
 
+/**
+ * Запрос по всей карточке: собственный href постерной ссылки, ссылки карточки,
+ * текст подписи («S2 · E8 …»). См. buildQueryFromCard.
+ */
+function cardInfo(anchor) {
+  const root = cardRoot(anchor);
+  const cardHrefs = [];
+
+  if (root) {
+    const links = root.querySelectorAll(TARGET);
+    for (let i = 0; i < links.length; i++) {
+      if (links[i].href) cardHrefs.push(links[i].href);
+    }
+  }
+
+  return buildQueryFromCard({
+    href: anchor.href,
+    visible: visibleTitle(anchor),
+    cardText: root ? root.textContent : '',
+    cardHrefs
+  });
+}
+
 function attach(anchor) {
   // Svelte пересоздаёт детей карточки — если кнопку снесли, ставим заново
   if (anchor.querySelector(':scope > .tj-btn')) return false;
   if (!anchor.querySelector('img')) return false; // только постерные ссылки
 
-  let path;
-  try {
-    path = new URL(anchor.href).pathname;
-  } catch (error) {
-    return false;
-  }
-
-  const info = buildQuery(path, visibleTitle(anchor));
+  const info = cardInfo(anchor);
   if (!info || !info.q) return false;
 
   const button = document.createElement('button');
@@ -59,8 +75,8 @@ function attach(anchor) {
     (event) => {
       event.preventDefault();
       event.stopPropagation();
-      // заголовок мог догрузиться после вставки кнопки — пересобираем запрос
-      const fresh = buildQuery(path, visibleTitle(anchor)) || info;
+      // подпись с сезоном могла догрузиться после вставки кнопки — пересобираем
+      const fresh = cardInfo(anchor) || info;
       openPanel(fresh, event.metaKey || event.ctrlKey ? 'sites' : 'jackett');
     },
     true
