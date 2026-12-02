@@ -21,6 +21,9 @@
   --wna-attention: #ffc451;
   --wna-radius: 4px;
   --wna-radius-lg: 8px;
+  /* как на сайте: --radius-button: 12px, --radius-control: 16px */
+  --wna-radius-button: 12px;
+  --wna-radius-control: 16px;
   --wna-font: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -133,24 +136,26 @@ a:hover > .tj-btn,
 .tjx-tabs {
   display: grid;
   grid-template-columns: 1fr 1fr auto;
-  gap: 2px;
+  gap: 4px;
+  padding: 6px;
   background: var(--wna-bg);
   border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-tab {
-  height: 38px;
+  height: 34px;
   border: 0;
-  background: transparent;
+  border-radius: var(--wna-radius-lg);
+  background: var(--wna-raise);
   color: var(--wna-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
-  transition: background 0.2s, color 0.2s;
+  transition: background 0.16s, color 0.16s;
 }
 
 .tjx-tab:hover {
-  background: var(--wna-raise);
+  background: var(--wna-hover);
   color: var(--wna-text);
 }
 
@@ -160,11 +165,12 @@ a:hover > .tj-btn,
 }
 
 .tjx-gear {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
-  background: transparent;
+  border-radius: var(--wna-radius-lg);
+  background: var(--wna-raise);
   color: var(--wna-muted);
   font: 15px/1 system-ui, sans-serif;
   cursor: pointer;
@@ -172,7 +178,7 @@ a:hover > .tj-btn,
 }
 
 .tjx-gear:hover {
-  background: var(--wna-raise);
+  background: var(--wna-hover);
   color: var(--wna-text);
 }
 
@@ -194,7 +200,8 @@ a:hover > .tj-btn,
 .tjx-search-btn {
   flex: none;
   height: 40px;
-  padding: 0 16px;
+  padding: 0 18px;
+  font-size: 14px;
 }
 
 .tjx-block[data-tab='settings'] .tjx-search {
@@ -210,7 +217,7 @@ a:hover > .tj-btn,
   background: var(--wna-bg);
   color: var(--wna-text);
   border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-control);
   font: inherit;
   font-size: 15px;
   text-align: center;
@@ -254,12 +261,21 @@ a:hover > .tj-btn,
   display: flex;
   gap: 10px;
   align-items: center;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--wna-border);
+  margin: 0 12px 6px;
+  padding: 8px 12px;
+  background: var(--wna-bg);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-lg);
+  transition: background 0.16s, border-color 0.16s;
+}
+
+.tjx-row:first-child {
+  margin-top: 12px;
 }
 
 .tjx-row:hover {
   background: var(--wna-raise);
+  border-color: var(--wna-hover);
 }
 
 .tjx-row-main {
@@ -298,7 +314,7 @@ a:hover > .tj-btn,
   background: var(--wna-raise);
   color: var(--wna-text-secondary);
   text-decoration: none;
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-lg);
   font-size: 12px;
 }
 
@@ -327,14 +343,14 @@ a:hover > .tj-btn,
 }
 
 .tjx-ext {
-  height: 28px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 16px;
   border: 0;
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-button);
   background: var(--wna-accent);
   color: var(--wna-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
   transition: filter 0.2s;
 }
@@ -386,12 +402,13 @@ a:hover > .tj-btn,
   height: 30px;
   flex: none;
   padding: 0;
-  border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius-lg);
+  border: 4px solid transparent;
+  border-radius: 24px;
   background: var(--wna-bg);
   overflow: hidden;
   font: inherit;
   cursor: pointer;
+  transition: border-color 0.16s;
 }
 
 .tj-toggle:disabled {
@@ -403,7 +420,7 @@ a:hover > .tj-btn,
   position: absolute;
   inset: 0 auto 0 0;
   width: 50%;
-  border-radius: var(--wna-radius-lg);
+  border-radius: var(--wna-radius-control);
   background: var(--wna-raise);
   transition: transform 0.3s, background-color 0.3s;
 }
@@ -427,15 +444,17 @@ a:hover > .tj-btn,
   z-index: 1;
   flex: 1;
   text-align: center;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--wna-muted);
+  opacity: 0.7;
 }
 
 .tj-toggle:not(.is-on) .tj-toggle__label:first-of-type,
 .tj-toggle.is-on .tj-toggle__label:last-of-type {
   color: var(--wna-text);
+  opacity: 1;
 }
 
 .tjx-hidden {
@@ -457,7 +476,7 @@ a:hover > .tj-btn,
   background: var(--wna-bg);
   color: var(--wna-text);
   border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-control);
   font: inherit;
   font-size: 14px;
   outline: 0;
@@ -500,13 +519,13 @@ select.tjx-input:hover {
 
 .tjx-btn {
   height: 36px;
-  padding: 0 14px;
+  padding: 0 16px;
   border: 0;
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-button);
   background: var(--wna-raise);
   color: var(--wna-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
   cursor: pointer;
 }
 
@@ -541,14 +560,14 @@ select.tjx-input:hover {
 }
 
 .tjx-chip {
-  height: 24px;
-  padding: 0 9px;
+  height: 26px;
+  padding: 0 12px;
   border: 0;
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-lg);
   background: var(--wna-raise);
   color: var(--wna-muted);
   font: inherit;
-  font-size: 11.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -572,15 +591,15 @@ select.tjx-input:hover {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  height: 40px;
-  padding: 0 10px;
+  height: 44px;
+  padding: 0 14px;
   box-sizing: border-box;
   background: var(--wna-raise);
   border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius);
+  border-radius: var(--wna-radius-lg);
   color: var(--wna-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
   text-align: left;
   transition: background 0.15s;
@@ -588,11 +607,12 @@ select.tjx-input:hover {
 
 .tjx-site:hover {
   background: var(--wna-hover);
+  border-color: var(--wna-accent);
 }
 
 .tjx-site-cat {
   color: var(--wna-muted);
-  font-size: 10.5px;
+  font-size: 12px;
   flex: none;
 }
 
