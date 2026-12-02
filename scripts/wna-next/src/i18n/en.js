@@ -81,6 +81,9 @@ export default {
 
   'frame.httpNote':
     'The site is served over http while Trakt is https: the browser blocks it in a frame. The "Open in a new tab" button above opens the same search as usual.',
+  'frame.blocked': 'The site blocks embedding (X-Frame-Options / CSP)',
+  'frame.blockedNote':
+    'The site forbids embedding (X-Frame-Options / CSP) — the browser will not show it in a frame. It will open in a new tab next time.',
   'frame.embedNote':
     'Empty or broken? The site blocks embedding (X-Frame-Options / CSP) — open it in a new tab.',
 

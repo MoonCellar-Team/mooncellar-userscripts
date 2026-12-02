@@ -28,21 +28,27 @@ export function searchUrl(query) {
 }
 
 /** GET с колбэком (err, text, status) — общий вход для обоих способов. */
-export function httpGet(url, callback) {
+/**
+ * GET-запрос через GM_xmlhttpRequest с запасным fetch.
+ * Четвёртый аргумент колбэка — сырые заголовки ответа (нужны проверке
+ * встраивания, `src/core/embed.js`); у fetch их не получить.
+ */
+export function httpGet(url, callback, { timeout = 60000 } = {}) {
   let done = false;
 
-  const finish = (error, text, status) => {
+  const finish = (error, text, status, headers) => {
     if (done) return;
     done = true;
-    callback(error, text, status);
+    callback(error, text, status, headers);
   };
 
   if (typeof GM_xmlhttpRequest === 'function') {
     GM_xmlhttpRequest({
       method: 'GET',
       url,
-      timeout: 60000,
-      onload: (response) => finish(null, response.responseText, response.status),
+      timeout,
+      onload: (response) =>
+        finish(null, response.responseText, response.status, response.responseHeaders),
       onerror: () => finish(failure('no connection to Jackett', 'error.noConnection')),
       ontimeout: () => finish(failure('Jackett did not respond within 60 s', 'error.timeout'))
     });
@@ -50,7 +56,7 @@ export function httpGet(url, callback) {
   }
 
   fetch(url)
-    .then((response) => response.text().then((text) => finish(null, text, response.status)))
+    .then((response) => response.text().then((text) => finish(null, text, response.status, '')))
     .catch((error) => finish(error));
 }
 

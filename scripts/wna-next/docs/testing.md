@@ -18,6 +18,7 @@ pnpm check       # всё вместе — обязательный прогон
 | `test/query.test.mjs` | `fromSlug`, `cleanTitle`, эпизоды/фильмы, кириллица, отсев страниц-списков, `scope` (`season`/`title`) и `normalizeTitle` |
 | `test/sites.test.mjs` | 85 сайтов исходной базы + нижняя граница для FMHY, у каждого уровни фильтра, `%s` у обычных сайтов и его отсутствие у FMHY, порядок фильтров, `siteUrl` (в т.ч. `+` у Nyaa и ссылка без шаблона) |
 | `test/fmhy.test.mjs` | разбор фрагмента fmhy.net: нужные разделы, отсев discord/t.me/rentry, чистка имён («M-Zone», «7Movies»), дубли домена, `toSources`, пустая разметка |
+| `test/embed.test.mjs` | разбор `X-Frame-Options` (DENY/SAMEORIGIN/ALLOW-FROM) и CSP `frame-ancestors`, заголовки в нижнем регистре |
 | `test/availability.test.mjs` | ok/down по ответу и ошибке, кэш (второй вызов без сети), просрочка `STATUS_TTL`, общая проверка для параллельных вызовов, сброс |
 | `test/settings.test.mjs` | значения по умолчанию, `setExcluded` (дубли, пустые, не-строки), перечитывание из localStorage, битый JSON |
 | `test/aliases.test.mjs` | `mergeTitles` (дубли, регистр, пустые), `absoluteEpisode` (сумма сезонов, спешлы, нет данных), `tmdbSearchUrl`/`tmdbSearchId` (в том числе `api_key` в поиске) |

@@ -28,7 +28,8 @@ import {
   siteUrl
 } from '../core/sites.js';
 import { probeSite } from '../core/availability.js';
-import { openFrame, closeFrame, isFrameOpen } from './frame.js';
+import { openFrame, closeFrame, isFrameOpen, markFrameBlocked } from './frame.js';
+import { cachedEmbed, probeEmbed } from '../core/embed.js';
 import { toast } from './toast.js';
 // логотип бренда вшит в бандл: build.mjs отдаёт его как data URL
 import brandLogo from './logo.png';
@@ -961,7 +962,31 @@ export function openPanel(info, initialTab) {
 
       button.appendChild(head);
       button.appendChild(cat);
-      button.addEventListener('click', () => openFrame(site.name, siteUrl(site, query)));
+      const target = siteUrl(site, query);
+
+      // знаем, что сайт закрывается заголовками, — рамку не показываем вовсе
+      if (cachedEmbed(target) === 'blocked') {
+        button.classList.add('tjx-site-noembed');
+        button.title = target + ' — ' + t('frame.blocked');
+      }
+
+      button.addEventListener('click', () => {
+        if (!/^https?:/i.test(target)) return;
+
+        if (cachedEmbed(target) === 'blocked') {
+          window.open(target, '_blank', 'noopener,noreferrer');
+          return;
+        }
+
+        openFrame(site.name, target);
+
+        // узнаём вердикт и запоминаем: следующий клик откроет новую вкладку
+        probeEmbed(target, (blocked) => {
+          if (!blocked) return;
+          if (isFrameOpen()) markFrameBlocked(target);
+          button.classList.add('tjx-site-noembed');
+        });
+      });
       list.appendChild(button);
     }
 

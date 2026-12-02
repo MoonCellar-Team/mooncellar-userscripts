@@ -903,6 +903,24 @@ select.tjx-input:hover {
   text-overflow: ellipsis;
 }
 
+/* сайт закрылся заголовками: рамка не нужна, показываем объяснение */
+.tjx-frame.is-blocked .tjx-frame-note {
+  padding: 56px 24px;
+  text-align: center;
+  color: var(--wna-text);
+}
+
+.tjx-frame-btn.is-strong {
+  background: var(--wna-accent);
+  border-color: var(--wna-accent);
+  color: #fff;
+}
+
+.tjx-site-noembed .tjx-site-cat::after {
+  content: ' ↗';
+  color: var(--wna-attention);
+}
+
 .tjx-frame-btn {
   flex: none;
   height: 26px;

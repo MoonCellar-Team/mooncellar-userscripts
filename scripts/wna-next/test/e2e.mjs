@@ -126,6 +126,17 @@ const server = createServer((request, response) => {
       return key ? API[key] : null;
     };
 
+    window.__opened = [];
+    // window.open может быть не переопределяемым — запись не должна ронять стабы
+    try {
+      window.open = (url) => {
+        window.__opened.push(url);
+        return null;
+      };
+    } catch (error) {
+      window.__openErr = String(error && error.message);
+    }
+
     window.GM_xmlhttpRequest = (opts) => {
       // запросы к самим сайтам (проверка доступности) — без сети
       const external =
@@ -135,7 +146,15 @@ const server = createServer((request, response) => {
 
       if (external) {
         setTimeout(() => {
-          if (opts.url.includes('yandex')) opts.onload({ status: 200, responseText: '' });
+          if (opts.url.includes('yandex')) {
+            opts.onload({
+              status: 200,
+              responseText: '',
+              responseHeaders: 'x-frame-options: SAMEORIGIN\\r\\ncontent-type: text/html'
+            });
+          } else if (opts.url.includes('animefox')) {
+            opts.onload({ status: 200, responseText: '', responseHeaders: 'content-type: text/html' });
+          }
           else opts.onerror(new Error('blocked'));
         }, 15);
         return;
@@ -220,11 +239,16 @@ const server = createServer((request, response) => {
 
       // кастомный дропдаун: открываем и выбираем вариант кликом, как пользователь
       const pick = async (title) => {
+        // названия подгружаются асинхронно — ждём появления нужного варианта
+        for (let attempt = 0; attempt < 12; attempt += 1) {
+          if ([...aliasSelect.querySelectorAll('.tjx-dd__option')].some((n) => n.dataset.value === title)) break;
+          await wait(100);
+        }
         aliasButton.click();
         await wait(50);
         const option = [...aliasSelect.querySelectorAll('.tjx-dd__option')]
           .find((node) => node.dataset.value === title);
-        if (!option) throw new Error('нет варианта ' + title);
+        if (!option) throw new Error('нет варианта ' + title + ' (вариантов: ' + aliasSelect.querySelectorAll('.tjx-dd__option').length + ')');
         option.click();
         await wait(50);
       };
@@ -288,6 +312,27 @@ const server = createServer((request, response) => {
         total: document.querySelectorAll('.tjx-site').length,
         panelStillThere: !!document.querySelector('.tjx-body')
       };
+
+      // встраивание: X-Frame-Options запоминается, повторный клик — в новой вкладке
+      const yandex = [...document.querySelectorAll('.tjx-site')].find((node) =>
+        node.textContent.includes('Yandex')
+      );
+      yandex.click();
+      await wait(400);
+      const framePanel = () => document.querySelector('#tjx-frame-panel');
+      const embed = {
+        blocked: !!document.querySelector('#tjx-frame-panel .tjx-frame.is-blocked'),
+        note: (document.querySelector('#tjx-frame-panel .tjx-frame-note') || {}).textContent || '',
+        iframe: !!document.querySelector('#tjx-frame-panel .tjx-frame-iframe')
+      };
+      document.querySelector('#tjx-frame-panel .tjx-frame-close').click();
+      await wait(60);
+      yandex.click();
+      await wait(250);
+      embed.openedInTab = (window.__opened || []).length;
+      embed.frameAgain = !!framePanel();
+      embed.marked = yandex.classList.contains('tjx-site-noembed');
+      if (framePanel()) framePanel().remove();
 
       // настройки: шестерёнка → предзаполненные поля → сохранение в localStorage
       document.querySelector('.tjx-gear').click();

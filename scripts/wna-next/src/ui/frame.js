@@ -31,6 +31,24 @@ export function closeFrame() {
   if (element) element.remove();
 }
 
+/** Показать в рамке, что сайт запрещает встраивание (заголовки ответа). */
+export function markFrameBlocked(url) {
+  const shell = document.getElementById(FRAME_ID);
+  if (!shell) return;
+
+  const frame = shell.querySelector('.tjx-frame');
+  frame.classList.add('is-blocked');
+
+  const iframe = shell.querySelector('.tjx-frame-iframe');
+  if (iframe) iframe.remove();
+
+  shell.querySelector('.tjx-frame-note').textContent = t('frame.blockedNote');
+
+  const link = shell.querySelector('.tjx-frame-btn');
+  if (link && url) link.href = url;
+  if (link) link.classList.add('is-strong');
+}
+
 export function openFrame(name, url) {
   closeFrame();
 
