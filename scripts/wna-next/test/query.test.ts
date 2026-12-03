@@ -17,10 +17,11 @@ test('fromSlug разбирает слаг с годом', () => {
   assert.deepEqual(fromSlug('dune'), { title: 'Dune', year: '' });
 });
 
-test('cleanTitle снимает обрезанный хвост и пунктуацию', () => {
-  assert.equal(cleanTitle('The Lord of the Rings: The ...'), 'The Lord of the Rings');
+test('cleanTitle снимает обрезанный хвост, сохраняя знаки', () => {
+  assert.equal(cleanTitle('The Lord of the Rings: The ...'), 'The Lord of the Rings:');
   assert.equal(cleanTitle('Сверх…'), 'Сверх');
   assert.equal(cleanTitle('  Дюна  '), 'Дюна');
+  assert.equal(cleanTitle('«Слово» пацана!'), '«Слово» пацана!');
 });
 
 test('эпизод сериала: название + SxxExx', () => {
@@ -41,8 +42,43 @@ test('эпизод сериала: название + SxxExx', () => {
   assert.equal(buildQuery('/shows/one-piece/seasons/20/episodes/1071', '')!.q, 'One Piece S20E1071');
 });
 
-test('кириллический заголовок важнее английского слага', () => {
-  assert.equal(buildQuery('/shows/mobland/seasons/2/episodes/8', 'Мабленд')!.q, 'Мабленд S02E08');
+test('название эпизода не попадает в запрос', () => {
+  // на app.trakt.tv alt постера эпизодной карточки — название эпизода
+  assert.equal(buildQuery('/shows/mobland/seasons/2/episodes/8', 'The Slap')!.q, 'Mobland S02E08');
+  assert.equal(buildQuery('/shows/mobland/seasons/2/episodes/8', 'The Slap')!.title, 'Mobland');
+
+  const info = buildQueryFromCard({
+    href: 'https://app.trakt.tv/shows/dark-matter',
+    visible: 'The Slap',
+    cardHrefs: ['/shows/dark-matter', '/shows/dark-matter/seasons/2/episodes/8']
+  })!;
+  assert.equal(info.q, 'Dark Matter S02E08');
+});
+
+test('кириллический заголовок шоу важнее английского слага', () => {
+  assert.equal(buildQuery('/shows/mobland', 'Мабленд')!.q, 'Мабленд');
+});
+
+test('видимый заголовок важнее слага: знаки сохраняются', () => {
+  assert.equal(
+    buildQuery('/movies/spider-man-no-way-home-2021', 'Spider-Man: No Way Home')!.q,
+    'Spider-Man: No Way Home 2021'
+  );
+  assert.equal(
+    buildQuery('/shows/the-bear/seasons/1/episodes/1', 'The Bear')!.q,
+    'The Bear S01E01'
+  );
+  // если видимый заголовок совпал со slug, знаки шоу сохраняются и у эпизода
+  assert.equal(
+    buildQuery('/shows/spider-man-no-way-home/seasons/1/episodes/1', 'Spider-Man: No Way Home')!
+      .q,
+    'Spider-Man: No Way Home S01E01'
+  );
+  // год из заголовка не дублируется: composeQuery добавляет его сам
+  assert.equal(
+    buildQuery('/movies/the-matrix-1999', 'The Matrix (1999)')!.q,
+    'The Matrix 1999'
+  );
 });
 
 test('фильм: название + год', () => {
@@ -67,18 +103,18 @@ test('страницы-списки не дают запроса', () => {
 test('карточка без эпизода в href: сезон и эпизод берутся из подписи', () => {
   const info = buildQueryFromCard({
     href: 'https://app.trakt.tv/shows/mobland',
-    visible: 'Мобленд',
-    cardText: 'Мобленд S2 · E8 We Don’t Talk Anymore'
+    visible: 'Mobland',
+    cardText: 'Mobland S2 · E8 We Don’t Talk Anymore'
   })!;
 
   assert.deepEqual(info, {
-    title: 'Мобленд',
+    title: 'Mobland',
     slug: 'mobland',
     kind: 'show',
     season: 2,
     episode: 8,
     year: undefined,
-    q: 'Мобленд S02E08'
+    q: 'Mobland S02E08'
   });
 });
 

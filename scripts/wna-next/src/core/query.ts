@@ -7,15 +7,16 @@
  *   /movies/<slug>-<YYYY>                  → «Название 1999»
  *   /shows/<slug>                          → «Название»
  *
- * Кириллица из заголовка/alt важнее slug: на ру-трекерах английский slug
- * бесполезен, а Trakt в русской локали отдаёт русское название.
+ * Заголовок с карточки/alt важнее slug: slug теряет знаки препинания
+ * («Spider-Man: No Way Home» → «Spider Man No Way Home»), а для поиска они
+ * нужны. Исключение — эпизоды: у них alt содержит название эпизода, а не
+ * шоу, поэтому название шоу берётся из slug (см. pickEpisodeTitle).
  */
 import type { CardInput, ComposeInput, QueryInfo } from '../types.ts';
 
 const RE_EPISODE = /\/shows\/([^/?#]+)(?:\/seasons\/(\d+))?\/episodes\/(\d+)/i;
 const RE_SHOW = /\/shows\/([^/?#]+)\/?$/i;
 const RE_MOVIE = /\/movies\/([^/?#]+)/i;
-const CYRILLIC = /[А-Яа-яЁё]/;
 
 // сегменты /movies/..., которые не являются названиями
 const NOT_A_TITLE = new Set([
@@ -63,7 +64,8 @@ export function fromSlug(slug: string): { title: string; year: string } {
 
 /**
  * Чистит видимый заголовок: убирает хвостовое многоточие и недописанное
- * слово обрезанного заголовка («Сверх…» → «Сверх»), кавычки, хвостовую пунктуацию.
+ * слово обрезанного заголовка («Сверх…» → «Сверх»). Пунктуация и кавычки
+ * сохраняются — в запросе название выглядит так же, как на карточке.
  */
 export function cleanTitle(raw: string | null | undefined): string {
   let title = String(raw || '')
@@ -75,17 +77,50 @@ export function cleanTitle(raw: string | null | undefined): string {
     title = title.replace(/\s+\S{1,4}$/, '').trim();
   }
 
-  return title
-    .replace(/[«»""'']/g, ' ')
-    .replace(/\s+/g, ' ')
-    .replace(/[\s:;,\-–—]+$/, '')
-    .trim();
+  return title.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * Видимый заголовок важнее slug: slug теряет знаки («Spider-Man: No Way Home»
+ * → «Spider Man No Way Home»), а в запросе они нужны. Кириллица из заголовка
+ * по-прежнему важнее английского slug: Trakt в русской локали отдаёт русское
+ * название. Slug остаётся запасным вариантом, когда заголовка нет.
+ */
 export function pickTitle(slug: string, visible?: string): { title: string; year: string } {
   const { title, year } = fromSlug(slug);
-  const cleaned = cleanTitle(visible);
-  return { title: CYRILLIC.test(cleaned) ? cleaned : title, year };
+  const cleaned = stripSlugYear(cleanTitle(visible), year);
+  return { title: cleaned || title, year };
+}
+
+/**
+ * Название шоу для эпизода. На app.trakt.tv alt постера эпизодной карточки —
+ * это название эпизода (`episodeIntl.title ?? episode.title`), поэтому
+ * доверять ему нельзя. Видимый заголовок оставляем, только если он совпадает
+ * со slug без учёта пунктуации: тогда это название шоу со знаками
+ * («Spider-Man: No Way Home»), а не «The Slap».
+ */
+export function pickEpisodeTitle(
+  slug: string,
+  visible?: string
+): { title: string; year: string } {
+  const fallback = fromSlug(slug);
+  const cleaned = stripSlugYear(cleanTitle(visible), fallback.year);
+  if (!cleaned) return fallback;
+
+  return normalizeTitle(cleaned) === normalizeTitle(fallback.title)
+    ? { ...fallback, title: cleaned }
+    : fallback;
+}
+
+/** Убирает год, который composeQuery добавит сам: «The Matrix (1999)» → «The Matrix». */
+function stripSlugYear(title: string, year: string): string {
+  if (!year) return title;
+
+  return title
+    .replace(/\s*(?:\((\d{4})\)|\s(\d{4}))$/, (match, paren: string, bare: string) =>
+      (paren || bare) === year ? '' : match
+    )
+    .trim();
 }
 
 /**
@@ -144,7 +179,7 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
   if (match) {
     const season = Number(match[2] || 1);
     const episode = Number(match[3]);
-    const { title } = pickTitle(match[1], visible);
+    const { title } = pickEpisodeTitle(match[1], visible);
     return {
       title,
       slug: match[1],
@@ -224,13 +259,20 @@ function withParams(info: QueryInfo | null, url: URL): QueryInfo | null {
 
   if (!season || !episode || info.episode) return info;
 
+  const title = info.slug ? pickEpisodeTitle(info.slug, info.title).title : info.title;
   const parts = {
-    title: info.title,
+    title,
     kind: 'show' as const,
     season: Number(season),
     episode: Number(episode)
   };
-  return { ...info, season: parts.season, episode: parts.episode, q: composeQuery(parts) };
+  return {
+    ...info,
+    title,
+    season: parts.season,
+    episode: parts.episode,
+    q: composeQuery(parts)
+  };
 }
 
 function showTitleFromPath(pathname: string, visible?: string): string {
@@ -278,14 +320,16 @@ export function buildQueryFromCard({
     if (info && info.episode) return info;
   }
 
-  const title = base ? base.title : showTitleFromPath(own.pathname, visible);
+  const mark = episodeFromText(cardText);
+  const slug = base ? base.slug : (/\/shows\/([^/?#]+)/i.exec(own.pathname)?.[1] ?? '');
+  const rawTitle = base ? base.title : showTitleFromPath(own.pathname, visible);
+  const title = mark && slug ? pickEpisodeTitle(slug, rawTitle).title : rawTitle;
   if (!title) return base;
 
-  const mark = episodeFromText(cardText);
   if (mark && (base || /\/shows\//i.test(own.pathname))) {
     const parts = {
       title,
-      slug: base ? base.slug : '',
+      slug,
       kind: 'show' as const,
       season: mark.season,
       episode: mark.episode
