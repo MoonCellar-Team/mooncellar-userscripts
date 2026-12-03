@@ -238,6 +238,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   const optsPanel = pick<HTMLDivElement>(shell, '.tjx-opts');
   const optsButton = pick<HTMLButtonElement>(shell, '.tjx-opts-btn');
   const copyButton = pick<HTMLButtonElement>(shell, '.tjx-copy-btn');
+  const searchButton = pick<HTMLButtonElement>(shell, '.tjx-search-btn');
   const absoluteToggle = pick<HTMLButtonElement>(shell, '.tjx-absolute-toggle');
   const scopeSeasonToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-season');
   const scopeTitleToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-title');
@@ -449,11 +450,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     block.classList.remove('is-opts');
   };
 
-  /** Копирование и настройки нужны Jackett и Sites; в TorrServer — только поиск. */
+  /**
+   * Копирование и настройки нужны Jackett и Sites, в TorrServer — только
+   * поиск; на Sites кнопка поиска не нужна — ссылки сайтов совпадают с полем.
+   */
   const applyChrome = (): void => {
     const tools = tab !== 'torrserver';
     copyButton.classList.toggle('tjx-hidden', !tools);
     optsButton.classList.toggle('tjx-hidden', !tools);
+    searchButton.classList.toggle('tjx-hidden', tab === 'sites');
     if (!tools) closeOpts();
   };
 
@@ -520,6 +525,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   input.value = tab === 'jackett' ? info.q : titleQuery();
   input.addEventListener('input', () => {
     queryTouched = true;
+    // на Sites кнопки поиска нет: ссылки сайтов идут за введённым названием
+    if (tab === 'sites') refreshSiteLinks();
   });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') searchNow();
@@ -527,7 +534,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   });
 
   // кнопка рядом с полем: в Jackett ищет полный запрос, в TorrServer и Sites — название
-  pick(shell, '.tjx-search-btn').addEventListener('click', () => searchNow());
+  searchButton.addEventListener('click', () => searchNow());
 
   // Clipboard API работает только в secure context; запасной путь — execCommand
   const copyText = async (text: string): Promise<boolean> => {
@@ -1499,6 +1506,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return button;
   }
 
+  // строки списка сайтов: по ним обновляем ссылки, когда правится поле
+  let siteRows: Array<{ button: HTMLButtonElement; site: Site }> = [];
+
+  /** Ссылки сайтов всегда от текущего поля: кнопки поиска на Sites нет. */
+  const refreshSiteLinks = (): void => {
+    const query = input.value.trim();
+    for (const row of siteRows) row.button.title = siteUrl(row.site, query);
+  };
+
   // перерисовываем фильтры и список внутри контейнера, окно не пересоздаём
   function renderSitesBody(): void {
     const box = body.querySelector('.tjx-sitesbox');
@@ -1556,6 +1572,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     const list = document.createElement('div');
     list.className = 'tjx-sites';
+    siteRows = [];
 
     for (const site of visible) {
       const button = document.createElement('button') as SiteButton;
@@ -1606,10 +1623,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
       button.append(head, cat);
 
-      // как в старой версии: сайт открывается в новой вкладке, без рамки
+      siteRows.push({ button, site });
+
+      // как в старой версии: сайт открывается в новой вкладке, без рамки;
+      // адрес берём при клике — человек мог поправить поле после отрисовки
       button.addEventListener('click', () => {
-        if (!/^https?:/i.test(target)) return;
-        window.open(target, '_blank', 'noopener,noreferrer');
+        const link = siteUrl(site, input.value.trim());
+        if (!/^https?:/i.test(link)) return;
+        window.open(link, '_blank', 'noopener,noreferrer');
       });
       list.appendChild(button);
     }

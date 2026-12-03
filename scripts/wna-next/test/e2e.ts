@@ -410,8 +410,22 @@ const server = createServer((request, response) => {
         total: document.querySelectorAll('.tjx-site').length,
         goSearch: document.querySelectorAll('.tjx-site-go.is-search').length,
         goHome: document.querySelectorAll('.tjx-site-go.is-home').length,
-        panelStillThere: !!document.querySelector('.tjx-body')
+        panelStillThere: !!document.querySelector('.tjx-body'),
+        searchHidden: document.querySelector('.tjx-search-btn').classList.contains('tjx-hidden'),
+        liveHref: ''
       };
+
+      // кнопки поиска на Sites нет: ссылки идут за полем без нажатий
+      const sitesInput = document.querySelector('.tjx-query');
+      const sitesBar = sitesInput.value;
+      sitesInput.value = 'Dune';
+      sitesInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(120);
+      const firstSite = document.querySelector('.tjx-site');
+      sites.liveHref = firstSite ? firstSite.title : '';
+      sitesInput.value = sitesBar;
+      sitesInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await wait(120);
 
       // вид запоминается для названия: вкладка и фильтры переживают переоткрытие
       const chipRows = [...document.querySelectorAll('.tjx-chips')];
@@ -530,7 +544,7 @@ const server = createServer((request, response) => {
       if (searchInput && !document.querySelector('.tjx-search-btn')) {
         throw new Error('нет кнопки поиска');
       }
-      const icons = (() => {
+      const measureIcons = () => {
         const out = {};
         for (const [key, selector] of [
           ['search', '.tjx-search-btn'],
@@ -551,12 +565,13 @@ const server = createServer((request, response) => {
           };
         }
         return out;
-      })();
+      };
 
       const blockHeight = () =>
         Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height);
       document.querySelector('.tjx-tab[data-tab="jackett"]').click();
       await wait(700);
+      const icons = measureIcons();
       const barAfterSites = document.querySelector('.tjx-query').value;
       const heightBefore = blockHeight();
       searchInput.value = 'Mobland S02E09';
@@ -914,6 +929,11 @@ if (!match || !match[1].trim()) {
     'счётчик сайтов: ' + result.sites.count + ' при ' + result.sites.total + ' плитках'
   );
   check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
+  check(result.sites.searchHidden, 'на Sites осталась кнопка поиска');
+  check(
+    /Dune/.test(result.sites.liveHref),
+    'ссылка сайта не идёт за полем: ' + result.sites.liveHref
+  );
   check(
     result.sites.goSearch > 0 &&
       result.sites.goHome > 0 &&
