@@ -45,6 +45,7 @@ import {
 import { probeSite } from '../core/availability.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
+import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON } from './icons.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo-icon.png';
@@ -1165,7 +1166,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const play = document.createElement('button');
     play.type = 'button';
     play.className = 'tjx-act tjx-act-play';
-    play.textContent = '▶';
+    play.innerHTML = PLAY_ICON;
     play.title = t('torrserver.playIn', { player: state.player });
     play.setAttribute('aria-label', play.title);
     play.addEventListener('click', () => {
@@ -1175,7 +1176,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const copy = document.createElement('button');
     copy.type = 'button';
     copy.className = 'tjx-act tjx-act-copy';
-    copy.textContent = '⧉';
+    copy.innerHTML = COPY_ICON;
     copy.title = t('torrserver.copyLink');
     copy.setAttribute('aria-label', copy.title);
     copy.addEventListener('click', () => {
@@ -1189,7 +1190,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     download.href = link();
     download.target = '_blank';
     download.rel = 'noopener noreferrer';
-    download.textContent = '↓';
+    download.innerHTML = DOWNLOAD_ICON;
     download.title = t('torrserver.download');
     download.setAttribute('aria-label', download.title);
 

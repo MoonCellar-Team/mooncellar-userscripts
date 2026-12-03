@@ -10,17 +10,8 @@ import { openPanel } from './panel.ts';
 import { t } from '../i18n/index.ts';
 import type { QueryInfo } from '../types.ts';
 
-/**
- * Иконка запуска как в старом скрипте (sergeyhist/trakt-watch-now-alternative):
- * залитый треугольник Trakt `trakt-icon-play2-thick` на красной кнопке.
- * Там это был шрифт Trakt, здесь — свой SVG: на app.trakt.tv иконочный шрифт
- * старого сайта может быть не загружен, а глиф должен быть всегда.
- */
-const PLAY_ICON = [
-  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">',
-  '<path fill="currentColor" d="M9 6.6v10.8a1 1 0 0 0 1.53.85l8.4-5.4a1 1 0 0 0 0-1.7l-8.4-5.4A1 1 0 0 0 9 6.6Z"/>',
-  '</svg>'
-].join('');
+/** Иконка запуска как в старом скрипте: залитый треугольник Trakt. */
+import { PLAY_ICON } from './icons.ts';
 
 export const TARGET = 'a[href*="/shows/"], a[href*="/movies/"]';
 

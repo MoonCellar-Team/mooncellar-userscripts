@@ -505,9 +505,6 @@ a:hover > .tj-btn,
   color: var(--wna-text);
 }
 
-.tjx-act-dl {
-  font-size: 14px;
-}
 
 /* действия торрентов — кнопки: убираем вид системной кнопки */
 button.tjx-act {
