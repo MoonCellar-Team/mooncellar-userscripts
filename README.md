@@ -4,53 +4,57 @@
 
 # MoonCellar userscripts
 
-Хаб userscript'ов команды MoonCellar: исходники каждого скрипта — в своей папке,
-сборка общая, результат — по одному `dist/<имя>.user.js` на скрипт.
+A small TypeScript monorepo of [Tampermonkey](https://www.tampermonkey.net/) /
+[Violentmonkey](https://violentmonkey.github.io/) userscripts by the MoonCellar
+team: every script lives in its own folder, the build is shared, and each script
+is shipped as a single `dist/<name>.user.js` file.
 
 ```
-scripts/<имя>/      исходники скрипта на TypeScript (src, test, tools, docs, README)
-build.mjs           сборка всех скриптов в dist/ через tsup (перед сборкой — хуки tools/pregenerate.ts)
-tools/              прогоны unit-тестов и e2e по всем скриптам
-dist/               собранные userscript'ы (в git не попадают)
+scripts/<name>/     script sources in TypeScript (src, test, tools, docs, README)
+build.mjs           builds every script into dist/ with tsup (runs tools/pregenerate.ts hooks first)
+tools/              unit-test and e2e runners for all scripts
+dist/               built userscripts (not tracked in git)
 ```
 
-## Скрипты
+## Scripts
 
-| Папка | Имя в менеджере | Что делает |
+| Folder | Name in the manager | What it does |
 |---|---|---|
-| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: кнопка на карточке эпизода/фильма Trakt → поиск в Jackett или на сайте из базы во встроенном окне; в репозитории только легальные источники, каталог стримингов/DDL/торрентов подтягивается с fmhy.net при сборке |
+| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: a button on a Trakt episode/movie card that searches Jackett, TorrServer or a site from the built-in directory; the repository contains legal sources only, the directory of streaming/DDL/torrent sites is pulled from fmhy.net at build time |
 
-## Команды
+## Commands
 
-Запускаются из корня.
+Run from the repository root.
 
 ```bash
-pnpm install     # один раз
-pnpm build       # собрать все скрипты в dist/ (tsup)
-pnpm dev         # watch-сборка всех скриптов
-pnpm typecheck   # tsc без emit, strict
-pnpm test        # unit-тесты всех скриптов
-pnpm test:e2e    # сборка + e2e в headless Chrome
-pnpm check       # сборка + типы + unit + e2e — перед коммитом
+pnpm install     # once
+pnpm build       # build every script into dist/ (tsup)
+pnpm dev         # watch-build every script
+pnpm typecheck   # tsc without emit, strict
+pnpm test        # unit tests for every script
+pnpm test:e2e    # build + e2e in headless Chrome
+pnpm check       # build + types + unit + e2e — run before committing
 ```
 
-Исходники — TypeScript (`strict`), запуск без сборки не нужен: тесты идут
-через `node --test` (Node 22.18+ сам снимает типы), бандл собирает `tsup`.
-Импорты внутри `src` пишутся с явным `.ts` — так их резолвят и Node, и tsup.
+Sources are TypeScript (`strict`) and never need a separate build step to run:
+tests go through `node --test` (Node 22.18+ strips types on its own) and the
+bundle is produced by `tsup`. Imports inside `src` are written with an explicit
+`.ts` extension — that is how both Node and tsup resolve them.
 
-Новый скрипт: папка `scripts/<имя>/` с `src/meta.ts`, `src/index.ts` и
-`package.json` — `pnpm build` подхватит её сам. Если скрипту нужны данные из
-сети, он кладёт `tools/pregenerate.ts` с `export async function pregenerate()`
-— сборка вызовет хук до бандла, а ошибка сети не свалит билд. Порядок и
-требования — в [AGENTS.md](AGENTS.md).
+Adding a script: create a `scripts/<name>/` folder with `src/meta.ts`,
+`src/index.ts` and `package.json` — `pnpm build` picks it up automatically. If the
+script needs network data, it ships a `tools/pregenerate.ts` exporting
+`export async function pregenerate()`; the build calls that hook before bundling,
+and a network error does not break the build. Order and requirements are
+described in [AGENTS.md](AGENTS.md).
 
-## Бренд
+## Brand
 
-Оформление — по бренду MoonCellar: фиолетовый акцент `#6951ee`, тёмные
-поверхности, логотипы из `brand/`. Полные правила — [docs/branding.md](docs/branding.md),
-источник истины — `MoonCellar/docs/branding.md`.
+The UI follows the MoonCellar brand: purple accent `#6951ee`, dark surfaces,
+logos from `brand/`. Full rules — [docs/branding.md](docs/branding.md), the source
+of truth is `MoonCellar/docs/branding.md`.
 
-## Установка скрипта
+## Installing a script
 
-Собранный файл открыть в Tampermonkey / Violentmonkey (или перетащить в окно),
-дальше — по README самого скрипта.
+Open the built file in Tampermonkey / Violentmonkey (or drag it into the window),
+then follow the README of that script.
