@@ -22,6 +22,7 @@ import { floatList } from './floating.ts';
 import type { FloatingApi } from './floating.ts';
 import { composeQuery, normalizeTitle } from '../core/query.ts';
 import { loadAlias, saveAlias } from '../core/alias.ts';
+import { loadTorrentFile, saveTorrentFile } from '../core/torrent-file.ts';
 import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
 import {
   searchUrl,
@@ -1278,10 +1279,13 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const actions = document.createElement('div');
     actions.className = 'tjx-actions';
 
-    // по умолчанию — самый крупный видеофайл; индекс можно сменить дропдауном.
-    // Файлов может не быть вовсе (статус без данных) — тогда первый: сервер
-    // всё равно приводит индекс к 1 у однофайлового торрента.
-    let fileId = videoFile(torrent.files)?.id ?? 1;
+    // выбранный в прошлый раз файл; если его больше нет — самый крупный
+    // видеофайл. Файлов может не быть вовсе (статус без данных) — тогда
+    // первый: сервер всё равно приводит индекс к 1 у однофайлового торрента.
+    const remembered = loadTorrentFile(torrent.hash);
+    const rememberedFile =
+      remembered === null ? undefined : torrent.files.find((file) => file.id === remembered);
+    let fileId = (rememberedFile ?? videoFile(torrent.files))?.id ?? 1;
     const link = (): string => playUrl(torrent.hash, fileId, state.torrserver);
 
     const play = document.createElement('button');
@@ -1374,6 +1378,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         })),
         onChange: (next) => {
           fileId = Number(next);
+          saveTorrentFile(torrent.hash, fileId);
         }
       });
       holder.appendChild(files.element);

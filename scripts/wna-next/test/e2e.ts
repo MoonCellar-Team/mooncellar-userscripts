@@ -151,9 +151,9 @@ const server = createServer((request, response) => {
         loaded_size: 1000000000,
         download_speed: 3145728,
         file_stats: [
-          { id: 0, path: 'Mobland.S02E08.1080p.mkv', length: 1700000000 },
-          { id: 1, path: 'Mobland.S02E09.1080p.mkv', length: 1800000000 },
-          { id: 2, path: 'readme.nfo', length: 1000 }
+          { id: 1, path: 'Mobland.S02E08.1080p.mkv', length: 1700000000 },
+          { id: 2, path: 'Mobland.S02E09.1080p.mkv', length: 1800000000 },
+          { id: 3, path: 'readme.nfo', length: 1000 }
         ]
       },
       {
@@ -657,6 +657,7 @@ const server = createServer((request, response) => {
         copied: '',
         saved: [],
         savedAfter: '',
+        fileRestored: '',
         progress: '',
         progressBar: '',
         progressHidden: true,
@@ -664,7 +665,7 @@ const server = createServer((request, response) => {
         found: { rows: 0, title: '', empty: false }
       };
 
-      // файл по умолчанию — самый крупный видеофайл (id 1), плеер — VLC
+      // файл по умолчанию — самый крупный видеофайл (id 2), плеер — VLC
       torrentsRow.querySelector('.tjx-act-play').click();
       await wait(50);
       torrents.played = (window.__opened || []).slice(-1)[0] || '';
@@ -695,6 +696,14 @@ const server = createServer((request, response) => {
         await wait(80);
         torrents.savedAfter = (window.__downloads || []).slice(-1)[0];
       }
+
+      // выбор файла запоминается для торрента: переключаемся и возвращаемся
+      document.querySelector('.tjx-tab[data-tab="jackett"]').click();
+      await wait(150);
+      document.querySelector('.tjx-tab[data-tab="torrserver"]').click();
+      await wait(600);
+      torrents.fileRestored =
+        document.querySelector('.tjx-dd[data-name="file"]')?.dataset.value || '';
 
       // поиск по названию в TorrServer: «Dune» оставляет один торрент
       document.querySelector('.tjx-query').value = 'Dune';
@@ -1055,11 +1064,11 @@ if (!match || !match[1].trim()) {
     'в списке файлов только имена: ' + JSON.stringify(result.torrents.fileLabels)
   );
   check(
-    result.torrents.played === 'vlc://http%3A%2F%2Ftorr%3A9000%2Fplay%2Faaa111%2F1',
+    result.torrents.played === 'vlc://http%3A%2F%2Ftorr%3A9000%2Fplay%2Faaa111%2F2',
     'Play открыл: ' + result.torrents.played
   );
   check(
-    result.torrents.copied === 'http://torr:9000/play/aaa111/1',
+    result.torrents.copied === 'http://torr:9000/play/aaa111/2',
     'скопирована ссылка: ' + result.torrents.copied
   );
   check(
@@ -1074,15 +1083,19 @@ if (!match || !match[1].trim()) {
   );
   check(
     result.torrents.saved[0] &&
-      result.torrents.saved[0].url === 'http://torr:9000/play/aaa111/1' &&
+      result.torrents.saved[0].url === 'http://torr:9000/play/aaa111/2' &&
       result.torrents.saved[0].name === 'Mobland.S02E09.1080p.mkv',
     'скачивание по умолчанию: ' + JSON.stringify(result.torrents.saved)
   );
   check(
     result.torrents.savedAfter &&
-      result.torrents.savedAfter.url === 'http://torr:9000/play/aaa111/0' &&
+      result.torrents.savedAfter.url === 'http://torr:9000/play/aaa111/1' &&
       result.torrents.savedAfter.name === 'Mobland.S02E08.1080p.mkv',
     'выбор файла не сменил скачивание: ' + JSON.stringify(result.torrents.savedAfter)
+  );
+  check(
+    result.torrents.fileRestored === '1',
+    'выбранный файл не запомнился: ' + result.torrents.fileRestored
   );
   check(
     result.add.sent &&
