@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { absoluteEpisode, mergeTitles, tmdbSearchId, tmdbSearchUrl } from '../src/core/aliases.ts';
+import {
+  absoluteEpisode,
+  mergeTitles,
+  pickCatalogTitle,
+  tmdbSearchId,
+  tmdbSearchUrl
+} from '../src/core/aliases.ts';
 
 test('mergeTitles: без дублей, пустых и основного названия', () => {
   assert.deepEqual(
@@ -12,6 +18,30 @@ test('mergeTitles: без дублей, пустых и основного на�
 
 test('mergeTitles: регистр и лишние пробелы не дают повторов', () => {
   assert.deepEqual(mergeTitles('The Matrix', ['THE MATRIX', 'Матрица']), ['Матрица']);
+});
+
+test('pickCatalogTitle: чинит название, собранное из slug', () => {
+  assert.equal(
+    pickCatalogTitle('Jojo S Bizarre Adventure', "JoJo's Bizarre Adventure", 'jojo-s-bizarre-adventure'),
+    "JoJo's Bizarre Adventure"
+  );
+});
+
+test('pickCatalogTitle: slug отличается словами — каталог всё равно главный', () => {
+  assert.equal(
+    pickCatalogTitle('Boku No Hero Academia', 'My Hero Academia', 'boku-no-hero-academia'),
+    'My Hero Academia'
+  );
+});
+
+test('pickCatalogTitle: локализованный заголовок карточки не подменяется', () => {
+  assert.equal(pickCatalogTitle('Матрица', 'The Matrix', 'the-matrix-1999'), '');
+  assert.equal(pickCatalogTitle('Матрица', 'Матрица', 'the-matrix-1999'), 'Матрица');
+});
+
+test('pickCatalogTitle: пустой каталог не меняет название', () => {
+  assert.equal(pickCatalogTitle('Mobland', '', 'mobland'), '');
+  assert.equal(pickCatalogTitle('', 'Mobland', ''), 'Mobland');
 });
 
 test('absoluteEpisode: сумма эпизодов прошлых сезонов', () => {

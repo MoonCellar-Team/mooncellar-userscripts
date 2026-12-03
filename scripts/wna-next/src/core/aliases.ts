@@ -2,9 +2,15 @@
  * Альтернативные названия и абсолютная нумерация.
  *
  * Как в старом trakt-watch-now-alternative: по карточке берём с Trakt
- * (aliases + сезоны с числом эпизодов) и с TMDB (original_name и
- * alternative_titles). Это единственные сетевые запросы в скрипте, кроме
- * Jackett, и идут они только по клику на карточку — не при загрузке страницы.
+ * (каноническое название, aliases, сезоны с числом эпизодов) и с TMDB
+ * (original_name и alternative_titles). Это единственные сетевые запросы в
+ * скрипте, кроме Jackett, и идут они только по клику на карточку — не при
+ * загрузке страницы.
+ *
+ * Каноническое название нужно потому, что заголовок эпизодной карточки Trakt
+ * не показывает: название шоу собирается из slug и теряет пунктуацию
+ * («Jojo S Bizarre Adventure»). Trakt отдаёт правильное «JoJo's Bizarre
+ * Adventure», и оно подставляется в запрос вместо slug-версии.
  *
  * Названия нужны для ру-трекеров и аниме: оригинальное японское имя или
  * русский алиас ищется заметно лучше английского названия с Trakt.
@@ -16,6 +22,7 @@
  * список названий просто короче.
  */
 import { state } from './settings.ts';
+import { fromSlug, normalizeTitle } from './query.ts';
 import type { Kind } from '../types.ts';
 
 const TRAKT_API = 'https://api.trakt.tv';
@@ -31,6 +38,8 @@ export interface AliasInfo {
 }
 
 export interface Alternatives {
+  /** Название из каталога — точнее собранного из slug. Пусто, если не нашлось. */
+  primary: string;
   titles: string[];
   absolute: number;
   failed: { trakt: boolean; tmdb: boolean };
@@ -48,6 +57,8 @@ interface TraktAlias {
 interface TmdbInfo {
   original_name?: string;
   original_title?: string;
+  title?: string;
+  name?: string;
   ids?: { tmdb?: number };
 }
 
@@ -60,7 +71,10 @@ interface TmdbAliasTitle {
   title?: string;
 }
 
+/** Ответ Trakt по slug: заодно каноническое название и id TMDB. */
 interface TmdbBase {
+  title?: string;
+  year?: number;
   ids?: { tmdb?: number };
 }
 
@@ -160,6 +174,30 @@ export function mergeTitles(
   }
 
   return titles;
+}
+
+/**
+ * Основное название из каталога вместо собранного из ссылки.
+ *
+ * У эпизодной карточки Trakt заголовок не виден (alt — это название эпизода),
+ * и название шоу берётся из slug: «Jojo S Bizarre Adventure». Каталог знает
+ * настоящее «JoJo's Bizarre Adventure». Берём его, если текущее название —
+ * тот же slug или те же слова; локализованный заголовок карточки не трогаем.
+ */
+export function pickCatalogTitle(current: string, catalog: string, slug = ''): string {
+  const title = String(catalog || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (!title) return '';
+
+  const target = normalizeTitle(current);
+  if (!target) return title;
+  if (normalizeTitle(title) === target) return title;
+
+  if (slug && normalizeTitle(fromSlug(slug).title) === target) return title;
+
+  return '';
 }
 
 /**
@@ -285,9 +323,17 @@ export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
     }
 
     const tmdbOriginal = (tmdbInfo && (tmdbInfo.original_name || tmdbInfo.original_title)) || '';
+    // название из каталога: Trakt отдаёт его по slug, TMDB — как title/name
+    const traktTitle = (base && base.title) || '';
+    const tmdbTitle = (tmdbInfo && (tmdbInfo.title || tmdbInfo.name)) || '';
+    const primary =
+      String(traktTitle || tmdbTitle)
+        .replace(/\s+/g, ' ')
+        .trim() || '';
 
     const titles = mergeTitles(
       info.title,
+      [primary],
       [tmdbOriginal],
       aliases.map((item) => item && item.title),
       (tmdbTitles.results || []).map((item) => item && item.title),
@@ -295,6 +341,7 @@ export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
     );
 
     return {
+      primary,
       titles,
       absolute: absoluteEpisode(seasons, info.season, info.episode),
       // для честной подсказки в интерфейсе: почему список короткий

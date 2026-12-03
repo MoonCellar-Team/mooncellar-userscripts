@@ -19,7 +19,7 @@ import type { DropdownApi } from './dropdown.ts';
 import { floatList } from './floating.ts';
 import type { FloatingApi } from './floating.ts';
 import { composeQuery, normalizeTitle } from '../core/query.ts';
-import { loadAlternatives, clearAliasCache } from '../core/aliases.ts';
+import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
 import {
   searchUrl,
   httpGet,
@@ -392,11 +392,22 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         if (!document.body.contains(shell)) return;
 
         absoluteNumber = data.absolute;
-        fillAliases([info.title, ...data.titles], currentAlias());
+
+        // название из каталога точнее собранного из slug: у эпизода видимого
+        // заголовка шоу нет, и «Jojo S Bizarre Adventure» превращается в
+        // «JoJo's Bizarre Adventure»
+        const main = pickCatalogTitle(info.title, data.primary, info.slug) || info.title;
+        const current = currentAlias();
+        fillAliases(
+          [main, ...mergeTitles(main, data.titles)],
+          current === info.title ? main : current
+        );
 
         const failed = data.failed;
-        if (failed.trakt && failed.tmdb) aliasButton.title = t('alias.unavailable');
-        else if (failed.trakt) aliasButton.title = t('alias.partial');
+        // ни одного названия из каталога: нет ключей, оба источника молчат или
+        // ответили ошибкой — подсказка объясняет, почему список пуст
+        if (!data.primary && data.titles.length === 0) aliasButton.title = t('alias.unavailable');
+        else if (failed.trakt || failed.tmdb) aliasButton.title = t('alias.partial');
         else aliasButton.removeAttribute('title');
 
         if (!queryTouched) rebuild();

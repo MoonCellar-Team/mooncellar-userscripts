@@ -17,6 +17,19 @@ test('fromSlug разбирает слаг с годом', () => {
   assert.deepEqual(fromSlug('dune'), { title: 'Dune', year: '' });
 });
 
+test('fromSlug возвращает апостроф: одиночная «s» — это «\'s»', () => {
+  assert.deepEqual(fromSlug('jojo-s-bizarre-adventure'), {
+    title: "Jojo's Bizarre Adventure",
+    year: ''
+  });
+  assert.deepEqual(fromSlug('it-s-always-sunny-in-philadelphia'), {
+    title: "It's Always Sunny In Philadelphia",
+    year: ''
+  });
+  // аббревиатура из одиночных букв не должна получить апостроф
+  assert.equal(fromSlug('m-a-s-h').title, 'M A S H');
+});
+
 test('cleanTitle снимает обрезанный хвост, сохраняя знаки', () => {
   assert.equal(cleanTitle('The Lord of the Rings: The ...'), 'The Lord of the Rings:');
   assert.equal(cleanTitle('Сверх…'), 'Сверх');

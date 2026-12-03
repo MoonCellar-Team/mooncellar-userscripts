@@ -39,10 +39,10 @@ src/data/fmhy-sources.json ────────┤
 
 `src/core/aliases.js` дёргает каталоги по клику на карточку (и только тогда):
 
-- Trakt `GET /{shows|movies}/{slug}` → `ids.tmdb`;
+- Trakt `GET /{shows|movies}/{slug}` → каноническое `title` и `ids.tmdb`;
 - Trakt `GET /{shows|movies}/{slug}/aliases` → переводы названия;
 - Trakt `GET /shows/{slug}/seasons?extended=full` → `episode_count` по сезонам;
-- TMDB `GET /{tv|movie}/{tmdbId}` → `original_name`/`original_title`;
+- TMDB `GET /{tv|movie}/{tmdbId}` → `title`/`name`, `original_name`/`original_title`;
 - TMDB `GET /{tv|movie}/{tmdbId}/alternative_titles` → `results`/`titles`.
 
 Всё через `Promise.allSettled`: упавший источник не отменяет остальные, а пустой
@@ -51,8 +51,18 @@ src/data/fmhy-sources.json ────────┤
 в сеть, а смена ключей в настройках сбрасывает кэш (`clearAliasCache()`).
 
 Склейка — `mergeTitles(main, ...groups)`: без пустых, без повторов (регистр и
-пробелы не важны) и без самого основного названия. Порядок: TMDB original →
-Trakt aliases → TMDB alternative titles.
+Каноническое название из Trakt (`primary`) подставляется вместо названия,
+собранного из slug: у эпизодной карточки видимого заголовка шоу нет, поэтому
+`jojo-s-bizarre-adventure` давал «Jojo S Bizarre Adventure» вместо
+«JoJo's Bizarre Adventure». `pickCatalogTitle(current, primary, slug)` берёт
+каталог, если текущее название — тот же slug или те же слова без пунктуации;
+локализованный заголовок карточки («Матрица») не подменяется английским.
+Если Trakt не ответил, `primary` берётся из TMDB (`title`/`name`), а не из
+`original_name`: оригинальное японское имя хуже для запроса, но остаётся в
+списке альтернатив.
+
+пробелы не важны) и без самого основного названия. Порядок: каноническое
+название → TMDB original → Trakt aliases → TMDB alternative titles.
 
 Абсолютный номер — `absoluteEpisode(seasons, season, episode)`: сумма
 `episode_count` сезонов с номером `>= 1` и `< season`, плюс текущий эпизод;
@@ -65,7 +75,9 @@ TMDB не зависит от Trakt: если Trakt недоступен (клю
 `ids.tmdb`, id берётся поиском `GET /3/search/{tv|movie}?query=…&year=…`, а
 дальше — те же запросы деталей и alternative titles. В подсказке кнопки
 названий тогда видно `alias.partial` («Trakt API недоступен — названия только
-из TMDB»), а если не ответил никто — `alias.unavailable`.
+из TMDB»), а если не пришло ни одного названия (нет ключей, оба источника
+молчат или ответили ошибкой) — `alias.unavailable`; запрос при этом остаётся
+собранным из slug, без падений и пустых полей.
 
 Ключи Trakt и TMDB — из настроек (`settings.js`, ключи `wna-next:traktKey` и
 `wna-next:tmdbKey`): в форме они предзаполнены публичными ключами старого
@@ -241,3 +253,6 @@ userscript нельзя, поэтому половина кликов упира
   большинства каталогов.
 - Прямой поиск в Jackett страницы не имеет (`/UI/Search/Results` → 404),
   поэтому UI запрашивает Torznab API сам.
+- `fromSlug` возвращает потерянный апостроф: одиночная «s» между словами
+  (`jojo-s-bizarre-adventure`) склеивается с предыдущим словом, а аббревиатуры
+  из одиночных букв (`m-a-s-h`) не трогает;
