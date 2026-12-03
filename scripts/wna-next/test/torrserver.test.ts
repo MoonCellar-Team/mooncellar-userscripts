@@ -324,3 +324,38 @@ test('fileName: только последний сегмент пути', () => 
   assert.equal(torr.fileName('E03.mkv'), 'E03.mkv');
   assert.equal(torr.fileName(''), '');
 });
+
+test('matchesTitle: каждое слово названия ищется в заголовке без учёта регистра', () => {
+  const torrent = {
+    hash: 'aaa',
+    name: 'Mobland.S02.1080p',
+    title: 'The Legend of Vox Machina S04 1080p WEB-DL',
+    poster: '',
+    stat: 5,
+    statString: 'Torrent in db',
+    size: 10,
+    files: []
+  } satisfies Torrent;
+
+  assert.equal(torr.matchesTitle(torrent, 'vox machina'), true);
+  assert.equal(torr.matchesTitle(torrent, 'THE LEGEND'), true);
+  assert.equal(torr.matchesTitle(torrent, 'Mobland'), true);
+  assert.equal(torr.matchesTitle(torrent, 'vox dune'), false);
+  assert.equal(torr.matchesTitle(torrent, '   '), true);
+});
+
+test('matchesTitle: знаки препинания в названии не мешают', () => {
+  const torrent = {
+    hash: 'bbb',
+    name: 'Dune.2021.2160p',
+    title: 'Dune: Part One',
+    poster: '',
+    stat: 5,
+    statString: 'Torrent in db',
+    size: 10,
+    files: []
+  } satisfies Torrent;
+
+  assert.equal(torr.matchesTitle(torrent, 'Dune: Part One'), true);
+  assert.equal(torr.matchesTitle(torrent, 'Dune Part'), true);
+});

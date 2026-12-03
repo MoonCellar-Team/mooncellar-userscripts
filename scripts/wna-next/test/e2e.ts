@@ -447,6 +447,8 @@ const server = createServer((request, response) => {
       await wait(400);
       const restored = {
         tab: document.querySelector('.tjx-block').dataset.tab,
+        bar: document.querySelector('.tjx-query').value,
+        scopeTitle: document.querySelector('.tjx-scope-title').getAttribute('aria-checked'),
         chips: [...document.querySelectorAll('.tjx-chips')].map((row) => {
           const active = row.querySelector('.tjx-chip.is-active');
           return active ? active.textContent.trim() : '';
@@ -549,11 +551,15 @@ const server = createServer((request, response) => {
 
       const blockHeight = () =>
         Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height);
+      document.querySelector('.tjx-tab[data-tab="jackett"]').click();
+      await wait(700);
+      const barAfterSites = document.querySelector('.tjx-query').value;
       const heightBefore = blockHeight();
       searchInput.value = 'Mobland S02E09';
       document.querySelector('.tjx-search-btn').click();
       await wait(700);
       const searchButton = {
+        barAfterSites,
         heightBefore,
         heightAfter: blockHeight(),
         icons,
@@ -627,10 +633,15 @@ const server = createServer((request, response) => {
       // TorrServer: вкладка со списком и действия над торрентом
       window.__step = 'torrserver';
       document.querySelector('.tjx-tab[data-tab="torrserver"]').click();
-      await wait(400);
+      await wait(600);
       const torrentsRow = document.querySelector('.tjx-torrent');
       const torrents = {
         tab: document.querySelector('.tjx-block').dataset.tab,
+        bar: document.querySelector('.tjx-query').value,
+        chrome: {
+          copy: !document.querySelector('.tjx-copy-btn').classList.contains('tjx-hidden'),
+          opts: !document.querySelector('.tjx-opts-btn').classList.contains('tjx-hidden')
+        },
         rows: document.querySelectorAll('.tjx-torrent').length,
         title: torrentsRow ? torrentsRow.querySelector('.tjx-title').textContent : '',
         meta: torrentsRow ? torrentsRow.querySelector('.tjx-meta').textContent : '',
@@ -641,7 +652,9 @@ const server = createServer((request, response) => {
         played: '',
         copied: '',
         saved: [],
-        savedAfter: ''
+        savedAfter: '',
+        alias: '',
+        found: { rows: 0, title: '', empty: false }
       };
 
       // файл по умолчанию — самый крупный видеофайл (id 1), плеер — VLC
@@ -672,6 +685,21 @@ const server = createServer((request, response) => {
         await wait(80);
         torrents.savedAfter = (window.__downloads || []).slice(-1)[0];
       }
+
+      // поиск по названию в TorrServer: «Dune» оставляет один торрент
+      document.querySelector('.tjx-query').value = 'Dune';
+      document.querySelector('.tjx-search-btn').click();
+      await wait(700);
+      const foundRow = document.querySelector('.tjx-torrent');
+      torrents.found = {
+        rows: document.querySelectorAll('.tjx-torrent').length,
+        title: foundRow ? foundRow.querySelector('.tjx-title').textContent : '',
+        empty: !!document.querySelector('.tjx-empty')
+      };
+      document.querySelector('.tjx-query').value = 'Mobland';
+      document.querySelector('.tjx-search-btn').click();
+      await wait(700);
+      torrents.alias = localStorage.getItem('wna-next:aliases') || '';
 
       // кнопка «в TorrServer» в результатах Jackett
       window.__step = 'torrserver-add';
@@ -745,7 +773,7 @@ const dump = await new Promise<string>((resolve, reject) => {
       '--no-first-run',
       '--disable-dev-shm-usage',
       '--user-data-dir=' + profile,
-      '--virtual-time-budget=12000',
+      '--virtual-time-budget=20000',
       '--dump-dom',
       `http://127.0.0.1:${port}/`
     ],
@@ -834,6 +862,10 @@ if (!match || !match[1].trim()) {
   check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
+  check(
+    result.searchButton.barAfterSites === 'Mobland S02E08',
+    'после Sites запрос Jackett не полный: ' + result.searchButton.barAfterSites
+  );
   check(result.searchButton.rows === 3, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
   for (const key of ['search', 'opts', 'copy']) {
     const icon = result.searchButton.icons[key];
@@ -877,10 +909,21 @@ if (!match || !match[1].trim()) {
     result.go.search.all && result.go.search.shown > 0,
     'фильтр «с поиском»: ' + result.go.search.shown
   );
-  check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(
+    /Mobland/.test(result.sites.first) && !/S02E08/.test(result.sites.first),
+    'в ссылке сайта только название: ' + result.sites.first
+  );
   check(
     result.restored.tab === 'sites',
     'вкладка названия не восстановилась: ' + result.restored.tab
+  );
+  check(
+    result.restored.scopeTitle === 'true',
+    'на Sites «Только название» не включён по умолчанию'
+  );
+  check(
+    result.restored.bar === 'Mobland',
+    'в ссылке Sites поле с полным запросом: ' + result.restored.bar
   );
   check(
     result.restored.chips[1] === 'Anime' &&
@@ -971,14 +1014,25 @@ if (!match || !match[1].trim()) {
   check(result.settings.tabsOneRow, 'вкладки на десктопе не в одну строку');
 
   check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
-  check(result.torrents.rows === 2, 'торрентов в списке: ' + result.torrents.rows);
+  check(result.torrents.rows === 1, 'торрентов в списке: ' + result.torrents.rows);
+  check(result.torrents.bar === 'Mobland', 'в поле TorrServer только название: ' + result.torrents.bar);
+  check(!result.torrents.chrome.copy && !result.torrents.chrome.opts,
+    'в TorrServer лишние кнопки поля');
+  check(
+    result.torrents.found.rows === 1 && result.torrents.found.title === 'Dune 2021',
+    'поиск по названию не отфильтровал: ' + JSON.stringify(result.torrents.found)
+  );
+  check(
+    /"show:mobland":"Mobland"/.test(result.torrents.alias),
+    'название не запомнилось: ' + result.torrents.alias
+  );
   check(
     result.torrents.title === 'Mobland S02 1080p',
     'название торрента: ' + result.torrents.title
   );
   check(/100\.0%/.test(result.torrents.meta), 'прогресс торрента: ' + result.torrents.meta);
   check(/файлов: 3/.test(result.torrents.meta), 'число файлов в мете: ' + result.torrents.meta);
-  check(result.torrents.count === '2 торрента', 'счётчик торрентов: ' + result.torrents.count);
+  check(result.torrents.count === '1 торрент', 'счётчик торрентов: ' + result.torrents.count);
   check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);
   check(result.torrents.files === 3, 'файлов в выборе: ' + result.torrents.files);
   check(

@@ -88,6 +88,7 @@ export default {
   'count.sites.many': '{count} сайтов',
 
   'torrserver.loading': 'Загружаю торренты…',
+  'torrserver.noMatches': 'Нет торрентов с таким названием',
   'torrserver.empty': 'На TorrServer пока нет торрентов',
   'torrserver.disabled': 'Адрес TorrServer не задан — укажите его в настройках',
   'torrserver.error': 'TorrServer: {reason}',

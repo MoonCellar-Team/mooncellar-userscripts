@@ -90,6 +90,7 @@ export default {
   'count.sites.other': '{count} sites',
 
   'torrserver.loading': 'Loading torrents…',
+  'torrserver.noMatches': 'No torrents match this title',
   'torrserver.empty': 'No torrents on TorrServer yet',
   'torrserver.disabled': 'TorrServer address is empty — set it in Settings',
   'torrserver.error': 'TorrServer: {reason}',

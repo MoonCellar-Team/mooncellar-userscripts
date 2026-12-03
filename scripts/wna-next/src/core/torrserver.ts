@@ -83,6 +83,28 @@ export function videoFile(files: TorrFile[]): TorrFile | null {
   return best;
 }
 
+/** Слова названия: регистр не важен, знаки препинания — разделители. */
+function titleWords(value: string): string[] {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+/**
+ * Подходит ли торрент под название: каждое слово запроса должно встретиться
+ * в заголовке или имени торрента. Пустое название подходит всем.
+ */
+export function matchesTitle(torrent: Torrent, needle: string): boolean {
+  const words = titleWords(needle);
+  if (!words.length) return true;
+
+  const haystack = titleWords(`${torrent.title} ${torrent.name}`);
+  return words.every((word) => haystack.some((part) => part.includes(word)));
+}
+
 /** Последний сегмент пути: в торренте файлы лежат в папках раздачи. */
 export function fileName(path: string): string {
   return path.split(/[\\/]/).pop() ?? '';

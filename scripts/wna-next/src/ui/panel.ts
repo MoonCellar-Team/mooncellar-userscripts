@@ -21,6 +21,7 @@ import type { DropdownApi } from './dropdown.ts';
 import { floatList } from './floating.ts';
 import type { FloatingApi } from './floating.ts';
 import { composeQuery, normalizeTitle } from '../core/query.ts';
+import { loadAlias, saveAlias } from '../core/alias.ts';
 import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
 import {
   searchUrl,
@@ -36,6 +37,7 @@ import {
   fileName,
   launchUrl,
   loadTorrents,
+  matchesTitle,
   playUrl,
   saveFile,
   videoFile
@@ -214,12 +216,16 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   let queryTouched = false;
 
+  // ключ карточки: по нему помним название и выбранную вкладку
+  const viewId = viewKey(info);
+
   const aliasSelect: DropdownApi = createDropdown({
     value: info.title,
     name: 'alias',
     ariaLabel: t('alias.title'),
-    onChange: () => {
+    onChange: (next) => {
       queryTouched = true;
+      saveAlias(viewId, next);
       rebuild();
     }
   });
@@ -230,6 +236,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   const optsPanel = pick<HTMLDivElement>(shell, '.tjx-opts');
   const optsButton = pick<HTMLButtonElement>(shell, '.tjx-opts-btn');
+  const copyButton = pick<HTMLButtonElement>(shell, '.tjx-copy-btn');
   const absoluteToggle = pick<HTMLButtonElement>(shell, '.tjx-absolute-toggle');
   const scopeSeasonToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-season');
   const scopeTitleToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-title');
@@ -257,7 +264,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   orderSelect.element.classList.add('tjx-order');
 
   // вкладка и фильтры запоминаются для каждого названия (slug страницы Trakt)
-  const viewId = viewKey(info);
   const savedView = loadView(viewId);
   const filters: Filters = savedView
     ? {
@@ -290,6 +296,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   // сколько серии оставлять в запросе: full | season | title
   let scope: 'full' | 'season' | 'title' = 'full';
   let normalizeOn = false;
+  // трогал ли человек туглы «только название»/«без серии» в этом окне
+  let scopeTouched = false;
+  // «только название» включили мы сами, заходя на Sites; уходя с неё — вернуть
+  let autoTitleScope = false;
   let order: SortOrder = 'seeds';
   let lastItems: JackettRelease[] | null = null;
   let lastQuery = '';
@@ -304,7 +314,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   let titles: string[] = [info.title];
 
   const fillAliases = (next: string[], keep: string): void => {
-    titles = next;
+    // своё название (введённое или сохранённое) остаётся в списке даже без каталога
+    titles = keep && !next.includes(keep) ? [keep, ...next] : next;
     aliasSelect.setOptions(titles.map((title) => ({ value: title, label: title })));
     aliasSelect.setDisabled(titles.length < 2);
     aliasSelect.setValue(titles.includes(keep) ? keep : titles[0] || info.title);
@@ -312,13 +323,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   const currentAlias = (): string => aliasSelect.getValue() || info.title;
 
-  const rebuild = (): void => {
-    const title = normalizeOn
-      ? normalizeTitle(currentAlias()) || currentAlias()
-      : currentAlias();
+  /** Название без сезона и серии: так ищут TorrServer и база сайтов. */
+  const titleQuery = (): string =>
+    normalizeOn ? normalizeTitle(currentAlias()) || currentAlias() : currentAlias();
 
-    input.value = composeQuery({
-      title,
+  /** Полный запрос для Jackett: название, сезон, серия, год. */
+  const fullQuery = (): string =>
+    composeQuery({
+      title: titleQuery(),
       kind: info.kind,
       season: info.season,
       episode: info.episode,
@@ -327,11 +339,49 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       scope
     });
 
+  /** В поле — то, что ищет текущая вкладка: Jackett полный запрос, остальные название. */
+  const syncInput = (): void => {
+    input.value = tab === 'jackett' ? fullQuery() : titleQuery();
+  };
+
+  const rebuild = (): void => {
+    syncInput();
+
     // правка запроса флагами — тоже ручная правка: автоподстановка названий её не перетирает
     queryTouched = true;
   };
 
-  fillAliases([info.title], info.title);
+  const storedAlias = loadAlias(viewId);
+  fillAliases(storedAlias ? [storedAlias, info.title] : [info.title], storedAlias || info.title);
+
+  /** Название, набранное в поле, становится alias карточки и запоминается. */
+  const adoptAlias = (value: string): void => {
+    const title = value.trim();
+    if (!title || title === currentAlias()) return;
+
+    if (titles.includes(title)) aliasSelect.setValue(title);
+    else fillAliases([title, ...titles], title);
+
+    saveAlias(viewId, title);
+    queryTouched = true;
+  };
+
+  /** Поиск по текущей вкладке: Jackett — полный запрос, TorrServer и Sites — название. */
+  const searchNow = (): void => {
+    if (tab === 'torrserver') {
+      adoptAlias(input.value);
+      render();
+      return;
+    }
+
+    if (tab === 'sites') {
+      adoptAlias(input.value);
+      renderSites();
+      return;
+    }
+
+    render();
+  };
 
   const isAbsolute = (): boolean => absoluteToggle.getAttribute('aria-checked') === 'true';
 
@@ -360,12 +410,22 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     }
   };
 
+  // окно открылось сразу на Sites (вкладка запомнилась) — по умолчанию только название
+  if (tab === 'sites' && !scopeTouched) {
+    setScope('title');
+    autoTitleScope = true;
+  }
+
   scopeSeasonToggle.addEventListener('click', () => {
+    scopeTouched = true;
+    autoTitleScope = false;
     setScope(scope === 'season' ? 'full' : 'season');
     rebuild();
   });
 
   scopeTitleToggle.addEventListener('click', () => {
+    scopeTouched = true;
+    autoTitleScope = false;
     setScope(scope === 'title' ? 'full' : 'title');
     rebuild();
   });
@@ -386,6 +446,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     optsButton.setAttribute('aria-expanded', 'false');
     optsButton.classList.remove('is-active');
     block.classList.remove('is-opts');
+  };
+
+  /** Копирование и настройки нужны Jackett и Sites; в TorrServer — только поиск. */
+  const applyChrome = (): void => {
+    const tools = tab !== 'torrserver';
+    copyButton.classList.toggle('tjx-hidden', !tools);
+    optsButton.classList.toggle('tjx-hidden', !tools);
+    if (!tools) closeOpts();
   };
 
   const toggleOpts = (): void => {
@@ -448,24 +516,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   refreshAliases();
 
-  input.value = info.q;
+  input.value = tab === 'jackett' ? info.q : titleQuery();
   input.addEventListener('input', () => {
     queryTouched = true;
   });
   input.addEventListener('click', () => input.select());
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') render();
+    if (event.key === 'Enter') searchNow();
     if (event.key === 'Escape') closePanel();
   });
 
-  // кнопка рядом с полем: поиск без Enter (и переход на вкладку Jackett)
-  pick(shell, '.tjx-search-btn').addEventListener('click', () => {
-    if (tab !== 'jackett') {
-      tab = 'jackett';
-      rememberView();
-    }
-    render();
-  });
+  // кнопка рядом с полем: в Jackett ищет полный запрос, в TorrServer и Sites — название
+  pick(shell, '.tjx-search-btn').addEventListener('click', () => searchNow());
 
   // Clipboard API работает только в secure context; запасной путь — execCommand
   const copyText = async (text: string): Promise<boolean> => {
@@ -549,8 +611,28 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   shell.querySelectorAll<HTMLButtonElement>('.tjx-tab').forEach((button) => {
     button.addEventListener('click', () => {
-      if (tab === button.dataset.tab) return;
-      tab = button.dataset.tab as Tab;
+      const next = button.dataset.tab as Tab;
+      if (tab === next) return;
+
+      // правка названия на TorrServer/Sites — новый alias карточки
+      if (tab !== 'jackett') adoptAlias(input.value);
+
+      // «только название», включённое нами на Sites, не должно менять запрос Jackett
+      if (tab === 'sites' && autoTitleScope) {
+        setScope('full');
+        autoTitleScope = false;
+      }
+
+      tab = next;
+
+      // Sites ищет только название: тугл включается по умолчанию, пока его не трогали
+      if (tab === 'sites' && !scopeTouched) {
+        setScope('title');
+        autoTitleScope = true;
+      }
+
+      syncInput();
+      applyChrome();
       rememberView();
       render();
     });
@@ -1259,6 +1341,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     body.replaceChildren();
     count.textContent = '';
 
+    // показываем только торренты под название из поля; пусто — все
+    const needle = input.value.trim();
+
     loadTorrents((error, torrents) => {
       if (!isPanelOpen() || tab !== 'torrserver') return;
 
@@ -1278,20 +1363,24 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         return;
       }
 
-      if (!torrents.length) {
+      const visible = needle
+        ? torrents.filter((torrent) => matchesTitle(torrent, needle))
+        : torrents;
+
+      if (!visible.length) {
         const note = document.createElement('div');
         note.className = 'tjx-empty';
-        note.textContent = t('torrserver.empty');
+        note.textContent = t(needle ? 'torrserver.noMatches' : 'torrserver.empty');
         body.replaceChildren(note);
         setStatus('');
         return;
       }
 
       const fragment = document.createDocumentFragment();
-      for (const torrent of torrents) fragment.appendChild(torrentRow(torrent));
+      for (const torrent of visible) fragment.appendChild(torrentRow(torrent));
       body.replaceChildren(fragment);
       setStatus(t('status.done'), 'ok');
-      count.textContent = tp('count.torrents', torrents.length);
+      count.textContent = tp('count.torrents', visible.length);
     });
   }
 
@@ -1476,6 +1565,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     if (state.checkStatus) watchVisibleSites(list);
   }
 
+  applyChrome();
   render();
   input.focus();
 }
