@@ -45,6 +45,12 @@ export default {
   'settings.keyPlaceholder': 'Jackett → Настройки → API Key',
   'settings.hint':
     'Ключ хранится в localStorage этого браузера вместе с данными trakt.tv — на другие устройства и в скрипт он не попадает.',
+  'settings.torrserver': 'Адрес TorrServer',
+  'settings.torrserverHint':
+    'TorrServer хранит торренты и раздаёт их по HTTP. По умолчанию — локальный сервер; пустое поле выключает его функции.',
+  'settings.player': 'Плеер для Play',
+  'settings.playerHint':
+    'Play открывает ссылку mpv:// или vlc://. Программу по пути браузер запустить не может — привяжите плеер к схеме в системе.',
   'settings.traktKey': 'Ключ API Trakt',
   'settings.tmdbKey': 'Ключ API TMDB',
   'settings.keysHint':
@@ -94,5 +100,14 @@ export default {
   'error.noConnection': 'нет соединения с Jackett',
   'error.timeout': 'Jackett не ответил за 60 с',
   'error.empty': 'пустой ответ Jackett',
-  'error.notXml': 'Jackett вернул не XML'
+  'error.notXml': 'Jackett вернул не XML',
+
+  'error.torrserver.address': 'Не задан адрес TorrServer — укажите его в настройках',
+  'error.torrserver.noConnection': 'нет соединения с TorrServer',
+  'error.torrserver.timeout': 'TorrServer не ответил вовремя',
+  'error.torrserver.status': 'TorrServer ответил {status}',
+  'error.torrserver.json': 'TorrServer вернул не JSON',
+  'error.torrserver.shape': 'TorrServer вернул не список торрентов',
+  'error.torrserver.server': 'TorrServer: {message}',
+  'error.torrserver.link': 'пустая magnet- или torrent-ссылка'
 } satisfies Record<string, string>;

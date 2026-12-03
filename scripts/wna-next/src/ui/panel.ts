@@ -11,7 +11,9 @@ import {
   setTraktKey,
   setTmdbKey,
   setExcluded,
-  setCheckStatus
+  setCheckStatus,
+  setTorrserver,
+  setPlayer
 } from '../core/settings.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
 import { closeAllDropdowns, createDropdown } from './dropdown.ts';
@@ -857,6 +859,51 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     hint.textContent = t('settings.hint');
     form.appendChild(hint);
 
+    // TorrServer: адрес сервера и плеер для кнопки Play.
+    // Плеер выбирается здесь, а программу по схеме запускает ОС.
+    form.appendChild(
+      field(
+        t('settings.torrserver'),
+        'torrserver',
+        'text',
+        state.torrserver,
+        'http://127.0.0.1:8090'
+      )
+    );
+
+    let playerValue = state.player;
+    const playerWrap = document.createElement('div');
+    playerWrap.className = 'tjx-field tjx-field-player';
+
+    const playerCaption = document.createElement('span');
+    playerCaption.textContent = t('settings.player');
+
+    const playerPick = createDropdown({
+      name: 'player',
+      ariaLabel: t('settings.player'),
+      options: [
+        { value: 'mpv', label: 'mpv' },
+        { value: 'vlc', label: 'VLC' }
+      ],
+      value: playerValue,
+      onChange: (kind) => {
+        playerValue = kind === 'vlc' ? 'vlc' : 'mpv';
+      }
+    });
+
+    playerWrap.append(playerCaption, playerPick.element);
+    form.appendChild(playerWrap);
+
+    const torrHint = document.createElement('p');
+    torrHint.className = 'tjx-hint';
+    torrHint.textContent = t('settings.torrserverHint');
+    form.appendChild(torrHint);
+
+    const playerHint = document.createElement('p');
+    playerHint.className = 'tjx-hint';
+    playerHint.textContent = t('settings.playerHint');
+    form.appendChild(playerHint);
+
     const actions = document.createElement('div');
     actions.className = 'tjx-settings-actions';
 
@@ -889,6 +936,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTmdbKey(controls.tmdbKey.value);
       setExcluded(multiSelection());
       setCheckStatus(checkOn);
+      setTorrserver(controls.torrserver.value);
+      setPlayer(playerValue);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();

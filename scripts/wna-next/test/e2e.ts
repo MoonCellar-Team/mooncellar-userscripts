@@ -431,12 +431,16 @@ const server = createServer((request, response) => {
         traktKeyType: form.elements.traktKey.type,
         tmdbKey: form.elements.tmdbKey.value,
         tmdbKeyType: form.elements.tmdbKey.type,
+        torrserver: form.elements.torrserver.value,
+        player: document.querySelector('.tjx-dd[data-name="player"]').dataset.value,
         langSelect: document.querySelector('.tjx-dd[data-name="lang"]').dataset.value
       };
 
       // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
       await pickIn(document.querySelector('.tjx-dd[data-name="lang"]'), 'Русский');
+      await pickIn(document.querySelector('.tjx-dd[data-name="player"]'), 'VLC');
       form.elements.key.value = 'NEWKEY2';
+      form.elements.torrserver.value = 'http://torr:9000';
       form.elements.traktKey.value = 'TRAKT2';
       form.elements.tmdbKey.value = '';
       form.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -446,6 +450,8 @@ const server = createServer((request, response) => {
       settings.savedBase = localStorage.getItem('wna-next:base');
       settings.savedTrakt = localStorage.getItem('wna-next:traktKey');
       settings.savedTmdb = localStorage.getItem('wna-next:tmdbKey');
+      settings.savedTorrserver = localStorage.getItem('wna-next:torrserver');
+      settings.savedPlayer = localStorage.getItem('wna-next:player');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
       settings.ruUi = document.querySelector('.tjx-block').innerText;
       settings.lang = localStorage.getItem('wna-next:lang');
@@ -816,6 +822,19 @@ if (!match || !match[1].trim()) {
   check(/Jackett address/.test(result.settings.enUi), 'до переключения форма не на английском');
   check(!/Адрес Jackett/.test(result.settings.enUi), 'до переключения форма уже на русском');
   check(result.settings.lang === 'ru', 'язык не сохранился — ' + result.settings.lang);
+  check(
+    result.settings.torrserver === 'http://127.0.0.1:8090',
+    'настройки: адрес TorrServer по умолчанию — ' + result.settings.torrserver
+  );
+  check(result.settings.player === 'mpv', 'настройки: плеер по умолчанию — ' + result.settings.player);
+  check(
+    result.settings.savedTorrserver === 'http://torr:9000',
+    'настройки: адрес TorrServer не сохранился — ' + result.settings.savedTorrserver
+  );
+  check(
+    result.settings.savedPlayer === 'vlc',
+    'настройки: плеер не сохранился — ' + result.settings.savedPlayer
+  );
   check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
   check(/сайтов/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
   check(
