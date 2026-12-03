@@ -1159,8 +1159,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const actions = document.createElement('div');
     actions.className = 'tjx-actions';
 
-    // по умолчанию — самый крупный видеофайл; индекс можно сменить дропдауном
-    let fileId = videoFile(torrent.files)?.id ?? 0;
+    // по умолчанию — самый крупный видеофайл; индекс можно сменить дропдауном.
+    // Файлов может не быть вовсе (статус без данных) — тогда первый: сервер
+    // всё равно приводит индекс к 1 у однофайлового торрента.
+    let fileId = videoFile(torrent.files)?.id ?? 1;
     const link = (): string => playUrl(torrent.hash, fileId, state.torrserver);
 
     const play = document.createElement('button');

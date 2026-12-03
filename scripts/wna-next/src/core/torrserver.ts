@@ -123,15 +123,37 @@ function integer(source: Record<string, unknown>, names: string[]): number | nul
   return null;
 }
 
+/**
+ * Файлы торрента. Свежий статус отдаёт `file_stats`, а сохранённый в базе
+ * торрент — только `data` (JSON-строка `{"TorrServer":{"Files":[{"id":1,…}]}}`).
+ * Без второго поля у торрента из базы был бы неизвестный индекс файла, и
+ * `/play/{hash}/0` возвращал бы пустой ответ.
+ */
 function filesOf(source: Record<string, unknown>): TorrFile[] {
   const raw = source.file_stats ?? source.fileStats ?? source.FileStats;
-  if (!Array.isArray(raw)) return [];
+  const list = Array.isArray(raw) && raw.length ? raw : dataFiles(source);
 
-  return raw.filter(isRecord).map((item, index) => ({
+  return list.filter(isRecord).map((item, index) => ({
     id: integer(item, ['id', 'Id']) ?? index + 1,
     path: text(item, ['path', 'Path']),
     length: count(item, ['length', 'Length'])
   }));
+}
+
+function dataFiles(source: Record<string, unknown>): unknown[] {
+  let data = source.data ?? source.Data;
+
+  if (typeof data === 'string') {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      return [];
+    }
+  }
+
+  if (!isRecord(data)) return [];
+  const server = isRecord(data.TorrServer) ? data.TorrServer : data;
+  return Array.isArray(server.Files) ? server.Files : [];
 }
 
 function torrentOf(item: Record<string, unknown>): Torrent {

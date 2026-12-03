@@ -238,6 +238,31 @@ test('launchUrl: схема плеера из настроек', () => {
   assert.equal(torr.launchUrl('unknown', 'http://h'), 'mpv://http://h');
 });
 
+test('parseTorrents: файлы из data, когда file_stats нет', () => {
+  const data = JSON.stringify({
+    TorrServer: {
+      Files: [
+        { id: 1, path: 'Dogma/S01E01.mkv', length: 900 },
+        { id: 2, path: 'Dogma/S01E02.mkv', length: 1200 }
+      ]
+    }
+  });
+  const [torrent] = torr.parseTorrents([{ hash: 'abc', title: 'Dogma', data }]);
+
+  assert.deepEqual(
+    torrent.files.map((file) => file.id),
+    [1, 2]
+  );
+  assert.equal(torrent.files[1].length, 1200);
+  assert.equal(torr.videoFile(torrent.files)?.id, 2);
+});
+
+test('parseTorrents: битый data не роняет список', () => {
+  const [torrent] = torr.parseTorrents([{ hash: 'abc', data: '{oops' }]);
+
+  assert.deepEqual(torrent.files, []);
+});
+
 test('parseTorrents: id первого файла — ноль, а не подмена индексом', () => {
   const [torrent] = torr.parseTorrents([
     {
