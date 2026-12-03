@@ -637,6 +637,7 @@ const server = createServer((request, response) => {
         count: document.querySelector('.tjx-count').textContent,
         status: document.querySelector('.tjx-status').textContent,
         files: 0,
+        fileLabels: [],
         played: '',
         copied: '',
         saved: [],
@@ -664,6 +665,7 @@ const server = createServer((request, response) => {
         await wait(60);
         const options = [...document.querySelectorAll('.tjx-dd__list[data-name="file"] .tjx-dd__option')];
         torrents.files = options.length;
+        torrents.fileLabels = options.map((option) => option.textContent || '');
         if (options[0]) options[0].click();
         await wait(80);
         torrentsRow.querySelector('.tjx-act-dl').click();
@@ -979,6 +981,11 @@ if (!match || !match[1].trim()) {
   check(result.torrents.count === '2 торрента', 'счётчик торрентов: ' + result.torrents.count);
   check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);
   check(result.torrents.files === 3, 'файлов в выборе: ' + result.torrents.files);
+  check(
+    result.torrents.fileLabels.every((label: string) => !label.includes('/') && !label.includes('\\')) &&
+      /^Mobland\.S02E08\.1080p\.mkv/.test(result.torrents.fileLabels[0] || ''),
+    'в списке файлов только имена: ' + JSON.stringify(result.torrents.fileLabels)
+  );
   check(
     result.torrents.played === 'vlc://http://torr:9000/play/aaa111/1',
     'Play открыл: ' + result.torrents.played

@@ -318,3 +318,9 @@ test('saveFile: без GM_download возвращает false', () => {
   assert.equal(called, false);
 });
 
+test('fileName: только последний сегмент пути', () => {
+  assert.equal(torr.fileName('Show/S01/E01.mkv'), 'E01.mkv');
+  assert.equal(torr.fileName('Show\\S02\\E02.mkv'), 'E02.mkv');
+  assert.equal(torr.fileName('E03.mkv'), 'E03.mkv');
+  assert.equal(torr.fileName(''), '');
+});

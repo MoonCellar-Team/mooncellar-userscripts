@@ -33,6 +33,7 @@ import type { JackettRelease } from '../core/jackett.ts';
 import {
   addTorrent,
   downloadName,
+  fileName,
   launchUrl,
   loadTorrents,
   playUrl,
@@ -1226,9 +1227,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         name: 'file',
         ariaLabel: t('torrserver.file'),
         value: String(fileId),
+        // в списке — только имя файла: полный путь с папками раздачи не
+        // помещается и обрезается у всех пунктов одинаково
         options: torrent.files.map((file) => ({
           value: String(file.id),
-          label: file.path + ' · ' + formatSize(file.length)
+          label: fileName(file.path) + ' · ' + formatSize(file.length)
         })),
         onChange: (next) => {
           fileId = Number(next);

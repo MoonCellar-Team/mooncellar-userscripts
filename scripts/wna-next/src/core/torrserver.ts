@@ -83,14 +83,18 @@ export function videoFile(files: TorrFile[]): TorrFile | null {
   return best;
 }
 
+/** Последний сегмент пути: в торренте файлы лежат в папках раздачи. */
+export function fileName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? '';
+}
+
 /**
  * Имя файла для сохранения: базовое имя выбранного файла торрента.
  * Путь из торрента приходит с папками — менеджер загрузок их не примет.
  */
 export function downloadName(torrent: Torrent, fileId: number): string {
   const file = torrent.files.find((item) => item.id === fileId);
-  const raw = file?.path ? file.path.split(/[\\/]/).pop() ?? '' : '';
-  const base = raw || `${torrent.title || torrent.name || 'torrent'}.mkv`;
+  const base = fileName(file?.path ?? '') || `${torrent.title || torrent.name || 'torrent'}.mkv`;
   const safe = base.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 180);
 
   return safe || 'torrent.mkv';
