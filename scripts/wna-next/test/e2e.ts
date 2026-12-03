@@ -128,8 +128,10 @@ const server = createServer((request, response) => {
     };
 
     window.__opened = [];
-    // TorrServer: ответ списка, добавления и сохранения файлов, без живого сервера
+    // TorrServer: ответ списка, добавления, удаления и сохранения файлов, без
+    // живого сервера
     window.__torrAdds = [];
+    window.__removed = [];
     window.__downloads = [];
     window.GM_download = (details) => {
       window.__downloads.push({ url: details.url, name: details.name });
@@ -185,6 +187,14 @@ const server = createServer((request, response) => {
         const payload = JSON.parse(opts.data || '{}');
         if (payload.action === 'add') {
           window.__torrAdds.push({ url: opts.url, payload });
+          setTimeout(() => opts.onload({ status: 200, responseText: '[]' }), 0);
+          return;
+        }
+        if (payload.action === 'rem') {
+          window.__removed.push({ url: opts.url, payload });
+          window.__torrents = window.__torrents.filter(
+            (torrent) => torrent.hash !== payload.hash
+          );
           setTimeout(() => opts.onload({ status: 200, responseText: '[]' }), 0);
           return;
         }
@@ -682,6 +692,11 @@ const server = createServer((request, response) => {
         progressBar: '',
         progressHidden: true,
         alias: '',
+        removeAsk: '',
+        removeSent: null,
+        removeToast: '',
+        removeRows: 0,
+        removeEmpty: false,
         found: { rows: 0, title: '', empty: false }
       };
 
@@ -750,6 +765,17 @@ const server = createServer((request, response) => {
       document.querySelector('.tjx-search-btn').click();
       await wait(700);
       torrents.alias = localStorage.getItem('wna-next:aliases') || '';
+
+      // удаление из TorrServer: первый клик только просит подтверждение
+      const removeBtn = document.querySelector('.tjx-act-remove');
+      removeBtn.click();
+      torrents.removeAsk = removeBtn.textContent;
+      removeBtn.click();
+      await wait(2600);
+      torrents.removeSent = (window.__removed || [])[0] || null;
+      torrents.removeToast = (document.querySelector('.tj-toast') || {}).textContent || '';
+      torrents.removeRows = document.querySelectorAll('.tjx-torrent').length;
+      torrents.removeEmpty = !!document.querySelector('.tjx-empty');
 
       // кнопка «в TorrServer» в результатах Jackett
       window.__step = 'torrserver-add';
@@ -1101,6 +1127,24 @@ if (!match || !match[1].trim()) {
       /пиры 11\/77/.test(result.torrents.refreshedMeta) &&
       /сиды 9/.test(result.torrents.refreshedMeta),
     'статус не обновился без перезахода во вкладку: ' + result.torrents.refreshedMeta
+  );
+  check(
+    result.torrents.removeAsk === 'Удалить?',
+    'удаление: первый клик не просит подтверждение — ' + result.torrents.removeAsk
+  );
+  check(
+    result.torrents.removeSent &&
+      result.torrents.removeSent.payload.action === 'rem' &&
+      result.torrents.removeSent.payload.hash === 'aaa111',
+    'удаление не ушло на сервер: ' + JSON.stringify(result.torrents.removeSent)
+  );
+  check(
+    result.torrents.removeToast === 'Удалено из TorrServer',
+    'удаление: toast — ' + result.torrents.removeToast
+  );
+  check(
+    result.torrents.removeRows === 0 && result.torrents.removeEmpty,
+    'удалённый торрент остался в списке: строк ' + result.torrents.removeRows
   );
   check(result.torrents.count === '1 торрент', 'счётчик торрентов: ' + result.torrents.count);
   check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);

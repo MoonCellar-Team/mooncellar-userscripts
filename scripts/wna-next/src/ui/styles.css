@@ -553,6 +553,20 @@ button.tjx-act:disabled {
   cursor: progress;
 }
 
+/* удаление: корзина в обычном состоянии, «Удалить?» — подтверждение */
+.tjx-act-remove {
+  color: var(--wna-muted);
+}
+
+.tjx-act-remove:hover,
+.tjx-act-remove.is-confirm {
+  color: var(--wna-negative);
+}
+
+.tjx-act-remove.is-confirm {
+  font-size: 12px;
+}
+
 .tjx-torrent-file {
   margin-top: 6px;
   max-width: 460px;

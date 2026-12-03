@@ -110,6 +110,10 @@ export default {
   'torrserver.downloaded': 'Downloaded {loaded}',
   'torrserver.copied': 'Download link copied',
   'torrserver.added': 'Added to TorrServer',
+  'torrserver.remove': 'Remove from TorrServer',
+  'torrserver.removeConfirm': 'Remove?',
+  'torrserver.removed': 'Removed from TorrServer',
+  'torrserver.removeFailed': 'Could not remove the torrent',
   'torrserver.saved': 'Saving file',
   'torrserver.downloadFailed': 'TorrServer did not start the download',
   'count.torrents.one': '{count} torrent',
@@ -140,5 +144,6 @@ export default {
   'error.torrserver.json': 'TorrServer returned non-JSON',
   'error.torrserver.shape': 'TorrServer returned no torrent list',
   'error.torrserver.server': 'TorrServer: {message}',
-  'error.torrserver.link': 'empty magnet or torrent link'
+  'error.torrserver.link': 'empty magnet or torrent link',
+  'error.torrserver.hash': 'empty torrent hash'
 } satisfies Record<string, string>;

@@ -40,6 +40,7 @@ import {
   loadTorrents,
   matchesTitle,
   playUrl,
+  removeTorrent,
   saveFile,
   videoFile
 } from '../core/torrserver.ts';
@@ -57,7 +58,7 @@ import {
 import { probeSite } from '../core/availability.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
-import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON } from './icons.ts';
+import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON } from './icons.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo-icon.png';
@@ -1403,7 +1404,57 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       }
     });
 
-    actions.append(play, copy, download);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'tjx-act tjx-act-remove';
+    remove.innerHTML = TRASH_ICON;
+
+    // удаление необратимо, поэтому два клика: второй — в течение 4 секунд
+    let removeTimer: number | null = null;
+    const resetRemove = (): void => {
+      if (removeTimer !== null) {
+        window.clearTimeout(removeTimer);
+        removeTimer = null;
+      }
+      remove.classList.remove('is-confirm');
+      remove.innerHTML = TRASH_ICON;
+      remove.title = t('torrserver.remove');
+      remove.setAttribute('aria-label', remove.title);
+      remove.disabled = false;
+    };
+    const askRemove = (): void => {
+      remove.classList.add('is-confirm');
+      remove.textContent = t('torrserver.removeConfirm');
+      remove.title = t('torrserver.removeConfirm');
+      remove.setAttribute('aria-label', remove.title);
+      removeTimer = window.setTimeout(() => {
+        if (remove.isConnected) resetRemove();
+      }, 4000);
+    };
+
+    resetRemove();
+    remove.addEventListener('click', () => {
+      if (!remove.classList.contains('is-confirm')) {
+        askRemove();
+        return;
+      }
+
+      resetRemove();
+      remove.disabled = true;
+      removeTorrent(torrent.hash, (error) => {
+        if (error) {
+          if (!remove.isConnected) return;
+          resetRemove();
+          toast(t('torrserver.removeFailed'));
+          return;
+        }
+
+        toast(t('torrserver.removed'));
+        refreshTorrents(true);
+      });
+    });
+
+    actions.append(play, copy, download, remove);
     row.append(main, actions);
 
     // у торрента из нескольких файлов выбираем, что открывать

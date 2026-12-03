@@ -468,3 +468,34 @@ export function addTorrent(
     options
   );
 }
+
+/**
+ * Убирает раздачу с сервера (`rem`): она пропадает из списка TorrServer;
+ * файлы, уже сохранённые в браузере, остаются. API требует хеш раздачи.
+ */
+export function removeTorrent(
+  hash: unknown,
+  callback: (error: Error | null) => void,
+  options: { timeout?: number } = {}
+): void {
+  const target = String(hash || '').trim();
+  if (!target) {
+    callback(failure('empty torrent hash', 'error.torrserver.hash'));
+    return;
+  }
+
+  request(
+    'rem',
+    { hash: target },
+    (error, body) => {
+      if (error) {
+        callback(error);
+        return;
+      }
+
+      const message = serverMessage(body);
+      callback(message ? failure(message, 'error.torrserver.server') : null);
+    },
+    options
+  );
+}

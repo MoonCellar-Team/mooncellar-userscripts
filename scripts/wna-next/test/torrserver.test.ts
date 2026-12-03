@@ -226,6 +226,42 @@ test('addTorrent: ответ сервера с error', async () => {
   assert.equal(error?.message, 'already added');
 });
 
+test('removeTorrent: POST /torrents с action=rem и хешем', async () => {
+  reset();
+  settings.setTorrserver('http://torr:8090');
+
+  const error = await new Promise<CodedError | null>((resolve) => {
+    torr.removeTorrent(' abc ', resolve);
+  });
+
+  assert.equal(error, null);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].data), { action: 'rem', hash: 'abc' });
+});
+
+test('removeTorrent: пустой хеш не ходит в сеть', async () => {
+  reset();
+
+  const error = await new Promise<CodedError | null>((resolve) => {
+    torr.removeTorrent('   ', resolve);
+  });
+
+  assert.equal(codeOf(error), 'error.torrserver.hash');
+  assert.equal(calls.length, 0);
+});
+
+test('removeTorrent: ответ сервера с error', async () => {
+  reset();
+  reply = () => ({ status: 200, body: JSON.stringify({ error: 'not found' }) });
+
+  const error = await new Promise<CodedError | null>((resolve) => {
+    torr.removeTorrent('abc', resolve);
+  });
+
+  assert.equal(codeOf(error), 'error.torrserver.server');
+  assert.equal(error?.message, 'not found');
+});
+
 test('videoFile: самый крупный видеофайл, без видео — самый крупный файл', () => {
   const files = [
     { id: 0, path: 'Show.S01E01.mkv', length: 400 },
