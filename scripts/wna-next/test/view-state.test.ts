@@ -82,3 +82,12 @@ test('карта не растёт бесконечно: давние назва
   assert.equal(views.loadView('show:item-0'), null);
   assert.deepEqual(views.loadView('show:item-204'), view);
 });
+
+test('вкладка TorrServer тоже запоминается', () => {
+  views.saveView('show:torr', {
+    tab: 'torrserver',
+    filters: { lang: 'all', section: 'all', cat: 'all', go: 'all' }
+  });
+
+  assert.equal(views.loadView('show:torr')?.tab, 'torrserver');
+});

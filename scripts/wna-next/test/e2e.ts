@@ -128,6 +128,31 @@ const server = createServer((request, response) => {
     };
 
     window.__opened = [];
+    // TorrServer: ответ списка и записанные добавления, без живого сервера
+    window.__torrAdds = [];
+    window.__torrents = [
+      {
+        hash: 'aaa111',
+        name: 'Mobland S02',
+        title: 'Mobland S02 1080p',
+        stat: 3,
+        stat_string: '100.0%',
+        torrent_size: 2000000000,
+        file_stats: [
+          { id: 0, path: 'Mobland.S02E08.1080p.mkv', length: 1700000000 },
+          { id: 1, path: 'Mobland.S02E09.1080p.mkv', length: 1800000000 },
+          { id: 2, path: 'readme.nfo', length: 1000 }
+        ]
+      },
+      {
+        hash: 'bbb222',
+        title: 'Dune 2021',
+        stat: 0,
+        stat_string: 'Stopped',
+        torrent_size: 900000000,
+        file_stats: [{ id: 0, path: 'Dune.mkv', length: 800000000 }]
+      }
+    ];
     // window.open может быть не переопределяемым — запись не должна ронять стабы
     try {
       window.open = (url) => {
@@ -139,6 +164,21 @@ const server = createServer((request, response) => {
     }
 
     window.GM_xmlhttpRequest = (opts) => {
+      // TorrServer: список и добавление
+      if (opts.url.includes('/torrents')) {
+        const payload = JSON.parse(opts.data || '{}');
+        if (payload.action === 'add') {
+          window.__torrAdds.push({ url: opts.url, payload });
+          setTimeout(() => opts.onload({ status: 200, responseText: '[]' }), 0);
+          return;
+        }
+        setTimeout(
+          () => opts.onload({ status: 200, responseText: JSON.stringify(window.__torrents) }),
+          0
+        );
+        return;
+      }
+
       // запросы к самим сайтам (проверка доступности) — без сети
       const external =
         !opts.url.includes('/api/v2.0/') &&
@@ -562,6 +602,59 @@ const server = createServer((request, response) => {
         names: [...document.querySelectorAll('.tjx-site')].map((row) => row.textContent)
       };
 
+      // TorrServer: вкладка со списком и действия над торрентом
+      window.__step = 'torrserver';
+      document.querySelector('.tjx-tab[data-tab="torrserver"]').click();
+      await wait(400);
+      const torrentsRow = document.querySelector('.tjx-torrent');
+      const torrents = {
+        tab: document.querySelector('.tjx-block').dataset.tab,
+        rows: document.querySelectorAll('.tjx-torrent').length,
+        title: torrentsRow ? torrentsRow.querySelector('.tjx-title').textContent : '',
+        meta: torrentsRow ? torrentsRow.querySelector('.tjx-meta').textContent : '',
+        count: document.querySelector('.tjx-count').textContent,
+        status: document.querySelector('.tjx-status').textContent,
+        files: 0,
+        played: '',
+        copied: '',
+        download: '',
+        downloadAfter: ''
+      };
+
+      // файл по умолчанию — самый крупный видеофайл (id 1), плеер — VLC
+      torrentsRow.querySelector('.tjx-act-play').click();
+      await wait(50);
+      torrents.played = (window.__opened || []).slice(-1)[0] || '';
+
+      torrentsRow.querySelector('.tjx-act-copy').click();
+      await wait(80);
+      torrents.copied = copied[1] || '';
+
+      torrents.download = torrentsRow.querySelector('.tjx-act-dl').href;
+
+      // у торрента из нескольких файлов выбор меняет ссылку
+      const fileHost = torrentsRow.querySelector('.tjx-torrent-file .tjx-dd');
+      if (fileHost) {
+        fileHost.querySelector('.tjx-dd__button').click();
+        await wait(60);
+        const options = [...document.querySelectorAll('.tjx-dd__list[data-name="file"] .tjx-dd__option')];
+        torrents.files = options.length;
+        if (options[0]) options[0].click();
+        await wait(80);
+        torrents.downloadAfter = torrentsRow.querySelector('.tjx-act-dl').href;
+      }
+
+      // кнопка «в TorrServer» в результатах Jackett
+      window.__step = 'torrserver-add';
+      document.querySelector('.tjx-tab[data-tab="jackett"]').click();
+      await wait(700);
+      document.querySelector('.tjx-act-send').click();
+      await wait(150);
+      const add = {
+        toast: (document.querySelector('.tj-toast') || {}).textContent || '',
+        sent: (window.__torrAdds || [])[0] || null
+      };
+
       // Trakt недоступен: список названий собирается из одного TMDB
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -595,6 +688,8 @@ const server = createServer((request, response) => {
         restored,
         siteOpen,
         settings,
+        torrents,
+        add,
         panel: !!panel
       });
     })().catch((error) => {
@@ -840,6 +935,46 @@ if (!match || !match[1].trim()) {
   check(
     result.settings.backToSites === result.sites.total,
     'настройки: не вернулись на вкладку — ' + result.settings.backToSites
+  );
+
+  check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
+  check(result.torrents.rows === 2, 'торрентов в списке: ' + result.torrents.rows);
+  check(
+    result.torrents.title === 'Mobland S02 1080p',
+    'название торрента: ' + result.torrents.title
+  );
+  check(/100\.0%/.test(result.torrents.meta), 'прогресс торрента: ' + result.torrents.meta);
+  check(/файлов: 3/.test(result.torrents.meta), 'число файлов в мете: ' + result.torrents.meta);
+  check(result.torrents.count === '2 торрента', 'счётчик торрентов: ' + result.torrents.count);
+  check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);
+  check(result.torrents.files === 3, 'файлов в выборе: ' + result.torrents.files);
+  check(
+    result.torrents.played === 'vlc://http://torr:9000/play/aaa111/1',
+    'Play открыл: ' + result.torrents.played
+  );
+  check(
+    result.torrents.copied === 'http://torr:9000/play/aaa111/1',
+    'скопирована ссылка: ' + result.torrents.copied
+  );
+  check(
+    result.torrents.download === 'http://torr:9000/play/aaa111/1',
+    'ссылка на скачивание: ' + result.torrents.download
+  );
+  check(
+    result.torrents.downloadAfter === 'http://torr:9000/play/aaa111/0',
+    'выбор файла не сменил ссылку: ' + result.torrents.downloadAfter
+  );
+  check(
+    result.add.sent &&
+      result.add.sent.payload.action === 'add' &&
+      result.add.sent.payload.link === 'magnet:?xt=urn:btih:aaa' &&
+      result.add.sent.payload.title === 'Mobland S02E08 1080p WEB-DL' &&
+      result.add.sent.payload.save_to_db === true,
+    'в TorrServer ушло: ' + JSON.stringify(result.add.sent && result.add.sent.payload)
+  );
+  check(
+    result.add.toast === 'Добавлено в TorrServer',
+    'тост добавления: ' + result.add.toast
   );
 }
 
