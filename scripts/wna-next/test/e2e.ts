@@ -150,6 +150,10 @@ const server = createServer((request, response) => {
         torrent_size: 2000000000,
         loaded_size: 1000000000,
         download_speed: 3145728,
+        upload_speed: 65536,
+        active_peers: 7,
+        total_peers: 42,
+        connected_seeders: 5,
         file_stats: [
           { id: 1, path: 'Mobland.S02E08.1080p.mkv', length: 1700000000 },
           { id: 2, path: 'Mobland.S02E09.1080p.mkv', length: 1800000000 },
@@ -664,6 +668,7 @@ const server = createServer((request, response) => {
         rows: document.querySelectorAll('.tjx-torrent').length,
         title: torrentsRow ? torrentsRow.querySelector('.tjx-title').textContent : '',
         meta: torrentsRow ? torrentsRow.querySelector('.tjx-meta').textContent : '',
+        refreshedMeta: '',
         count: document.querySelector('.tjx-count').textContent,
         status: document.querySelector('.tjx-status').textContent,
         files: 0,
@@ -679,6 +684,17 @@ const server = createServer((request, response) => {
         alias: '',
         found: { rows: 0, title: '', empty: false }
       };
+
+      // фон обновляет статус, скорость и пиры без перезахода во вкладку
+      window.__torrents[0].stat_string = '55.0%';
+      window.__torrents[0].loaded_size = 1234567890;
+      window.__torrents[0].download_speed = 7340032;
+      window.__torrents[0].active_peers = 11;
+      window.__torrents[0].total_peers = 77;
+      window.__torrents[0].connected_seeders = 9;
+      await wait(2600);
+      torrents.refreshedMeta =
+        document.querySelector('.tjx-torrent .tjx-meta')?.textContent || '';
 
       // файл по умолчанию — самый крупный видеофайл (id 2), плеер — VLC
       torrentsRow.querySelector('.tjx-act-play').click();
@@ -1072,8 +1088,19 @@ if (!match || !match[1].trim()) {
   check(/100\.0%/.test(result.torrents.meta), 'прогресс торрента: ' + result.torrents.meta);
   check(/файлов: 3/.test(result.torrents.meta), 'число файлов в мете: ' + result.torrents.meta);
   check(
-    /в кэше 954 MB/.test(result.torrents.meta) && /скорость 3\.0 MB\/s/.test(result.torrents.meta),
-    'кэш и скорость в мете: ' + result.torrents.meta
+    /в кэше 954 MB/.test(result.torrents.meta) &&
+      /↓ 3\.0 MB\/s/.test(result.torrents.meta) &&
+      /↑ 64\.0 KB\/s/.test(result.torrents.meta) &&
+      /пиры 7\/42/.test(result.torrents.meta) &&
+      /сиды 5/.test(result.torrents.meta),
+    'кэш, скорости и пиры в мете: ' + result.torrents.meta
+  );
+  check(
+    /55\.0%/.test(result.torrents.refreshedMeta) &&
+      /↓ 7\.0 MB\/s/.test(result.torrents.refreshedMeta) &&
+      /пиры 11\/77/.test(result.torrents.refreshedMeta) &&
+      /сиды 9/.test(result.torrents.refreshedMeta),
+    'статус не обновился без перезахода во вкладку: ' + result.torrents.refreshedMeta
   );
   check(result.torrents.count === '1 торрент', 'счётчик торрентов: ' + result.torrents.count);
   check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);

@@ -43,6 +43,13 @@ export interface Torrent {
   loaded: number;
   /** Скорость скачивания в байтах в секунду; 0 — торрент не качается. */
   speed: number;
+  /** Скорость отдачи в байтах в секунду; 0 — ничего не отдаётся. */
+  upload: number;
+  /** Пиры, с которыми идёт обмен, и все найденные пиры. */
+  activePeers: number;
+  peers: number;
+  /** Подключённые сиды: сервер отдаёт только их число. */
+  seeds: number;
   files: TorrFile[];
 }
 
@@ -269,6 +276,10 @@ function torrentOf(item: Record<string, unknown>): Torrent {
     // сервер отдаёт кэш и скорость только у работающего торрента
     loaded: count(item, ['loaded_size', 'loadedSize', 'LoadedSize']),
     speed: count(item, ['download_speed', 'downloadSpeed', 'DownloadSpeed']),
+    upload: count(item, ['upload_speed', 'uploadSpeed', 'UploadSpeed']),
+    activePeers: count(item, ['active_peers', 'activePeers', 'ActivePeers']),
+    peers: count(item, ['total_peers', 'totalPeers', 'TotalPeers']),
+    seeds: count(item, ['connected_seeders', 'connectedSeeders', 'ConnectedSeeders']),
     files: filesOf(item)
   };
 }

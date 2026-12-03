@@ -84,6 +84,10 @@ test('parseTorrents: читает массив и snake_case поля', () => {
       size: 2048,
       loaded: 0,
       speed: 0,
+      upload: 0,
+      activePeers: 0,
+      peers: 0,
+      seeds: 0,
       files: [
         { id: 1, path: 'Show/01.mkv', length: 2000 },
         { id: 2, path: 'readme.txt', length: 48 }
@@ -248,14 +252,18 @@ test('launchUrl: адрес плеера percent-encoded, схема из нас
   assert.equal(decodeURIComponent('mpv://http%3A%2F%2Fh%2Fplay%2Fa%2F1'.slice(6)), 'http://h/play/a/1');
 });
 
-test('parseTorrents: кэш и скорость работающего торрента', () => {
+test('parseTorrents: кэш, скорость и пиры работающего торрента', () => {
   const [torrent] = torr.parseTorrents([
     {
       hash: 'abc',
       stat: 3,
       loaded_size: 20955136,
       torrent_size: 24906543111,
-      download_speed: 3098235.69
+      download_speed: 3098235.69,
+      upload_speed: 1549117.84,
+      active_peers: 13,
+      total_peers: 427,
+      connected_seeders: 13
     }
   ]);
 
@@ -263,13 +271,21 @@ test('parseTorrents: кэш и скорость работающего торр�
   assert.equal(torrent.loaded, 20955136);
   assert.equal(torrent.size, 24906543111);
   assert.equal(torrent.speed, 3098235.69);
+  assert.equal(torrent.upload, 1549117.84);
+  assert.equal(torrent.activePeers, 13);
+  assert.equal(torrent.peers, 427);
+  assert.equal(torrent.seeds, 13);
 });
 
-test('parseTorrents: без полей кэша кэш и скорость нулевые', () => {
+test('parseTorrents: без полей кэша, скорости и пиров — нули', () => {
   const [torrent] = torr.parseTorrents([{ hash: 'abc', stat: 5 }]);
 
   assert.equal(torrent.loaded, 0);
   assert.equal(torrent.speed, 0);
+  assert.equal(torrent.upload, 0);
+  assert.equal(torrent.activePeers, 0);
+  assert.equal(torrent.peers, 0);
+  assert.equal(torrent.seeds, 0);
 });
 
 test('parseTorrents: файлы из data, когда file_stats нет', () => {
@@ -385,6 +401,10 @@ test('matchesTitle: каждое слово названия ищется в з�
     size: 10,
     loaded: 0,
     speed: 0,
+    upload: 0,
+    activePeers: 0,
+    peers: 0,
+    seeds: 0,
     files: []
   } satisfies Torrent;
 
@@ -406,6 +426,10 @@ test('matchesTitle: знаки препинания в названии не м�
     size: 10,
     loaded: 0,
     speed: 0,
+    upload: 0,
+    activePeers: 0,
+    peers: 0,
+    seeds: 0,
     files: []
   } satisfies Torrent;
 

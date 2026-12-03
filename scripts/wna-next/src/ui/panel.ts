@@ -82,6 +82,16 @@ const GO_FILTERS = ['search', 'home'] as const;
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
+/** Как часто обновлять список TorrServer, пока открыта его вкладка. */
+const TORRENT_REFRESH_MS = 2000;
+let torrentTimer: number | null = null;
+
+function stopTorrentTimer(): void {
+  if (torrentTimer === null) return;
+  window.clearInterval(torrentTimer);
+  torrentTimer = null;
+}
+
 /** Значение фильтра из localStorage: неизвестное после обновления базы — «все». */
 function knownFilter(value: string, values: readonly string[]): string {
   return value === 'all' || values.includes(value) ? value : 'all';
@@ -100,6 +110,7 @@ export function isPanelOpen(): boolean {
 
 export function closePanel(): void {
   closeAllDropdowns();
+  stopTorrentTimer();
 
   const element = document.getElementById(PANEL_ID);
   if (element) element.remove();
@@ -666,6 +677,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   function setTab(next: Tab): void {
     tab = next;
+    stopTorrentTimer();
     closeOpts();
     block.dataset.tab = next;
     shell.querySelectorAll<HTMLElement>('.tjx-tab').forEach((button) => {
@@ -1227,6 +1239,36 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return code ? t(code) : error.message;
   }
 
+  /** Скорость в секунду; у остановленного торрента — честный ноль, а не «—». */
+  function speedText(value: number): string {
+    return (value > 0 ? formatSize(value) : '0 B') + '/s';
+  }
+
+  /** Торрент получает данные или раздаёт — только у него есть скорость и пиры. */
+  function isLive(torrent: Torrent): boolean {
+    return torrent.stat >= 1 && torrent.stat <= 3;
+  }
+
+  /** Строка меты: прогресс, размер, файлы, кэш, скорости и пиры/сиды. */
+  function torrentMeta(torrent: Torrent): string {
+    const parts: string[] = [];
+    if (torrent.statString) parts.push(torrent.statString);
+    parts.push(formatSize(torrent.size));
+    parts.push(t('torrserver.files', { count: torrent.files.length }));
+    if (torrent.loaded) parts.push(t('torrserver.cache', { size: formatSize(torrent.loaded) }));
+
+    if (isLive(torrent)) {
+      parts.push(t('torrserver.speed', { speed: speedText(torrent.speed) }));
+      parts.push(t('torrserver.uploadSpeed', { speed: speedText(torrent.upload) }));
+      parts.push(
+        t('torrserver.peers', { active: String(torrent.activePeers), total: String(torrent.peers) })
+      );
+      parts.push(t('torrserver.seeds', { count: String(torrent.seeds) }));
+    }
+
+    return parts.join(' · ');
+  }
+
   /**
    * Строка торрента: Play (схема плеера), копирование и скачивание открывают
    * один и тот же адрес `/play/{hash}/{fileId}` — TorrServer отдаёт по нему
@@ -1235,6 +1277,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   function torrentRow(torrent: Torrent): HTMLElement {
     const row = document.createElement('div');
     row.className = 'tjx-row tjx-torrent';
+    row.dataset.hash = torrent.hash;
 
     const main = document.createElement('div');
     main.className = 'tjx-row-main';
@@ -1246,13 +1289,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     const meta = document.createElement('div');
     meta.className = 'tjx-meta';
-    const parts: string[] = [];
-    if (torrent.statString) parts.push(torrent.statString);
-    parts.push(formatSize(torrent.size));
-    parts.push(t('torrserver.files', { count: torrent.files.length }));
-    if (torrent.loaded) parts.push(t('torrserver.cache', { size: formatSize(torrent.loaded) }));
-    if (torrent.speed) parts.push(t('torrserver.speed', { speed: formatSize(torrent.speed) + '/s' }));
-    meta.textContent = parts.join(' · ');
+    meta.textContent = torrentMeta(torrent);
 
     // ход скачивания: заполняется по onprogress менеджера загрузок
     const tracker = document.createElement('div');
@@ -1395,28 +1432,68 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return row;
   }
 
-  function renderTorrserver(): void {
-    if (!state.torrserver) {
+  /** Список уже показан: следующие ответы обновляют только меты строк. */
+  function showTorrents(torrents: Torrent[], quiet: boolean): void {
+    // показываем только торренты под название из поля; пусто — все
+    const needle = input.value.trim();
+    const visible = needle
+      ? torrents.filter((torrent) => matchesTitle(torrent, needle))
+      : torrents;
+
+    if (!visible.length) {
       const note = document.createElement('div');
       note.className = 'tjx-empty';
-      note.textContent = t('torrserver.disabled');
+      note.textContent = t(needle ? 'torrserver.noMatches' : 'torrserver.empty');
       body.replaceChildren(note);
-      count.textContent = '';
       setStatus('');
+      count.textContent = '';
       return;
     }
 
-    setStatus(t('torrserver.loading'), 'busy');
-    body.replaceChildren();
-    count.textContent = '';
+    const rows = Array.from(body.querySelectorAll<HTMLElement>('.tjx-torrent'));
+    const keys = visible.map((torrent) => torrent.hash || torrent.name);
+    const sameRows =
+      quiet &&
+      rows.length === visible.length &&
+      rows.every((row, index) => row.dataset.hash === keys[index]);
 
-    // показываем только торренты под название из поля; пусто — все
-    const needle = input.value.trim();
+    if (sameRows) {
+      rows.forEach((row, index) => {
+        const meta = row.querySelector('.tjx-meta');
+        if (meta) meta.textContent = torrentMeta(visible[index]);
+      });
+    } else {
+      const fragment = document.createDocumentFragment();
+      for (const torrent of visible) fragment.appendChild(torrentRow(torrent));
+      body.replaceChildren(fragment);
+    }
+
+    setStatus(t('status.done'), 'ok');
+    count.textContent = tp('count.torrents', visible.length);
+  }
+
+  let torrentBusy = false;
+
+  /** Перезагружает список; `quiet` — фоновое обновление без мигания. */
+  function refreshTorrents(quiet: boolean): void {
+    if (torrentBusy) return;
+    torrentBusy = true;
+
+    if (!quiet) {
+      setStatus(t('torrserver.loading'), 'busy');
+      body.replaceChildren();
+      count.textContent = '';
+    }
 
     loadTorrents((error, torrents) => {
+      torrentBusy = false;
       if (!isPanelOpen() || tab !== 'torrserver') return;
 
       if (error) {
+        // при фоновом обновлении оставляем последний список: сервер мог
+        // моргнуть, а показать ошибку вместо него — потерять данные
+        if (quiet) return;
+
         const note = document.createElement('div');
         note.className = 'tjx-empty';
         const text = document.createElement('div');
@@ -1432,25 +1509,41 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         return;
       }
 
-      const visible = needle
-        ? torrents.filter((torrent) => matchesTitle(torrent, needle))
-        : torrents;
+      showTorrents(torrents, quiet);
+      startTorrentTimer();
+    });
+  }
 
-      if (!visible.length) {
-        const note = document.createElement('div');
-        note.className = 'tjx-empty';
-        note.textContent = t(needle ? 'torrserver.noMatches' : 'torrserver.empty');
-        body.replaceChildren(note);
-        setStatus('');
+  /**
+   * Обновляет вкладку, пока она открыта: статус, скорость и пиры меняются на
+   * сервере сами, а вкладку не пересоздают. Скрытая вкладка браузера не
+   * опрашивается; при закрытии окна или уходе с вкладки таймер снимается.
+   */
+  function startTorrentTimer(): void {
+    stopTorrentTimer();
+    torrentTimer = window.setInterval(() => {
+      if (!isPanelOpen() || tab !== 'torrserver') {
+        stopTorrentTimer();
         return;
       }
+      if (document.hidden) return;
+      refreshTorrents(true);
+    }, TORRENT_REFRESH_MS);
+  }
 
-      const fragment = document.createDocumentFragment();
-      for (const torrent of visible) fragment.appendChild(torrentRow(torrent));
-      body.replaceChildren(fragment);
-      setStatus(t('status.done'), 'ok');
-      count.textContent = tp('count.torrents', visible.length);
-    });
+  function renderTorrserver(): void {
+    if (!state.torrserver) {
+      stopTorrentTimer();
+      const note = document.createElement('div');
+      note.className = 'tjx-empty';
+      note.textContent = t('torrserver.disabled');
+      body.replaceChildren(note);
+      count.textContent = '';
+      setStatus('');
+      return;
+    }
+
+    refreshTorrents(false);
   }
 
   // ---------- вкладка сайтов ----------
