@@ -1,5 +1,5 @@
 /**
- * Главное окно: две вкладки — Jackett и база сайтов.
+ * Главное окно: вкладки Jackett, TorrServer и база сайтов.
  *
  * Окно создаётся заново на каждый клик (вызывающая сторона гарантирует, что
  * старого нет) и убирает за собой обработчик Esc.
@@ -30,6 +30,8 @@ import {
   openDashboard
 } from '../core/jackett.ts';
 import type { JackettRelease } from '../core/jackett.ts';
+import { addTorrent, launchUrl, loadTorrents, playUrl, videoFile } from '../core/torrserver.ts';
+import type { Torrent } from '../core/torrserver.ts';
 import {
   ALL_SITES,
   SITE_LANGS,
@@ -49,7 +51,7 @@ import brandLogo from './logo.png';
 
 const PANEL_ID = 'tjx-panel';
 
-type Tab = 'jackett' | 'sites' | 'settings';
+type Tab = 'jackett' | 'torrserver' | 'sites' | 'settings';
 
 interface SiteButton extends HTMLButtonElement {
   checkSite?: () => void;
@@ -104,6 +106,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '  <div class="tjx-brand"><img class="tjx-brand-img" alt="MoonCellar" /></div>',
     '  <div class="tjx-tabs">',
     '    <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
+    '    <button class="tjx-tab" type="button" data-tab="torrserver">' +
+      t('tabs.torrserver') + '</button>',
     '    <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
     '    <button class="tjx-gear" type="button" title="' + t('common.settings') +
       '" aria-label="' + t('common.settings') + '">⚙</button>',
@@ -249,13 +253,20 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         go: knownFilter(savedView.filters.go, GO_FILTERS)
       }
     : { lang: 'all', section: 'all', cat: 'all', go: 'all' };
-  const rememberedTab: Tab = savedView && savedView.tab === 'sites' ? 'sites' : 'jackett';
+  const rememberedTab: Tab =
+    savedView && savedView.tab === 'torrserver'
+      ? 'torrserver'
+      : savedView && savedView.tab === 'sites'
+        ? 'sites'
+        : 'jackett';
   let tab: Tab =
-    initialTab === 'sites' || initialTab === 'jackett' ? initialTab : rememberedTab;
+    initialTab === 'sites' || initialTab === 'jackett' || initialTab === 'torrserver'
+      ? initialTab
+      : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
 
   const rememberView = (): void => {
-    if (tab !== 'jackett' && tab !== 'sites') return;
+    if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver') return;
     saveView(viewId, { tab, filters });
   };
 
@@ -568,6 +579,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     setTab(tab);
 
     if (tab === 'jackett') renderJackett();
+    else if (tab === 'torrserver') renderTorrserver();
     else if (tab === 'sites') renderSites();
     else renderSettings();
   }
@@ -1065,6 +1077,28 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         actions.appendChild(download);
       }
 
+      const link = item.magnet || item.download;
+      if (link) {
+        const send = document.createElement('button');
+        send.type = 'button';
+        send.className = 'tjx-act tjx-act-send';
+        send.textContent = '⇪';
+        send.title = t('item.toTorrserver');
+        send.setAttribute('aria-label', send.title);
+        send.addEventListener('click', () => {
+          send.disabled = true;
+          addTorrent(link, { title: item.title }, (error) => {
+            send.disabled = false;
+            if (error) {
+              toast(t('torrserver.error', { reason: torrError(error) }));
+              return;
+            }
+            toast(t('torrserver.added'));
+          });
+        });
+        actions.appendChild(send);
+      }
+
       actions.querySelectorAll('a').forEach((link) => {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
@@ -1080,6 +1114,157 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       shown.length < sorted.length
         ? t('count.showing', { shown: shown.length, total: sorted.length })
         : tp('count.releases', sorted.length);
+  }
+
+  // ---------- вкладка TorrServer ----------
+
+  /** Ошибка TorrServer: код переводится, остальное показываем как есть. */
+  function torrError(error: Error): string {
+    const code = (error as Error & { code?: string }).code;
+    return code ? t(code) : error.message;
+  }
+
+  /**
+   * Строка торрента: Play (схема плеера), копирование и скачивание открывают
+   * один и тот же адрес `/play/{hash}/{fileId}` — TorrServer отдаёт по нему
+   * и поток, и файл.
+   */
+  function torrentRow(torrent: Torrent): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'tjx-row tjx-torrent';
+
+    const main = document.createElement('div');
+    main.className = 'tjx-row-main';
+
+    const title = document.createElement('div');
+    title.className = 'tjx-title';
+    title.textContent = torrent.title || torrent.name || torrent.hash; // чужой текст
+    title.title = title.textContent;
+
+    const meta = document.createElement('div');
+    meta.className = 'tjx-meta';
+    const parts: string[] = [];
+    if (torrent.statString) parts.push(torrent.statString);
+    parts.push(formatSize(torrent.size));
+    parts.push(t('torrserver.files', { count: torrent.files.length }));
+    meta.textContent = parts.join(' · ');
+
+    main.append(title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'tjx-actions';
+
+    // по умолчанию — самый крупный видеофайл; индекс можно сменить дропдауном
+    let fileId = videoFile(torrent.files)?.id ?? 0;
+    const link = (): string => playUrl(torrent.hash, fileId, state.torrserver);
+
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'tjx-act tjx-act-play';
+    play.textContent = '▶';
+    play.title = t('torrserver.playIn', { player: state.player });
+    play.setAttribute('aria-label', play.title);
+    play.addEventListener('click', () => {
+      window.open(launchUrl(state.player, link()), '_self');
+    });
+
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'tjx-act tjx-act-copy';
+    copy.textContent = '⧉';
+    copy.title = t('torrserver.copyLink');
+    copy.setAttribute('aria-label', copy.title);
+    copy.addEventListener('click', () => {
+      void copyText(link()).then((copied) => {
+        if (copied) toast(t('torrserver.copied'));
+      });
+    });
+
+    const download = document.createElement('a');
+    download.className = 'tjx-act tjx-act-dl';
+    download.href = link();
+    download.target = '_blank';
+    download.rel = 'noopener noreferrer';
+    download.textContent = '↓';
+    download.title = t('torrserver.download');
+    download.setAttribute('aria-label', download.title);
+
+    actions.append(play, copy, download);
+    row.append(main, actions);
+
+    // у торрента из нескольких файлов выбираем, что открывать
+    if (torrent.files.length > 1) {
+      const holder = document.createElement('div');
+      holder.className = 'tjx-torrent-file';
+      const files = createDropdown({
+        name: 'file',
+        ariaLabel: t('torrserver.file'),
+        value: String(fileId),
+        options: torrent.files.map((file) => ({
+          value: String(file.id),
+          label: file.path + ' · ' + formatSize(file.length)
+        })),
+        onChange: (next) => {
+          fileId = Number(next);
+          download.href = link();
+        }
+      });
+      holder.appendChild(files.element);
+      main.appendChild(holder);
+    }
+
+    return row;
+  }
+
+  function renderTorrserver(): void {
+    if (!state.torrserver) {
+      const note = document.createElement('div');
+      note.className = 'tjx-empty';
+      note.textContent = t('torrserver.disabled');
+      body.replaceChildren(note);
+      count.textContent = '';
+      setStatus('');
+      return;
+    }
+
+    setStatus(t('torrserver.loading'), 'busy');
+    body.replaceChildren();
+    count.textContent = '';
+
+    loadTorrents((error, torrents) => {
+      if (!isPanelOpen() || tab !== 'torrserver') return;
+
+      if (error) {
+        const note = document.createElement('div');
+        note.className = 'tjx-empty';
+        const text = document.createElement('div');
+        text.textContent = t('torrserver.error', { reason: torrError(error) });
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'tjx-btn';
+        retry.textContent = t('torrserver.retry');
+        retry.addEventListener('click', renderTorrserver);
+        note.append(text, retry);
+        body.replaceChildren(note);
+        setStatus('');
+        return;
+      }
+
+      if (!torrents.length) {
+        const note = document.createElement('div');
+        note.className = 'tjx-empty';
+        note.textContent = t('torrserver.empty');
+        body.replaceChildren(note);
+        setStatus('');
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      for (const torrent of torrents) fragment.appendChild(torrentRow(torrent));
+      body.replaceChildren(fragment);
+      setStatus(t('status.done'), 'ok');
+      count.textContent = tp('count.torrents', torrents.length);
+    });
   }
 
   // ---------- вкладка сайтов ----------

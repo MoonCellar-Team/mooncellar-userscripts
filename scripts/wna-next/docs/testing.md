@@ -24,8 +24,8 @@ pnpm check       # всё вместе — обязательный прогон
 | `test/fmhy.test.ts` | разбор фрагмента fmhy.net: нужные разделы, отсев discord/t.me/rentry, чистка имён («M-Zone», «7Movies»), дубли домена, `toSources`, пустая разметка |
 | `test/availability.test.ts` | ok/down по ответу и ошибке, кэш (второй вызов без сети), просрочка `STATUS_TTL`, общая проверка для параллельных вызовов, сброс |
 | `test/settings.test.ts` | значения по умолчанию (включая адрес TorrServer и плеер mpv), `setExcluded` (дубли, пустые, не-строки), `setTorrserver` (хвостовые слэши), `setPlayer` (vlc и неизвестное значение), перечитывание из localStorage, битый JSON |
-| `test/torrserver.test.ts` | разбор `list` (snake_case, обёртка `torrents`, ошибка формы), `playUrl` (кодирование хеша, слэши), POST `action=list` и `action=add` (сохранение `save_to_db`), коды ошибок: статус, не-JSON, ошибка сервера, пустой адрес, пустая ссылка |
-| `test/view-state.test.ts` | вид по названию: отдельные записи, общий slug у серий, запасной ключ по заголовку с годом, битый JSON и мусор, неизвестная вкладка, вытеснение после 200 названий |
+| `test/torrserver.test.ts` | разбор `list` (snake_case, обёртка `torrents`, ошибка формы), `playUrl` (кодирование хеша, слэши), POST `action=list` и `action=add` (сохранение `save_to_db`), коды ошибок: статус, не-JSON, ошибка сервера, пустой адрес, пустая ссылка, `videoFile` (крупнейший видеофайл), `launchUrl` (схема mpv/vlc) |
+| `test/view-state.test.ts` | вид по названию: отдельные записи, общий slug у серий, запасной ключ по заголовку с годом, битый JSON и мусор, неизвестная вкладка, вкладка TorrServer, вытеснение после 200 названий |
 | `test/aliases.test.ts` | `mergeTitles` (дубли, регистр, пустые), `pickCatalogTitle` (пунктуация из slug, другой slug, локализованный заголовок, пустой каталог), `absoluteEpisode` (сумма сезонов, спешлы, нет данных), `tmdbSearchUrl`/`tmdbSearchId` (в том числе `api_key` в поиске) |
 | `test/i18n.test.ts` | паритет ключей en/ru, английский по умолчанию, формы числа (`1 сайт` / `3 сайта` / `85 сайтов`), подстановки `{name}`, неизвестный ключ |
 
@@ -62,6 +62,11 @@ Unit гоняется на чистом Node: `core/query.ts` и `core/sites.ts`
    `wna-next:traktKey`, `wna-next:tmdbKey`, `wna-next:torrserver`,
    `wna-next:player`, toast `Настройки сохранены` и возвращает на прежнюю
    вкладку; тугл `Absolute` в роли `switch` переключает `aria-checked` и запрос.
+9. вкладка «TorrServer» показывает два торрента (прогресс, размер, `файлов: 3`),
+   ▶ открывает `vlc://http://torr:9000/play/aaa111/1` (крупнейший видеофайл),
+   копирование и «скачать» дают ту же ссылку, выбор другого файла меняет её
+   на `/0`; кнопка ⇪ в строке Jackett шлёт `add` с magnet и названием и
+   показывает тост `Добавлено в TorrServer`.
 
 ## Что не покрыто автоматически
 

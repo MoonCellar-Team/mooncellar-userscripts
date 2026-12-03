@@ -459,6 +459,32 @@ a:hover > .tj-btn,
   font-size: 14px;
 }
 
+/* действия торрентов — кнопки: убираем вид системной кнопки */
+button.tjx-act {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+button.tjx-act:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+
+.tjx-torrent-file {
+  margin-top: 6px;
+  max-width: 460px;
+}
+
+.tjx-torrent-file .tjx-dd__button {
+  height: 28px;
+  font-size: 12px;
+}
+
+.tjx-empty .tjx-btn {
+  margin-top: 8px;
+}
+
 .tjx-footer {
   display: flex;
   align-items: center;

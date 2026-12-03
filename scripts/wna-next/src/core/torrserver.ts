@@ -65,6 +65,29 @@ export function playUrl(hash: string, fileId: number, base = baseUrl()): string 
   return base.replace(/\/+$/, '') + '/play/' + clean + '/' + index;
 }
 
+/** Видеофайлы, которые плеер умеет открыть напрямую. */
+const VIDEO_EXT = /\.(mp4|m4v|mkv|avi|webm|mov|mpe?g|ts|m2ts|flv|wmv|ogv)$/i;
+
+/**
+ * Файл для запуска по умолчанию: самый крупный видеофайл. Если видео в
+ * торренте нет (архив или раздача без расширений) — просто самый крупный
+ * файл: плеер всё равно попробует его открыть.
+ */
+export function videoFile(files: TorrFile[]): TorrFile | null {
+  const videos = files.filter((file) => VIDEO_EXT.test(file.path));
+  const pool = videos.length ? videos : files;
+  let best: TorrFile | null = null;
+  for (const file of pool) {
+    if (!best || Number(file.length) > Number(best.length)) best = file;
+  }
+  return best;
+}
+
+/** Ссылка для системного обработчика схемы: `mpv://…` или `vlc://…`. */
+export function launchUrl(player: string, target: string): string {
+  return (player === 'vlc' ? 'vlc' : 'mpv') + '://' + target;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
 }
@@ -87,12 +110,25 @@ function count(source: Record<string, unknown>, names: string[]): number {
   return 0;
 }
 
+/**
+ * Целое из источника или null, если поля нет. Для id файла: ноль — законный
+ * индекс первого файла, поэтому `count` с пропуском нулей здесь не годится.
+ */
+function integer(source: Record<string, unknown>, names: string[]): number | null {
+  for (const name of names) {
+    const value = source[name];
+    const parsed = typeof value === 'string' && !value.trim() ? NaN : Number(value);
+    if (Number.isFinite(parsed)) return Math.trunc(parsed);
+  }
+  return null;
+}
+
 function filesOf(source: Record<string, unknown>): TorrFile[] {
   const raw = source.file_stats ?? source.fileStats ?? source.FileStats;
   if (!Array.isArray(raw)) return [];
 
   return raw.filter(isRecord).map((item, index) => ({
-    id: count(item, ['id', 'Id']) || index + 1,
+    id: integer(item, ['id', 'Id']) ?? index + 1,
     path: text(item, ['path', 'Path']),
     length: count(item, ['length', 'Length'])
   }));

@@ -219,3 +219,38 @@ test('addTorrent: ответ сервера с error', async () => {
   assert.equal(codeOf(error), 'error.torrserver.server');
   assert.equal(error?.message, 'already added');
 });
+
+test('videoFile: самый крупный видеофайл, без видео — самый крупный файл', () => {
+  const files = [
+    { id: 0, path: 'Show.S01E01.mkv', length: 400 },
+    { id: 1, path: 'Show.S01E02.mkv', length: 900 },
+    { id: 2, path: 'notes.nfo', length: 5000 }
+  ];
+
+  assert.equal(torr.videoFile(files)?.id, 1);
+  assert.equal(torr.videoFile([{ id: 3, path: 'archive.zip', length: 10 }])?.id, 3);
+  assert.equal(torr.videoFile([]), null);
+});
+
+test('launchUrl: схема плеера из настроек', () => {
+  assert.equal(torr.launchUrl('mpv', 'http://h/play/a/1'), 'mpv://http://h/play/a/1');
+  assert.equal(torr.launchUrl('vlc', 'http://h/play/a/1'), 'vlc://http://h/play/a/1');
+  assert.equal(torr.launchUrl('unknown', 'http://h'), 'mpv://http://h');
+});
+
+test('parseTorrents: id первого файла — ноль, а не подмена индексом', () => {
+  const [torrent] = torr.parseTorrents([
+    {
+      hash: 'abc',
+      file_stats: [
+        { id: 0, path: 'a.mkv', length: 10 },
+        { id: 2, path: 'b.mkv', length: 20 }
+      ]
+    }
+  ]);
+
+  assert.deepEqual(
+    torrent.files.map((file) => file.id),
+    [0, 2]
+  );
+});

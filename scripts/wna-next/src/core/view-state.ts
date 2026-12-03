@@ -9,7 +9,7 @@
  */
 import type { QueryInfo } from '../types.ts';
 
-export type ViewTab = 'jackett' | 'sites';
+export type ViewTab = 'jackett' | 'sites' | 'torrserver';
 
 export interface ViewFilters {
   lang: string;
@@ -47,7 +47,13 @@ function parseView(value: unknown): ViewState | null {
 
   const item = value as Record<string, unknown>;
   const tab: ViewTab | null =
-    item.tab === 'sites' ? 'sites' : item.tab === 'jackett' ? 'jackett' : null;
+    item.tab === 'sites'
+      ? 'sites'
+      : item.tab === 'jackett'
+        ? 'jackett'
+        : item.tab === 'torrserver'
+          ? 'torrserver'
+          : null;
   if (!tab) return null;
 
   const filters = item.filters;
@@ -99,7 +105,7 @@ export function saveView(key: string, view: ViewState): void {
   // перезапись переносит название в конец: при переполнении вытесняются давние
   delete all[key];
   all[key] = {
-    tab: view.tab === 'sites' ? 'sites' : 'jackett',
+    tab: view.tab === 'sites' || view.tab === 'torrserver' ? view.tab : 'jackett',
     filters: {
       lang: String(view.filters.lang || 'all'),
       section: String(view.filters.section || 'all'),

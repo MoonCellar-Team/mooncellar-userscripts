@@ -9,6 +9,7 @@
  * `key.one` / `key.other` — формы множественного числа для tp().
  */
 export default {
+  'tabs.torrserver': 'TorrServer',
   'tabs.sites': 'Sites',
 
   'common.all': 'All',
@@ -88,6 +89,21 @@ export default {
   'count.sites.one': '{count} site',
   'count.sites.other': '{count} sites',
 
+  'torrserver.loading': 'Loading torrents…',
+  'torrserver.empty': 'No torrents on TorrServer yet',
+  'torrserver.disabled': 'TorrServer address is empty — set it in Settings',
+  'torrserver.error': 'TorrServer: {reason}',
+  'torrserver.retry': 'Retry',
+  'torrserver.playIn': 'Play in {player}',
+  'torrserver.copyLink': 'Copy the download link',
+  'torrserver.download': 'Open the download link',
+  'torrserver.file': 'File to play',
+  'torrserver.files': 'files: {count}',
+  'torrserver.copied': 'Download link copied',
+  'torrserver.added': 'Added to TorrServer',
+  'count.torrents.one': '{count} torrent',
+  'count.torrents.other': '{count} torrents',
+
   'sites.empty': 'Nothing matches — try clearing the filters',
   'sites.search': 'Search',
   'sites.home': 'Home',
@@ -99,6 +115,7 @@ export default {
 
   'item.openMagnet': 'Open magnet link',
   'item.downloadTorrent': 'Download .torrent',
+  'item.toTorrserver': 'Add to TorrServer',
 
   'error.noConnection': 'no connection to Jackett',
   'error.timeout': 'Jackett did not respond within 60 s',

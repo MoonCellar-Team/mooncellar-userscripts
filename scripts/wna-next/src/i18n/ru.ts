@@ -7,6 +7,7 @@
  * one / few / many.
  */
 export default {
+  'tabs.torrserver': 'TorrServer',
   'tabs.sites': 'Сайты',
 
   'common.all': 'Все',
@@ -86,6 +87,22 @@ export default {
   'count.sites.few': '{count} сайта',
   'count.sites.many': '{count} сайтов',
 
+  'torrserver.loading': 'Загружаю торренты…',
+  'torrserver.empty': 'На TorrServer пока нет торрентов',
+  'torrserver.disabled': 'Адрес TorrServer не задан — укажите его в настройках',
+  'torrserver.error': 'TorrServer: {reason}',
+  'torrserver.retry': 'Повторить',
+  'torrserver.playIn': 'Смотреть в {player}',
+  'torrserver.copyLink': 'Копировать ссылку на скачивание',
+  'torrserver.download': 'Открыть ссылку на скачивание',
+  'torrserver.file': 'Файл для запуска',
+  'torrserver.files': 'файлов: {count}',
+  'torrserver.copied': 'Ссылка на скачивание скопирована',
+  'torrserver.added': 'Добавлено в TorrServer',
+  'count.torrents.one': '{count} торрент',
+  'count.torrents.few': '{count} торрента',
+  'count.torrents.many': '{count} торрентов',
+
   'sites.empty': 'Ничего не нашлось — попробуйте снять фильтры',
   'sites.search': 'Поиск',
   'sites.home': 'Главная',
@@ -96,6 +113,7 @@ export default {
 
   'item.openMagnet': 'Открыть magnet-ссылку',
   'item.downloadTorrent': 'Скачать .torrent',
+  'item.toTorrserver': 'Добавить в TorrServer',
 
   'error.noConnection': 'нет соединения с Jackett',
   'error.timeout': 'Jackett не ответил за 60 с',
