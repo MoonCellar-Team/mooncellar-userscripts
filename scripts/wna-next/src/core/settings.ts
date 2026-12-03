@@ -1,5 +1,5 @@
 /**
- * Настройки скрипта: адрес и ключ Jackett, ключи Trakt и TMDB.
+ * Настройки скрипта: адреса Jackett и TorrServer, плеер, ключи Trakt и TMDB.
  *
  * Хранятся в localStorage страницы trakt.tv (префикс `wna-next:`), правятся
  * шестерёнкой в окне скрипта — GM-меню и GM-хранилище не используются.
@@ -17,6 +17,9 @@ export const DEFAULT_TRAKT_KEY =
   'd87cd4dc7419e7be1f670003b112ccbd66c4a67e8f360c71abd7a9aef8f46e8d';
 export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
 
+/** Какой внешний плеер открывать по ссылке на поток. */
+export type PlayerKind = 'mpv' | 'vlc';
+
 interface Defaults {
   base: string;
   key: string;
@@ -24,6 +27,8 @@ interface Defaults {
   tmdbKey: string;
   checkStatus: boolean;
   excluded: string[];
+  torrserver: string;
+  player: PlayerKind;
 }
 
 const DEFAULTS: Defaults = {
@@ -32,7 +37,10 @@ const DEFAULTS: Defaults = {
   traktKey: DEFAULT_TRAKT_KEY,
   tmdbKey: DEFAULT_TMDB_KEY,
   checkStatus: true,
-  excluded: []
+  excluded: [],
+  // локальный TorrServer по умолчанию; пустое поле выключает его функции
+  torrserver: 'http://127.0.0.1:8090',
+  player: 'mpv'
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -43,6 +51,8 @@ export interface SettingsState {
   tmdbKey: string;
   excluded: string[];
   checkStatus: boolean;
+  torrserver: string;
+  player: PlayerKind;
 }
 
 function readRaw(name: string): string | null {
@@ -82,6 +92,11 @@ function read(name: keyof Defaults): string {
   }
 }
 
+/** Неизвестное значение из localStorage — mpv, как и умолчание. */
+function readPlayer(): PlayerKind {
+  return readRaw('player') === 'vlc' ? 'vlc' : 'mpv';
+}
+
 function write(name: string, value: string): void {
   try {
     localStorage.setItem(PREFIX + name, value);
@@ -101,7 +116,10 @@ export const state: SettingsState = {
   // сайты, которые пользователь убрал из списка (по названиям)
   excluded: readList('excluded'),
   // проверять ли доступность сайтов при открытии вкладки
-  checkStatus: readBool('checkStatus')
+  checkStatus: readBool('checkStatus'),
+  // адрес TorrServer; пустая строка — функция выключена
+  torrserver: String(read('torrserver')).trim().replace(/\/+$/, ''),
+  player: readPlayer()
 };
 
 export function setBase(value: unknown): void {
@@ -140,4 +158,14 @@ export function setExcluded(values: Iterable<unknown>): void {
 export function setCheckStatus(value: unknown): void {
   state.checkStatus = !!value;
   write('checkStatus', state.checkStatus ? '1' : '0');
+}
+
+export function setTorrserver(value: unknown): void {
+  state.torrserver = String(value || '').trim().replace(/\/+$/, '');
+  write('torrserver', state.torrserver);
+}
+
+export function setPlayer(value: unknown): void {
+  state.player = value === 'vlc' ? 'vlc' : 'mpv';
+  write('player', state.player);
 }

@@ -10,6 +10,7 @@ interface GmRequest {
   method?: string;
   url: string;
   headers?: Record<string, string>;
+  data?: string;
   timeout?: number;
   onload?: (response: GmResponse) => void;
   onerror?: (response?: GmResponse) => void;

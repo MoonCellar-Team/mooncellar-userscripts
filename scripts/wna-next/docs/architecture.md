@@ -8,6 +8,7 @@ src/data/*.json  →  core/sites.js  ─┐
 src/data/fmhy-sources.json ────────┤
                     core/query.js   ├→  ui/panel.js  →  ui/frame.js
                     core/jackett.js ┘        ↑
+                 core/torrserver.js          │
                     core/settings.js         │
                  core/availability.js        │
                                     ui/card-button.js  ←  index.js
@@ -39,10 +40,10 @@ src/data/fmhy-sources.json ────────┤
 
 `src/core/aliases.js` дёргает каталоги по клику на карточку (и только тогда):
 
-- Trakt `GET /{shows|movies}/{slug}` → `ids.tmdb`;
+- Trakt `GET /{shows|movies}/{slug}` → каноническое `title` и `ids.tmdb`;
 - Trakt `GET /{shows|movies}/{slug}/aliases` → переводы названия;
 - Trakt `GET /shows/{slug}/seasons?extended=full` → `episode_count` по сезонам;
-- TMDB `GET /{tv|movie}/{tmdbId}` → `original_name`/`original_title`;
+- TMDB `GET /{tv|movie}/{tmdbId}` → `title`/`name`, `original_name`/`original_title`;
 - TMDB `GET /{tv|movie}/{tmdbId}/alternative_titles` → `results`/`titles`.
 
 Всё через `Promise.allSettled`: упавший источник не отменяет остальные, а пустой
@@ -50,9 +51,19 @@ src/data/fmhy-sources.json ────────┤
 страницы по `kind:slug` и длинам ключей — повторное открытие карточки не ходит
 в сеть, а смена ключей в настройках сбрасывает кэш (`clearAliasCache()`).
 
+Каноническое название из Trakt (`primary`) подставляется вместо названия,
+собранного из slug: у эпизодной карточки видимого заголовка шоу нет, поэтому
+`jojo-s-bizarre-adventure` давал «Jojo S Bizarre Adventure» вместо
+«JoJo's Bizarre Adventure». `pickCatalogTitle(current, primary, slug)` берёт
+каталог, если текущее название — тот же slug или те же слова без пунктуации;
+локализованный заголовок карточки («Матрица») не подменяется английским.
+Если Trakt не ответил, `primary` берётся из TMDB (`title`/`name`), а не из
+`original_name`: оригинальное японское имя хуже для запроса, но остаётся в
+списке альтернатив.
+
 Склейка — `mergeTitles(main, ...groups)`: без пустых, без повторов (регистр и
-пробелы не важны) и без самого основного названия. Порядок: TMDB original →
-Trakt aliases → TMDB alternative titles.
+пробелы не важны) и без самого основного названия. Порядок: каноническое
+название → TMDB original → Trakt aliases → TMDB alternative titles.
 
 Абсолютный номер — `absoluteEpisode(seasons, season, episode)`: сумма
 `episode_count` сезонов с номером `>= 1` и `< season`, плюс текущий эпизод;
@@ -65,7 +76,9 @@ TMDB не зависит от Trakt: если Trakt недоступен (клю
 `ids.tmdb`, id берётся поиском `GET /3/search/{tv|movie}?query=…&year=…`, а
 дальше — те же запросы деталей и alternative titles. В подсказке кнопки
 названий тогда видно `alias.partial` («Trakt API недоступен — названия только
-из TMDB»), а если не ответил никто — `alias.unavailable`.
+из TMDB»), а если не пришло ни одного названия (нет ключей, оба источника
+молчат или ответили ошибкой) — `alias.unavailable`; запрос при этом остаётся
+собранным из slug, без падений и пустых полей.
 
 Ключи Trakt и TMDB — из настроек (`settings.js`, ключи `wna-next:traktKey` и
 `wna-next:tmdbKey`): в форме они предзаполнены публичными ключами старого
@@ -89,6 +102,25 @@ TMDB не зависит от Trakt: если Trakt недоступен (клю
 рендерится и не считается в счётчике. В настройках это мультивыбор
 (`.tjx-ms`) с чекбоксами — по компоненту `Dropdown`, но с несколькими
 значениями и подписью метасправа (`EN · Torrent`).
+
+## TorrServer
+
+TorrServer — локальный сервер раздач (по умолчанию `http://127.0.0.1:8090`).
+Адрес и плеер для кнопки Play лежат в настройках: `wna-next:torrserver` и
+`wna-next:player` (`mpv` или `vlc`). Пустой адрес выключает функции TorrServer.
+
+`src/core/torrserver.ts` — клиент API. POST `/torrents` получает JSON
+`{action, …}`: `list` возвращает массив торрентов (`hash`, `name`, `title`,
+`poster`, `stat`, `stat_string`, `torrent_size`, `file_stats`), `add` принимает
+`link` (magnet или .torrent), `title`, `poster` и `save_to_db` — с ним торрент
+остаётся в базе сервера после перезапуска. Ссылка на файл собирается как
+`/play/{hash}/{fileId}`: это одновременно поток для mpv/vlc и файл для
+скачивания через меню браузера, отдельной ссылки на скачивание не нужно.
+
+Запросы идут через `GM_xmlhttpRequest` (у TorrServer нет CORS, страница
+trakt.tv — чужой origin), `fetch` — запасной вариант. Ошибки несут коды
+`error.torrserver.*` (адрес, соединение, таймаут, статус, не-JSON, ошибка
+сервера, пустая ссылка) — панель переводит их через `t()`.
 
 ## Вид окна по названию
 
@@ -232,6 +264,9 @@ userscript нельзя, поэтому половина кликов упира
 - у эпизодной карточки `alt` — это название эпизода (`episodeIntl.title`), а не
   шоу, поэтому `pickEpisodeTitle` оставляет видимый заголовок только при
   совпадении со slug без пунктуации, иначе берёт название шоу из slug;
+- `fromSlug` возвращает потерянный апостроф: одиночная «s» между словами
+  (`jojo-s-bizarre-adventure`) склеивается с предыдущим словом, а аббревиатуры
+  из одиночных букв (`m-a-s-h`) не трогает;
 - подпись понимает `S2 · E8`, `S02E08`, `2x08`, «Сезон 2 · Серия 8».
 
 ## Ограничения браузера, которые скрипт не обходит

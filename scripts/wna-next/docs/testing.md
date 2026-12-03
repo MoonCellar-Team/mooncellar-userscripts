@@ -19,13 +19,14 @@ pnpm check       # всё вместе — обязательный прогон
 
 | Файл | Что проверяет |
 |---|---|
-| `test/query.test.ts` | `fromSlug`, `cleanTitle` (обрезанный хвост, сохранённые знаки), эпизоды/фильмы, кириллица, отсев страниц-списков, `scope` (`season`/`title`) и `normalizeTitle` |
+| `test/query.test.ts` | `fromSlug` (год, апостроф из одиночной «s», аббревиатуры), `cleanTitle` (обрезанный хвост, сохранённые знаки), эпизоды/фильмы, кириллица, отсев страниц-списков, `scope` (`season`/`title`) и `normalizeTitle` |
 | `test/sites.test.ts` | 85 сайтов исходной базы + нижняя граница для FMHY, у каждого уровни фильтра, `%s` у обычных сайтов и его отсутствие у FMHY, `siteHasSearch`, порядок фильтров, `siteUrl` (в т.ч. `+` у Nyaa и ссылка без шаблона) |
 | `test/fmhy.test.ts` | разбор фрагмента fmhy.net: нужные разделы, отсев discord/t.me/rentry, чистка имён («M-Zone», «7Movies»), дубли домена, `toSources`, пустая разметка |
 | `test/availability.test.ts` | ok/down по ответу и ошибке, кэш (второй вызов без сети), просрочка `STATUS_TTL`, общая проверка для параллельных вызовов, сброс |
-| `test/settings.test.ts` | значения по умолчанию, `setExcluded` (дубли, пустые, не-строки), перечитывание из localStorage, битый JSON |
+| `test/settings.test.ts` | значения по умолчанию (включая адрес TorrServer и плеер mpv), `setExcluded` (дубли, пустые, не-строки), `setTorrserver` (хвостовые слэши), `setPlayer` (vlc и неизвестное значение), перечитывание из localStorage, битый JSON |
+| `test/torrserver.test.ts` | разбор `list` (snake_case, обёртка `torrents`, ошибка формы), `playUrl` (кодирование хеша, слэши), POST `action=list` и `action=add` (сохранение `save_to_db`), коды ошибок: статус, не-JSON, ошибка сервера, пустой адрес, пустая ссылка |
 | `test/view-state.test.ts` | вид по названию: отдельные записи, общий slug у серий, запасной ключ по заголовку с годом, битый JSON и мусор, неизвестная вкладка, вытеснение после 200 названий |
-| `test/aliases.test.ts` | `mergeTitles` (дубли, регистр, пустые), `absoluteEpisode` (сумма сезонов, спешлы, нет данных), `tmdbSearchUrl`/`tmdbSearchId` (в том числе `api_key` в поиске) |
+| `test/aliases.test.ts` | `mergeTitles` (дубли, регистр, пустые), `pickCatalogTitle` (пунктуация из slug, другой slug, локализованный заголовок, пустой каталог), `absoluteEpisode` (сумма сезонов, спешлы, нет данных), `tmdbSearchUrl`/`tmdbSearchId` (в том числе `api_key` в поиске) |
 | `test/i18n.test.ts` | паритет ключей en/ru, английский по умолчанию, формы числа (`1 сайт` / `3 сайта` / `85 сайтов`), подстановки `{name}`, неизвестный ключ |
 
 Unit гоняется на чистом Node: `core/query.ts` и `core/sites.ts` не трогают DOM,
@@ -54,11 +55,13 @@ Unit гоняется на чистом Node: `core/query.ts` и `core/sites.ts`
    чужого названия даёт `Mobland Town S02E08`, флажок `Absolute` —
    `Mobland Town 18`;
 8. шестерёнка открывает настройки с адресом, ключом, ключами Trakt/TMDB
-   (оба `password`, предзаполнены) и языком; после выбора «Русский»
-   и сохранения панель перерисовывается по-русски (`85 сайтов`), пишет
-   `wna-next:lang`, `wna-next:traktKey`, `wna-next:tmdbKey`, toast
-   `Настройки сохранены` и возвращает на прежнюю вкладку; тугл `Absolute`
-   в роли `switch` переключает `aria-checked` и запрос.
+   (оба `password`, предзаполнены), языком, адресом TorrServer
+   (`http://127.0.0.1:8090` по умолчанию) и плеером (`mpv` по умолчанию);
+   после выбора «Русский» и `VLC`, смены адреса TorrServer и сохранения
+   панель перерисовывается по-русски (`85 сайтов`), пишет `wna-next:lang`,
+   `wna-next:traktKey`, `wna-next:tmdbKey`, `wna-next:torrserver`,
+   `wna-next:player`, toast `Настройки сохранены` и возвращает на прежнюю
+   вкладку; тугл `Absolute` в роли `switch` переключает `aria-checked` и запрос.
 
 ## Что не покрыто автоматически
 

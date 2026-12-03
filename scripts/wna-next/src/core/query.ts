@@ -42,7 +42,14 @@ const NOT_A_TITLE = new Set([
 
 export const pad = (n: number | string): string => String(n).padStart(2, '0');
 
-/** slug → { title, year }: «the-matrix-1999» → «The Matrix», «1999». */
+/**
+ * slug → { title, year }: «the-matrix-1999» → «The Matrix», «1999».
+ *
+ * Одиночная «s» между словами в slug — почти всегда потерянный апостроф
+ * («jojo-s-bizarre-adventure», «it-s-always-sunny-in-philadelphia»), поэтому
+ * она приклеивается к предыдущему слову. Соседи обязаны быть длиннее одной
+ * буквы, чтобы аббревиатуры вроде «m-a-s-h» не превращались в «M A's H».
+ */
 export function fromSlug(slug: string): { title: string; year: string } {
   let core = slug;
   let year = '';
@@ -53,13 +60,23 @@ export function fromSlug(slug: string): { title: string; year: string } {
     year = match[2];
   }
 
-  const title = core
-    .split('-')
-    .filter(Boolean)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
+  const parts = core.split('-').filter(Boolean);
+  const words: string[] = [];
 
-  return { title, year };
+  for (let index = 0; index < parts.length; index += 1) {
+    const part = parts[index];
+    const previous = words[words.length - 1];
+    const next = parts[index + 1];
+
+    if (part === 's' && previous && previous.length > 1 && next && next.length > 1) {
+      words[words.length - 1] = previous + "'s";
+      continue;
+    }
+
+    words.push(part.charAt(0).toUpperCase() + part.slice(1));
+  }
+
+  return { title: words.join(' '), year };
 }
 
 /**

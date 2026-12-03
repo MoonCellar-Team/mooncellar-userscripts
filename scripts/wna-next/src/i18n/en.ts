@@ -47,6 +47,14 @@ export default {
   'settings.keyPlaceholder': 'Jackett → Settings → API Key',
   'settings.hint':
     "The key lives in this browser's localStorage next to trakt.tv data — it never reaches other devices or the script itself.",
+
+  'settings.torrserver': 'TorrServer address',
+  'settings.torrserverHint':
+    'TorrServer stores torrents and serves them over HTTP. The default is a local server; an empty field turns its features off.',
+  'settings.player': 'Player for Play',
+  'settings.playerHint':
+    'Play opens an mpv:// or vlc:// link. The browser cannot start a program by path — bind the player to that scheme in the operating system.',
+
   'settings.traktKey': 'Trakt API key',
   'settings.tmdbKey': 'TMDB API key',
   'settings.keysHint':
@@ -95,5 +103,14 @@ export default {
   'error.noConnection': 'no connection to Jackett',
   'error.timeout': 'Jackett did not respond within 60 s',
   'error.empty': 'empty response from Jackett',
-  'error.notXml': 'Jackett returned non-XML'
+  'error.notXml': 'Jackett returned non-XML',
+
+  'error.torrserver.address': 'TorrServer address is empty — set it in Settings',
+  'error.torrserver.noConnection': 'no connection to TorrServer',
+  'error.torrserver.timeout': 'TorrServer did not respond in time',
+  'error.torrserver.status': 'TorrServer responded {status}',
+  'error.torrserver.json': 'TorrServer returned non-JSON',
+  'error.torrserver.shape': 'TorrServer returned no torrent list',
+  'error.torrserver.server': 'TorrServer: {message}',
+  'error.torrserver.link': 'empty magnet or torrent link'
 } satisfies Record<string, string>;

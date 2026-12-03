@@ -35,3 +35,30 @@ test('битый JSON в исключениях не ломает настрой
   const broken = await import(/* @vite-ignore */ '../src/core/settings.ts' + '?v=3' as string);
   assert.deepEqual(broken.state.excluded, []);
 });
+
+test('TorrServer по умолчанию — локальный сервер, плеер — mpv', () => {
+  assert.equal(settings.state.torrserver, 'http://127.0.0.1:8090');
+  assert.equal(settings.state.player, 'mpv');
+});
+
+test('setTorrserver убирает хвостовые слэши, setPlayer пишет vlc', () => {
+  settings.setTorrserver('http://torr:9000///');
+  assert.equal(settings.state.torrserver, 'http://torr:9000');
+  assert.equal(localStorage.getItem('wna-next:torrserver'), 'http://torr:9000');
+
+  settings.setPlayer('vlc');
+  assert.equal(settings.state.player, 'vlc');
+  assert.equal(localStorage.getItem('wna-next:player'), 'vlc');
+});
+
+test('адрес TorrServer и плеер перечитываются из localStorage', async () => {
+  const again = await import(/* @vite-ignore */ '../src/core/settings.ts' + '?v=4' as string);
+  assert.equal(again.state.torrserver, 'http://torr:9000');
+  assert.equal(again.state.player, 'vlc');
+});
+
+test('неизвестный плеер — mpv', () => {
+  settings.setPlayer('bogus');
+  assert.equal(settings.state.player, 'mpv');
+  assert.equal(localStorage.getItem('wna-next:player'), 'mpv');
+});
