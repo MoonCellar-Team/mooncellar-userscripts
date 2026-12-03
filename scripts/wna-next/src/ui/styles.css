@@ -493,15 +493,18 @@ a:hover > .tj-btn,
   height: 26px;
   padding: 0 8px;
   box-sizing: border-box;
-  background: var(--wna-raise);
+  /* кнопка светлее и обычной, и подсвеченной строки: на --wna-raise
+     она сливалась с фоном строки под курсором */
+  background: var(--wna-hover);
   color: var(--wna-text-secondary);
   text-decoration: none;
   border-radius: var(--wna-radius-lg);
   font-size: 12px;
+  transition: filter 0.16s, color 0.16s;
 }
 
 .tjx-act:hover {
-  background: var(--wna-hover);
+  filter: brightness(1.15);
   color: var(--wna-text);
 }
 
