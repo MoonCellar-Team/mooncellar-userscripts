@@ -19,3 +19,19 @@ interface GmRequest {
 }
 
 declare function GM_xmlhttpRequest(details: GmRequest): { abort?: () => void } | void;
+
+interface GmDownloadError {
+  error?: string;
+  details?: { reason?: string };
+}
+
+interface GmDownloadDetails {
+  url: string;
+  name: string;
+  onload?: () => void;
+  onerror?: (error?: GmDownloadError) => void;
+}
+
+type GmDownload = (details: GmDownloadDetails) => unknown;
+
+declare function GM_download(details: GmDownloadDetails): unknown;

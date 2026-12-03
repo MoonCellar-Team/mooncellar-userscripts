@@ -101,6 +101,8 @@ export default {
   'torrserver.files': 'files: {count}',
   'torrserver.copied': 'Download link copied',
   'torrserver.added': 'Added to TorrServer',
+  'torrserver.saved': 'Saving file',
+  'torrserver.downloadFailed': 'TorrServer did not start the download',
   'count.torrents.one': '{count} torrent',
   'count.torrents.other': '{count} torrents',
 

@@ -83,6 +83,49 @@ export function videoFile(files: TorrFile[]): TorrFile | null {
   return best;
 }
 
+/**
+ * Имя файла для сохранения: базовое имя выбранного файла торрента.
+ * Путь из торрента приходит с папками — менеджер загрузок их не примет.
+ */
+export function downloadName(torrent: Torrent, fileId: number): string {
+  const file = torrent.files.find((item) => item.id === fileId);
+  const raw = file?.path ? file.path.split(/[\\/]/).pop() ?? '' : '';
+  const base = raw || `${torrent.title || torrent.name || 'torrent'}.mkv`;
+  const safe = base.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 180);
+
+  return safe || 'torrent.mkv';
+}
+
+export type SaveHandler = (error: string | null) => void;
+
+/**
+ * Сохраняет поток через менеджер загрузок (`GM_download`).
+ * Возвращает false, если менеджер не умеет: тогда вызывающий открывает
+ * ссылку в вкладке, как раньше.
+ */
+export function saveFile(url: string, name: string, done: SaveHandler): boolean {
+  const manager = globalThis as {
+    GM_download?: GmDownload;
+    GM?: { download?: GmDownload };
+  };
+  const download = manager.GM_download ?? manager.GM?.download;
+
+  if (typeof download !== 'function') return false;
+
+  try {
+    download({
+      url,
+      name,
+      onload: () => done(null),
+      onerror: (error) => done(error?.details?.reason ?? error?.error ?? 'error')
+    });
+  } catch {
+    return false;
+  }
+
+  return true;
+}
+
 /** Ссылка для системного обработчика схемы: `mpv://…` или `vlc://…`. */
 export function launchUrl(player: string, target: string): string {
   return (player === 'vlc' ? 'vlc' : 'mpv') + '://' + target;

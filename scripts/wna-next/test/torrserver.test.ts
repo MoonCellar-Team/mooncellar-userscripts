@@ -279,3 +279,42 @@ test('parseTorrents: id первого файла — ноль, а не подм
     [0, 2]
   );
 });
+
+test('downloadName: имя файла без папок и опасных символов', () => {
+  const [torrent] = torr.parseTorrents([
+    {
+      hash: 'abc',
+      title: 'Show',
+      file_stats: [{ id: 3, path: 'Show/S01/E01: pilot?.mkv', length: 10 }]
+    }
+  ]);
+
+  assert.equal(torr.downloadName(torrent, 3), 'E01_ pilot_.mkv');
+  assert.equal(torr.downloadName(torrent, 9), 'Show.mkv');
+});
+
+test('saveFile: GM_download получает ссылку и имя', () => {
+  const saved: Array<{ url: string; name: string }> = [];
+  let loaded = false;
+
+  globalThis.GM_download = ((details: GmDownloadDetails) => {
+    saved.push({ url: details.url, name: details.name });
+    details.onload?.();
+  }) as GmDownload;
+
+  try {
+    assert.equal(torr.saveFile('http://h/play/a/1', 'a.mkv', () => (loaded = true)), true);
+    assert.deepEqual(saved, [{ url: 'http://h/play/a/1', name: 'a.mkv' }]);
+    assert.equal(loaded, true);
+  } finally {
+    delete (globalThis as { GM_download?: GmDownload }).GM_download;
+  }
+});
+
+test('saveFile: без GM_download возвращает false', () => {
+  let called = false;
+
+  assert.equal(torr.saveFile('http://h', 'a.mkv', () => (called = true)), false);
+  assert.equal(called, false);
+});
+

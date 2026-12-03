@@ -99,6 +99,8 @@ export default {
   'torrserver.files': 'файлов: {count}',
   'torrserver.copied': 'Ссылка на скачивание скопирована',
   'torrserver.added': 'Добавлено в TorrServer',
+  'torrserver.saved': 'Файл сохраняется',
+  'torrserver.downloadFailed': 'TorrServer не начал скачивание',
   'count.torrents.one': '{count} торрент',
   'count.torrents.few': '{count} торрента',
   'count.torrents.many': '{count} торрентов',

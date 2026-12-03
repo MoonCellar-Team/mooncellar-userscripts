@@ -128,8 +128,16 @@ const server = createServer((request, response) => {
     };
 
     window.__opened = [];
-    // TorrServer: ответ списка и записанные добавления, без живого сервера
+    // TorrServer: ответ списка, добавления и сохранения файлов, без живого сервера
     window.__torrAdds = [];
+    window.__downloads = [];
+    window.GM_download = (details) => {
+      window.__downloads.push({ url: details.url, name: details.name });
+      setTimeout(() => {
+        if (details.onload) details.onload();
+      }, 0);
+      return { abort() {} };
+    };
     window.__torrents = [
       {
         hash: 'aaa111',
@@ -631,8 +639,8 @@ const server = createServer((request, response) => {
         files: 0,
         played: '',
         copied: '',
-        download: '',
-        downloadAfter: ''
+        saved: [],
+        savedAfter: ''
       };
 
       // файл по умолчанию — самый крупный видеофайл (id 1), плеер — VLC
@@ -644,7 +652,10 @@ const server = createServer((request, response) => {
       await wait(80);
       torrents.copied = copied[1] || '';
 
-      torrents.download = torrentsRow.querySelector('.tjx-act-dl').href;
+      // скачивание идёт через GM_download, а не ссылкой-якорем
+      torrentsRow.querySelector('.tjx-act-dl').click();
+      await wait(80);
+      torrents.saved = (window.__downloads || []).slice(-1);
 
       // у торрента из нескольких файлов выбор меняет ссылку
       const fileHost = torrentsRow.querySelector('.tjx-torrent-file .tjx-dd');
@@ -655,7 +666,9 @@ const server = createServer((request, response) => {
         torrents.files = options.length;
         if (options[0]) options[0].click();
         await wait(80);
-        torrents.downloadAfter = torrentsRow.querySelector('.tjx-act-dl').href;
+        torrentsRow.querySelector('.tjx-act-dl').click();
+        await wait(80);
+        torrents.savedAfter = (window.__downloads || []).slice(-1)[0];
       }
 
       // кнопка «в TorrServer» в результатах Jackett
@@ -975,12 +988,16 @@ if (!match || !match[1].trim()) {
     'скопирована ссылка: ' + result.torrents.copied
   );
   check(
-    result.torrents.download === 'http://torr:9000/play/aaa111/1',
-    'ссылка на скачивание: ' + result.torrents.download
+    result.torrents.saved[0] &&
+      result.torrents.saved[0].url === 'http://torr:9000/play/aaa111/1' &&
+      result.torrents.saved[0].name === 'Mobland.S02E09.1080p.mkv',
+    'скачивание по умолчанию: ' + JSON.stringify(result.torrents.saved)
   );
   check(
-    result.torrents.downloadAfter === 'http://torr:9000/play/aaa111/0',
-    'выбор файла не сменил ссылку: ' + result.torrents.downloadAfter
+    result.torrents.savedAfter &&
+      result.torrents.savedAfter.url === 'http://torr:9000/play/aaa111/0' &&
+      result.torrents.savedAfter.name === 'Mobland.S02E08.1080p.mkv',
+    'выбор файла не сменил скачивание: ' + JSON.stringify(result.torrents.savedAfter)
   );
   check(
     result.add.sent &&

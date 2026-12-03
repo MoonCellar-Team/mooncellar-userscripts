@@ -30,7 +30,15 @@ import {
   openDashboard
 } from '../core/jackett.ts';
 import type { JackettRelease } from '../core/jackett.ts';
-import { addTorrent, launchUrl, loadTorrents, playUrl, videoFile } from '../core/torrserver.ts';
+import {
+  addTorrent,
+  downloadName,
+  launchUrl,
+  loadTorrents,
+  playUrl,
+  saveFile,
+  videoFile
+} from '../core/torrserver.ts';
 import type { Torrent } from '../core/torrserver.ts';
 import {
   ALL_SITES,
@@ -1187,14 +1195,25 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       });
     });
 
-    const download = document.createElement('a');
+    const download = document.createElement('button');
+    download.type = 'button';
     download.className = 'tjx-act tjx-act-dl';
-    download.href = link();
-    download.target = '_blank';
-    download.rel = 'noopener noreferrer';
     download.innerHTML = DOWNLOAD_ICON;
     download.title = t('torrserver.download');
     download.setAttribute('aria-label', download.title);
+    download.addEventListener('click', () => {
+      const url = link();
+      download.disabled = true;
+      const started = saveFile(url, downloadName(torrent, fileId), (error) => {
+        download.disabled = false;
+        toast(error ? t('torrserver.downloadFailed') : t('torrserver.saved'));
+      });
+      // менеджер загрузок не умеет — открываем ссылку, как раньше
+      if (!started) {
+        download.disabled = false;
+        window.open(url, '_blank', 'noopener');
+      }
+    });
 
     actions.append(play, copy, download);
     row.append(main, actions);
@@ -1213,7 +1232,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         })),
         onChange: (next) => {
           fileId = Number(next);
-          download.href = link();
         }
       });
       holder.appendChild(files.element);
