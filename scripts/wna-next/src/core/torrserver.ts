@@ -39,6 +39,10 @@ export interface Torrent {
   stat: number;
   statString: string;
   size: number;
+  /** Сколько байт уже в кэше TorrServer; 0 — сервер ничего не сообщил. */
+  loaded: number;
+  /** Скорость скачивания в байтах в секунду; 0 — торрент не качается. */
+  speed: number;
   files: TorrFile[];
 }
 
@@ -124,12 +128,26 @@ export function downloadName(torrent: Torrent, fileId: number): string {
 
 export type SaveHandler = (error: string | null) => void;
 
+/** Ход скачивания: браузер отдаёт loaded и, если может, total. */
+export interface SaveProgress {
+  loaded: number;
+  total: number;
+}
+
+export type SaveProgressHandler = (progress: SaveProgress) => void;
+
 /**
  * Сохраняет поток через менеджер загрузок (`GM_download`).
  * Возвращает false, если менеджер не умеет: тогда вызывающий открывает
- * ссылку в вкладке, как раньше.
+ * ссылку в вкладке, как раньше. `progress` вызывается, пока менеджер
+ * сообщает о ходе загрузки; total может быть 0, если неизвестен.
  */
-export function saveFile(url: string, name: string, done: SaveHandler): boolean {
+export function saveFile(
+  url: string,
+  name: string,
+  done: SaveHandler,
+  progress?: SaveProgressHandler
+): boolean {
   const manager = globalThis as {
     GM_download?: GmDownload;
     GM?: { download?: GmDownload };
@@ -142,6 +160,11 @@ export function saveFile(url: string, name: string, done: SaveHandler): boolean 
     download({
       url,
       name,
+      onprogress: (event) =>
+        progress?.({
+          loaded: Math.max(0, Number(event?.loaded) || 0),
+          total: Math.max(0, Number(event?.total) || 0)
+        }),
       onload: () => done(null),
       onerror: (error) => done(error?.details?.reason ?? error?.error ?? 'error')
     });
@@ -152,9 +175,16 @@ export function saveFile(url: string, name: string, done: SaveHandler): boolean 
   return true;
 }
 
-/** Ссылка для системного обработчика схемы: `mpv://…` или `vlc://…`. */
+/**
+ * Ссылка для системного обработчика схемы: `mpv://…` или `vlc://…`.
+ *
+ * Адрес обязан быть percent-encoded: Chromium иначе принимает `mpv://http://…`
+ * за схему `mpv:` с путём и съедает двоеточие после `http`, и плеер получает
+ * `mpv://http//127.0.0.1:8090/play/…` (ничего не открывается). mpv и vlc
+ * декодируют остаток сами.
+ */
 export function launchUrl(player: string, target: string): string {
-  return (player === 'vlc' ? 'vlc' : 'mpv') + '://' + target;
+  return (player === 'vlc' ? 'vlc' : 'mpv') + '://' + encodeURIComponent(target);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -236,6 +266,9 @@ function torrentOf(item: Record<string, unknown>): Torrent {
     stat: count(item, ['stat', 'Stat']),
     statString: text(item, ['stat_string', 'statString', 'StatString']),
     size: count(item, ['torrent_size', 'torrentSize', 'Size']),
+    // сервер отдаёт кэш и скорость только у работающего торрента
+    loaded: count(item, ['loaded_size', 'loadedSize', 'LoadedSize']),
+    speed: count(item, ['download_speed', 'downloadSpeed', 'DownloadSpeed']),
     files: filesOf(item)
   };
 }

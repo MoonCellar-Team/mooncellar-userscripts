@@ -25,9 +25,15 @@ interface GmDownloadError {
   details?: { reason?: string };
 }
 
+interface GmDownloadProgress {
+  loaded?: number;
+  total?: number;
+}
+
 interface GmDownloadDetails {
   url: string;
   name: string;
+  onprogress?: (progress?: GmDownloadProgress) => void;
   onload?: () => void;
   onerror?: (error?: GmDownloadError) => void;
 }

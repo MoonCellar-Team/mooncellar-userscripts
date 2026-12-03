@@ -520,7 +520,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   input.addEventListener('input', () => {
     queryTouched = true;
   });
-  input.addEventListener('click', () => input.select());
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') searchNow();
     if (event.key === 'Escape') closePanel();
@@ -1243,9 +1242,38 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     if (torrent.statString) parts.push(torrent.statString);
     parts.push(formatSize(torrent.size));
     parts.push(t('torrserver.files', { count: torrent.files.length }));
+    if (torrent.loaded) parts.push(t('torrserver.cache', { size: formatSize(torrent.loaded) }));
+    if (torrent.speed) parts.push(t('torrserver.speed', { speed: formatSize(torrent.speed) + '/s' }));
     meta.textContent = parts.join(' · ');
 
-    main.append(title, meta);
+    // ход скачивания: заполняется по onprogress менеджера загрузок
+    const tracker = document.createElement('div');
+    tracker.className = 'tjx-progress';
+    tracker.hidden = true;
+    const track = document.createElement('div');
+    track.className = 'tjx-progress-track';
+    const fill = document.createElement('div');
+    fill.className = 'tjx-progress-fill';
+    track.appendChild(fill);
+    const trackText = document.createElement('div');
+    trackText.className = 'tjx-progress-text';
+    tracker.append(track, trackText);
+
+    const showProgress = (loaded: number, total: number): void => {
+      tracker.hidden = false;
+      const percent = total > 0 ? Math.min(100, Math.floor((loaded / total) * 100)) : null;
+      fill.style.width = (percent ?? 0) + '%';
+      trackText.textContent =
+        percent === null
+          ? t('torrserver.downloaded', { loaded: formatSize(loaded) })
+          : t('torrserver.downloading', {
+              loaded: formatSize(loaded),
+              total: formatSize(total),
+              percent: String(percent)
+            });
+    };
+
+    main.append(title, meta, tracker);
 
     const actions = document.createElement('div');
     actions.className = 'tjx-actions';
@@ -1287,13 +1315,42 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     download.addEventListener('click', () => {
       const url = link();
       download.disabled = true;
-      const started = saveFile(url, downloadName(torrent, fileId), (error) => {
-        download.disabled = false;
-        toast(error ? t('torrserver.downloadFailed') : t('torrserver.saved'));
-      });
+      let last = { loaded: 0, total: 0 };
+      tracker.hidden = false;
+      fill.style.width = '0%';
+      trackText.textContent = t('torrserver.downloadStarted');
+      const started = saveFile(
+        url,
+        downloadName(torrent, fileId),
+        (error) => {
+          download.disabled = false;
+          if (error) {
+            tracker.hidden = true;
+            toast(t('torrserver.downloadFailed'));
+            return;
+          }
+          // менеджер не прислал прогресс — показываем хотя бы итоговый размер;
+          // иначе доводим полосу до конца: загрузка уже завершилась
+          if (!last.loaded && !last.total) {
+            const file = torrent.files.find((item) => item.id === fileId);
+            const size = file?.length || torrent.size;
+            last = { loaded: size, total: size };
+          } else {
+            const size = last.total || last.loaded;
+            last = { loaded: size, total: size };
+          }
+          showProgress(last.loaded, last.total);
+          toast(t('torrserver.saved'));
+        },
+        (progress) => {
+          last = progress;
+          showProgress(progress.loaded, progress.total);
+        }
+      );
       // менеджер загрузок не умеет — открываем ссылку, как раньше
       if (!started) {
         download.disabled = false;
+        tracker.hidden = true;
         window.open(url, '_blank', 'noopener');
       }
     });

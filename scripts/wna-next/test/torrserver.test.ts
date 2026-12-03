@@ -82,6 +82,8 @@ test('parseTorrents: читает массив и snake_case поля', () => {
       stat: 3,
       statString: 'Seeding',
       size: 2048,
+      loaded: 0,
+      speed: 0,
       files: [
         { id: 1, path: 'Show/01.mkv', length: 2000 },
         { id: 2, path: 'readme.txt', length: 48 }
@@ -232,10 +234,42 @@ test('videoFile: самый крупный видеофайл, без видео
   assert.equal(torr.videoFile([]), null);
 });
 
-test('launchUrl: схема плеера из настроек', () => {
-  assert.equal(torr.launchUrl('mpv', 'http://h/play/a/1'), 'mpv://http://h/play/a/1');
-  assert.equal(torr.launchUrl('vlc', 'http://h/play/a/1'), 'vlc://http://h/play/a/1');
-  assert.equal(torr.launchUrl('unknown', 'http://h'), 'mpv://http://h');
+test('launchUrl: адрес плеера percent-encoded, схема из настроек', () => {
+  assert.equal(
+    torr.launchUrl('mpv', 'http://h/play/a/1'),
+    'mpv://http%3A%2F%2Fh%2Fplay%2Fa%2F1'
+  );
+  assert.equal(
+    torr.launchUrl('vlc', 'http://h/play/a/1'),
+    'vlc://http%3A%2F%2Fh%2Fplay%2Fa%2F1'
+  );
+  assert.equal(torr.launchUrl('unknown', 'http://h'), 'mpv://http%3A%2F%2Fh');
+  // mpv и vlc декодируют остаток сами: должен получиться исходный адрес
+  assert.equal(decodeURIComponent('mpv://http%3A%2F%2Fh%2Fplay%2Fa%2F1'.slice(6)), 'http://h/play/a/1');
+});
+
+test('parseTorrents: кэш и скорость работающего торрента', () => {
+  const [torrent] = torr.parseTorrents([
+    {
+      hash: 'abc',
+      stat: 3,
+      loaded_size: 20955136,
+      torrent_size: 24906543111,
+      download_speed: 3098235.69
+    }
+  ]);
+
+  assert.equal(torrent.stat, 3);
+  assert.equal(torrent.loaded, 20955136);
+  assert.equal(torrent.size, 24906543111);
+  assert.equal(torrent.speed, 3098235.69);
+});
+
+test('parseTorrents: без полей кэша кэш и скорость нулевые', () => {
+  const [torrent] = torr.parseTorrents([{ hash: 'abc', stat: 5 }]);
+
+  assert.equal(torrent.loaded, 0);
+  assert.equal(torrent.speed, 0);
 });
 
 test('parseTorrents: файлы из data, когда file_stats нет', () => {
@@ -293,18 +327,33 @@ test('downloadName: имя файла без папок и опасных сим
   assert.equal(torr.downloadName(torrent, 9), 'Show.mkv');
 });
 
-test('saveFile: GM_download получает ссылку и имя', () => {
+test('saveFile: GM_download получает ссылку, имя и отдаёт прогресс', () => {
   const saved: Array<{ url: string; name: string }> = [];
+  const seen: Array<{ loaded: number; total: number }> = [];
   let loaded = false;
 
   globalThis.GM_download = ((details: GmDownloadDetails) => {
     saved.push({ url: details.url, name: details.name });
+    details.onprogress?.({ loaded: 512, total: 1024 });
+    // менеджеры без onprogress не должны ронять вызов
+    details.onprogress?.(undefined);
+    details.onprogress?.({ loaded: Number.NaN });
     details.onload?.();
   }) as GmDownload;
 
   try {
-    assert.equal(torr.saveFile('http://h/play/a/1', 'a.mkv', () => (loaded = true)), true);
+    assert.equal(
+      torr.saveFile('http://h/play/a/1', 'a.mkv', () => (loaded = true), (progress) =>
+        seen.push(progress)
+      ),
+      true
+    );
     assert.deepEqual(saved, [{ url: 'http://h/play/a/1', name: 'a.mkv' }]);
+    assert.deepEqual(seen, [
+      { loaded: 512, total: 1024 },
+      { loaded: 0, total: 0 },
+      { loaded: 0, total: 0 }
+    ]);
     assert.equal(loaded, true);
   } finally {
     delete (globalThis as { GM_download?: GmDownload }).GM_download;
@@ -334,6 +383,8 @@ test('matchesTitle: каждое слово названия ищется в з�
     stat: 5,
     statString: 'Torrent in db',
     size: 10,
+    loaded: 0,
+    speed: 0,
     files: []
   } satisfies Torrent;
 
@@ -353,6 +404,8 @@ test('matchesTitle: знаки препинания в названии не м�
     stat: 5,
     statString: 'Torrent in db',
     size: 10,
+    loaded: 0,
+    speed: 0,
     files: []
   } satisfies Torrent;
 

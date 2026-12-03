@@ -133,6 +133,8 @@ const server = createServer((request, response) => {
     window.__downloads = [];
     window.GM_download = (details) => {
       window.__downloads.push({ url: details.url, name: details.name });
+      // прогресс как у Tampermonkey/Violentmonkey: сначала половина, потом onload
+      if (details.onprogress) details.onprogress({ loaded: 850000000, total: 1700000000 });
       setTimeout(() => {
         if (details.onload) details.onload();
       }, 0);
@@ -146,6 +148,8 @@ const server = createServer((request, response) => {
         stat: 3,
         stat_string: '100.0%',
         torrent_size: 2000000000,
+        loaded_size: 1000000000,
+        download_speed: 3145728,
         file_stats: [
           { id: 0, path: 'Mobland.S02E08.1080p.mkv', length: 1700000000 },
           { id: 1, path: 'Mobland.S02E09.1080p.mkv', length: 1800000000 },
@@ -653,6 +657,9 @@ const server = createServer((request, response) => {
         copied: '',
         saved: [],
         savedAfter: '',
+        progress: '',
+        progressBar: '',
+        progressHidden: true,
         alias: '',
         found: { rows: 0, title: '', empty: false }
       };
@@ -670,6 +677,9 @@ const server = createServer((request, response) => {
       torrentsRow.querySelector('.tjx-act-dl').click();
       await wait(80);
       torrents.saved = (window.__downloads || []).slice(-1);
+      torrents.progress = torrentsRow.querySelector('.tjx-progress-text')?.textContent || '';
+      torrents.progressBar = torrentsRow.querySelector('.tjx-progress-fill')?.style.width || '';
+      torrents.progressHidden = !!torrentsRow.querySelector('.tjx-progress')?.hidden;
 
       // у торрента из нескольких файлов выбор меняет ссылку
       const fileHost = torrentsRow.querySelector('.tjx-torrent-file .tjx-dd');
@@ -1032,6 +1042,10 @@ if (!match || !match[1].trim()) {
   );
   check(/100\.0%/.test(result.torrents.meta), 'прогресс торрента: ' + result.torrents.meta);
   check(/файлов: 3/.test(result.torrents.meta), 'число файлов в мете: ' + result.torrents.meta);
+  check(
+    /в кэше 954 MB/.test(result.torrents.meta) && /скорость 3\.0 MB\/s/.test(result.torrents.meta),
+    'кэш и скорость в мете: ' + result.torrents.meta
+  );
   check(result.torrents.count === '1 торрент', 'счётчик торрентов: ' + result.torrents.count);
   check(result.torrents.status === 'Готово', 'статус TorrServer: ' + result.torrents.status);
   check(result.torrents.files === 3, 'файлов в выборе: ' + result.torrents.files);
@@ -1041,12 +1055,22 @@ if (!match || !match[1].trim()) {
     'в списке файлов только имена: ' + JSON.stringify(result.torrents.fileLabels)
   );
   check(
-    result.torrents.played === 'vlc://http://torr:9000/play/aaa111/1',
+    result.torrents.played === 'vlc://http%3A%2F%2Ftorr%3A9000%2Fplay%2Faaa111%2F1',
     'Play открыл: ' + result.torrents.played
   );
   check(
     result.torrents.copied === 'http://torr:9000/play/aaa111/1',
     'скопирована ссылка: ' + result.torrents.copied
+  );
+  check(
+    !result.torrents.progressHidden &&
+      result.torrents.progressBar === '100%' &&
+      /Скачано 1\.6 GB из 1\.6 GB \(100%\)/.test(result.torrents.progress),
+    'прогресс скачивания: ' + JSON.stringify({
+      text: result.torrents.progress,
+      bar: result.torrents.progressBar,
+      hidden: result.torrents.progressHidden
+    })
   );
   check(
     result.torrents.saved[0] &&
