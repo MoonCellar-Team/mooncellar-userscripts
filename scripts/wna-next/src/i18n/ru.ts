@@ -20,6 +20,8 @@ export default {
   'common.search': 'Поиск: {q}',
   'common.off': 'ВЫКЛ',
   'common.on': 'ВКЛ',
+  'common.copyQuery': 'Скопировать строку поиска',
+  'common.copied': 'Строка поиска скопирована',
 
   'opts.title': 'Настройки поиска',
   'opts.noEpisode': 'Без номера серии',
@@ -79,6 +81,12 @@ export default {
   'count.sites.many': '{count} сайтов',
 
   'sites.empty': 'Ничего не нашлось — попробуйте снять фильтры',
+  'sites.search': 'Поиск',
+  'sites.home': 'Главная',
+  'sites.goSearch': 'С поиском',
+  'sites.goHome': 'Только главная',
+  'sites.searchHint': 'Открывает результаты поиска сайта с запросом',
+  'sites.homeHint': 'Открывает главную страницу сайта — искать внутри',
 
   'item.openMagnet': 'Открыть magnet-ссылку',
   'item.downloadTorrent': 'Скачать .torrent',

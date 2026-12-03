@@ -7,6 +7,7 @@ import {
   SITE_CATS,
   SITE_LANGS,
   SITE_SECTIONS,
+  siteHasSearch,
   siteOrigin,
   siteUrl
 } from '../src/core/sites.ts';
@@ -76,6 +77,15 @@ test('сайт без «%s» открывается своей главной с
   if (!plain) return; // у всего каталога нашёлся шаблон поиска
 
   assert.equal(siteUrl(plain, 'Mobland S02E08'), plain.link);
+});
+
+test('siteHasSearch различает поиск с запросом и только главную', () => {
+  assert.equal(siteHasSearch({ link: 'https://example.org/?q=%s' }), true);
+  assert.equal(siteHasSearch({ link: 'https://example.org/' }), false);
+
+  // в базе есть оба вида — фильтр «только главная» не окажется пустым
+  assert.ok(ALL_SITES.some((site) => siteHasSearch(site)), 'нет сайтов с поиском');
+  assert.ok(ALL_SITES.some((site) => !siteHasSearch(site)), 'нет сайтов только с главной');
 });
 
 test('siteUrl кодирует запрос и уважает разделитель сайта', () => {

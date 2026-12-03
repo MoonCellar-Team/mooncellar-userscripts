@@ -84,9 +84,17 @@ export const SITE_SECTIONS: string[] = Array.from(
   new Set(ALL_SITES.map((site) => site.section))
 ).sort(byOrder(SECTION_ORDER));
 
+/**
+ * Ссылка содержит шаблон поиска: клик откроет страницу с готовым запросом.
+ * Без шаблона открывается главная, и поиск придётся запускать внутри сайта.
+ */
+export function siteHasSearch(site: Pick<Site, 'link'>): boolean {
+  return site.link.includes('%s');
+}
+
 /** Подставляет запрос в ссылку сайта; без «%s» отдаёт ссылку как есть. */
 export function siteUrl(site: Site, query: string): string {
-  if (!site.link.includes('%s')) return site.link;
+  if (!siteHasSearch(site)) return site.link;
 
   const encoded = encodeURIComponent(query).replace(/%20/g, site.space || '%20');
   return site.link.replace('%s', encoded);

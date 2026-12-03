@@ -22,6 +22,8 @@ export default {
   'common.search': 'Search: {q}',
   'common.off': 'OFF',
   'common.on': 'ON',
+  'common.copyQuery': 'Copy search query',
+  'common.copied': 'Search query copied',
 
   'opts.title': 'Search settings',
   'opts.noEpisode': 'No episode number',
@@ -79,6 +81,12 @@ export default {
   'count.sites.other': '{count} sites',
 
   'sites.empty': 'Nothing matches — try clearing the filters',
+  'sites.search': 'Search',
+  'sites.home': 'Home',
+  'sites.goSearch': 'With search',
+  'sites.goHome': 'Home only',
+  'sites.searchHint': "Opens the site's search results with the query",
+  'sites.homeHint': "Opens the site's home page — run the search inside",
 
 
   'item.openMagnet': 'Open magnet link',

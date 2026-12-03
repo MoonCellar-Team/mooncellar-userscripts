@@ -205,6 +205,42 @@ const server = createServer((request, response) => {
         magnet: (document.querySelector('.tjx-act') || {}).href || ''
       };
 
+      // кнопка копирования рядом с полем: подменяем Clipboard API и ловим текст
+      const copied = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: (text) => {
+            copied.push(text);
+            return Promise.resolve();
+          }
+        }
+      });
+      document.querySelector('.tjx-copy-btn').click();
+      await wait(80);
+      const copyBox = document.querySelector('.tjx-copy-btn').getBoundingClientRect();
+      const copy = {
+        value: copied[0] || '',
+        expected: document.querySelector('.tjx-query').value,
+        toast: (document.querySelector('.tj-toast') || {}).textContent || '',
+        icon: !!document.querySelector('.tjx-copy-btn svg'),
+        width: Math.round(copyBox.width),
+        height: Math.round(copyBox.height)
+      };
+
+      // окно — модалка поверх страницы, а не блок внизу документа
+      const modalNode = document.querySelector('.tjx-modal');
+      const modalBox = modalNode.getBoundingClientRect();
+      const modal = {
+        position: getComputedStyle(modalNode).position,
+        x: Math.round(modalBox.left),
+        y: Math.round(modalBox.top),
+        width: Math.round(modalBox.width),
+        height: Math.round(modalBox.height),
+        viewportWidth: document.documentElement.clientWidth,
+        viewportHeight: document.documentElement.clientHeight
+      };
+
       // настройки поиска — всплывашка справа от поля
       document.querySelector('.tjx-opts-btn').click();
       await wait(120);
@@ -313,8 +349,62 @@ const server = createServer((request, response) => {
         count: document.querySelector('.tjx-count').textContent,
         first: (document.querySelector('.tjx-site') || {}).title || '',
         total: document.querySelectorAll('.tjx-site').length,
+        goSearch: document.querySelectorAll('.tjx-site-go.is-search').length,
+        goHome: document.querySelectorAll('.tjx-site-go.is-home').length,
         panelStillThere: !!document.querySelector('.tjx-body')
       };
+
+      // вид запоминается для названия: вкладка и фильтры переживают переоткрытие
+      const chipRows = [...document.querySelectorAll('.tjx-chips')];
+      const chip = (row, label) =>
+        [...row.querySelectorAll('.tjx-chip')].find((node) => node.textContent.trim() === label);
+
+      // новый фильтр «куда ведёт источник»: только главная и только с поиском
+      chip(chipRows[3], 'Home only').click();
+      await wait(150);
+      const goHome = {
+        shown: document.querySelectorAll('.tjx-site').length,
+        all: [...document.querySelectorAll('.tjx-site')].every(
+          (node) => !!node.querySelector('.tjx-site-go.is-home')
+        )
+      };
+      chip(chipRows[3], 'With search').click();
+      await wait(150);
+      const goSearch = {
+        shown: document.querySelectorAll('.tjx-site').length,
+        all: [...document.querySelectorAll('.tjx-site')].every(
+          (node) => !!node.querySelector('.tjx-site-go.is-search')
+        )
+      };
+      chipRows[3].querySelector('.tjx-chip').click(); // «Все»
+      await wait(120);
+
+      chip(chipRows[1], 'Anime').click();
+      await wait(120);
+      chip(chipRows[2], 'Online').click();
+      await wait(150);
+      chip(chipRows[3], 'Home only').click();
+      await wait(150);
+      const filteredCount = document.querySelectorAll('.tjx-site').length;
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(150);
+      document.querySelectorAll('.tj-btn')[0].click();
+      await wait(400);
+      const restored = {
+        tab: document.querySelector('.tjx-block').dataset.tab,
+        chips: [...document.querySelectorAll('.tjx-chips')].map((row) => {
+          const active = row.querySelector('.tjx-chip.is-active');
+          return active ? active.textContent.trim() : '';
+        }),
+        count: document.querySelectorAll('.tjx-site').length,
+        filteredCount,
+        stored: localStorage.getItem('wna-next:views') || ''
+      };
+      // сбрасываем фильтры, чтобы следующие проверки видели полную базу
+      [...document.querySelectorAll('.tjx-chips')].forEach((row) => {
+        row.querySelector('.tjx-chip').click();
+      });
+      await wait(200);
 
       // сайт открывается в новой вкладке — рамки больше нет
       const yandex = [...document.querySelectorAll('.tjx-site')].find((node) =>
@@ -371,6 +461,7 @@ const server = createServer((request, response) => {
         for (const [key, selector] of [
           ['search', '.tjx-search-btn'],
           ['opts', '.tjx-opts-btn'],
+          ['copy', '.tjx-copy-btn'],
           ['gear', '.tjx-gear']
         ]) {
           const button = document.querySelector(selector);
@@ -412,7 +503,13 @@ const server = createServer((request, response) => {
       const dots = [...document.querySelectorAll('.tjx-site')].map((row) => {
         const dot = row.querySelector('.tjx-dot');
         const name = row.querySelector('.tjx-site-label');
-        return { name: name ? name.textContent : '', state: dot ? dot.dataset.state : '' };
+        const box = dot ? dot.getBoundingClientRect() : null;
+        return {
+          name: name ? name.textContent : '',
+          state: dot ? dot.dataset.state : '',
+          width: box ? Math.round(box.width) : 0,
+          height: box ? Math.round(box.height) : 0
+        };
       });
 
       // исключение сайта через мультивыбор в настройках
@@ -481,11 +578,15 @@ const server = createServer((request, response) => {
         dots,
         excluded,
         jackett,
+        copy,
+        modal,
         button,
         searchButton,
         brand,
         alias,
         sites,
+        go: { home: goHome, search: goSearch },
+        restored,
         siteOpen,
         settings,
         panel: !!panel
@@ -558,12 +659,53 @@ if (!match || !match[1].trim()) {
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.rows[2] && result.jackett.rows[2].includes('nnmclub'), 'третья строка — nnmclub');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
+  check(
+    result.copy.value === result.copy.expected,
+    'копирование: «' + result.copy.value + '» вместо «' + result.copy.expected + '»'
+  );
+  check(
+    result.copy.toast === 'Search query copied',
+    'копирование: toast — ' + result.copy.toast
+  );
+  check(result.copy.icon, 'кнопка копирования без иконки');
+  check(
+    result.copy.width === 40 && result.copy.height === 40,
+    'кнопка копирования: ' + result.copy.width + '×' + result.copy.height
+  );
+  check(result.modal.position === 'fixed', 'окно не поверх страницы: position ' + result.modal.position);
+  check(
+    result.modal.x === 0 &&
+      result.modal.y === 0 &&
+      result.modal.width === result.modal.viewportWidth &&
+      result.modal.height === result.modal.viewportHeight,
+    'окно не покрывает экран: ' +
+      result.modal.width +
+      '×' +
+      result.modal.height +
+      ' при ' +
+      result.modal.viewportWidth +
+      '×' +
+      result.modal.viewportHeight +
+      ' в точке ' +
+      result.modal.x +
+      ',' +
+      result.modal.y
+  );
   check(result.button.count === 3, 'кнопок на карточках: ' + result.button.count);
+  check(result.dots.length > 400, 'точек статуса: ' + result.dots.length);
+  const badDot = result.dots.find(
+    (dot: { name: string; state: string; width: number; height: number }) =>
+      dot.width !== 8 || dot.height !== 8
+  );
+  check(
+    !badDot,
+    badDot ? 'точка статуса не отрисована: ' + badDot.width + '×' + badDot.height + ' у ' + badDot.name : ''
+  );
   check(result.button.radius === '14px', 'радиус кнопки на шаг больше карточки: ' + result.button.radius);
   check(result.button.iconWidth === 16, 'ширина иконки: ' + result.button.iconWidth);
   check(result.searchButton.tab === 'jackett', 'кнопка поиска не вернула на Jackett: ' + result.searchButton.tab);
   check(result.searchButton.rows === 3, 'кнопка поиска не выдала строк: ' + result.searchButton.rows);
-  for (const key of ['search', 'opts']) {
+  for (const key of ['search', 'opts', 'copy']) {
     const icon = result.searchButton.icons[key];
     check(icon.width === 40 && icon.height === 40, key + ': кнопка ' + icon.width + '×' + icon.height);
     check(
@@ -591,7 +733,39 @@ if (!match || !match[1].trim()) {
     'счётчик сайтов: ' + result.sites.count + ' при ' + result.sites.total + ' плитках'
   );
   check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
+  check(
+    result.sites.goSearch > 0 &&
+      result.sites.goHome > 0 &&
+      result.sites.goSearch + result.sites.goHome === result.sites.total,
+    'бейджи «поиск/главная»: ' + result.sites.goSearch + ' + ' + result.sites.goHome
+  );
+  check(
+    result.go.home.all && result.go.home.shown > 0,
+    'фильтр «только главная»: ' + result.go.home.shown
+  );
+  check(
+    result.go.search.all && result.go.search.shown > 0,
+    'фильтр «с поиском»: ' + result.go.search.shown
+  );
   check(/Mobland%20S02E08/.test(result.sites.first), 'запрос в ссылке сайта: ' + result.sites.first);
+  check(
+    result.restored.tab === 'sites',
+    'вкладка названия не восстановилась: ' + result.restored.tab
+  );
+  check(
+    result.restored.chips[1] === 'Anime' &&
+      result.restored.chips[2] === 'Online' &&
+      result.restored.chips[3] === 'Home only',
+    'фильтры названия не восстановились: ' + result.restored.chips.join(' / ')
+  );
+  check(
+    result.restored.count === result.restored.filteredCount && result.restored.filteredCount > 0,
+    'список после переоткрытия: ' + result.restored.count + ' при ' + result.restored.filteredCount
+  );
+  check(
+    /"show:mobland":\{"tab":"sites".*?"go":"home"/.test(result.restored.stored),
+    'вид названия не записан в localStorage: ' + result.restored.stored.slice(0, 120)
+  );
   check(result.siteOpen.tabs === 1, 'клик по сайту открыл вкладок: ' + result.siteOpen.tabs);
   check(!result.siteOpen.frame, 'рамка iframe осталась в окне');
   check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',

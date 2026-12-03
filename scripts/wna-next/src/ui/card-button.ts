@@ -110,7 +110,7 @@ function attach(anchor: HTMLAnchorElement): boolean {
       event.stopPropagation();
       // подпись с сезоном могла догрузиться после вставки кнопки — пересобираем
       const fresh = cardInfo(anchor) || info;
-      openPanel(fresh, event.metaKey || event.ctrlKey ? 'sites' : 'jackett');
+      openPanel(fresh, event.metaKey || event.ctrlKey ? 'sites' : undefined);
     },
     true
   );

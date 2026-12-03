@@ -34,10 +34,12 @@ import {
   SITE_CATS,
   SITE_SECTIONS,
   LANG_TITLES,
+  siteHasSearch,
   siteOrigin,
   siteUrl
 } from '../core/sites.ts';
 import { probeSite } from '../core/availability.ts';
+import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
@@ -55,9 +57,18 @@ interface Filters {
   lang: string;
   section: string;
   cat: string;
+  go: string;
 }
 
+/** Значения фильтра «куда ведёт источник»: поиск с запросом или только главная. */
+const GO_FILTERS = ['search', 'home'] as const;
+
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
+
+/** Значение фильтра из localStorage: неизвестное после обновления базы — «все». */
+function knownFilter(value: string, values: readonly string[]): string {
+  return value === 'all' || values.includes(value) ? value : 'all';
+}
 
 /** querySelector с гарантией: окно собрано из своей же разметки. */
 function pick<T extends Element>(root: ParentNode, selector: string): T {
@@ -98,6 +109,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '  <div class="tjx-header">',
     '    <div class="tjx-search">',
     '      <input class="tjx-query" type="text" spellcheck="false" />',
+    '      <button class="tjx-btn tjx-copy-btn" type="button" title="' + t('common.copyQuery') +
+      '" aria-label="' + t('common.copyQuery') + '">' +
+      '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"' +
+      ' fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"' +
+      ' stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/>' +
+      '<path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>',
     '      <button class="tjx-btn tjx-opts-btn" type="button" aria-haspopup="true"' +
       ' aria-expanded="false" title="' + t('opts.title') + '" aria-label="' + t('opts.title') + '">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"' +
@@ -219,9 +236,26 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   pick(shell, '.tjx-order-holder').appendChild(orderSelect.element);
   orderSelect.element.classList.add('tjx-order');
 
-  let tab: Tab = initialTab === 'sites' ? 'sites' : 'jackett';
+  // вкладка и фильтры запоминаются для каждого названия (slug страницы Trakt)
+  const viewId = viewKey(info);
+  const savedView = loadView(viewId);
+  const filters: Filters = savedView
+    ? {
+        lang: knownFilter(savedView.filters.lang, SITE_LANGS),
+        section: knownFilter(savedView.filters.section, SITE_SECTIONS),
+        cat: knownFilter(savedView.filters.cat, SITE_CATS),
+        go: knownFilter(savedView.filters.go, GO_FILTERS)
+      }
+    : { lang: 'all', section: 'all', cat: 'all', go: 'all' };
+  const rememberedTab: Tab = savedView && savedView.tab === 'sites' ? 'sites' : 'jackett';
+  let tab: Tab =
+    initialTab === 'sites' || initialTab === 'jackett' ? initialTab : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
-  const filters: Filters = { lang: 'all', section: 'all', cat: 'all' };
+
+  const rememberView = (): void => {
+    if (tab !== 'jackett' && tab !== 'sites') return;
+    saveView(viewId, { tab, filters });
+  };
 
   // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
   let absoluteNumber = 0;
@@ -388,8 +422,59 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   // кнопка рядом с полем: поиск без Enter (и переход на вкладку Jackett)
   pick(shell, '.tjx-search-btn').addEventListener('click', () => {
-    if (tab !== 'jackett') tab = 'jackett';
+    if (tab !== 'jackett') {
+      tab = 'jackett';
+      rememberView();
+    }
     render();
+  });
+
+  // Clipboard API работает только в secure context; запасной путь — execCommand
+  const copyText = async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // ниже — старый способ, он же нужен, если API нет
+    }
+
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.appendChild(field);
+    field.select();
+
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch {
+      copied = false;
+    }
+
+    field.remove();
+    return copied;
+  };
+
+  pick(shell, '.tjx-copy-btn').addEventListener('click', () => {
+    const text = input.value.trim();
+    if (!text) {
+      input.focus();
+      input.select();
+      return;
+    }
+
+    void copyText(text).then((copied) => {
+      if (!copied) {
+        // буфер недоступен — выделяем строку, её можно скопировать вручную
+        input.focus();
+        input.select();
+        return;
+      }
+
+      toast(t('common.copied'));
+    });
   });
 
   shell.addEventListener('click', (event) => {
@@ -428,6 +513,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     button.addEventListener('click', () => {
       if (tab === button.dataset.tab) return;
       tab = button.dataset.tab as Tab;
+      rememberView();
       render();
     });
   });
@@ -1000,7 +1086,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         !state.excluded.includes(site.name) &&
         (filters.lang === 'all' || site.lang === filters.lang) &&
         (filters.section === 'all' || site.section === filters.section) &&
-        (filters.cat === 'all' || site.cat === filters.cat)
+        (filters.cat === 'all' || site.cat === filters.cat) &&
+        (filters.go === 'all' || (filters.go === 'search') === siteHasSearch(site))
     );
 
     // «Все» + значения фильтра; titles — подписи для языков (RU/EN/FMHY)
@@ -1015,6 +1102,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       row.appendChild(
         chipButton(t('common.all'), filters[key] === 'all', () => {
           filters[key] = 'all';
+          rememberView();
           renderSitesBody();
         })
       );
@@ -1025,6 +1113,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         row.appendChild(
           chipButton(label, filters[key] === value, () => {
             filters[key] = value;
+            rememberView();
             renderSitesBody();
           })
         );
@@ -1036,6 +1125,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const langChips = chipRow('lang', SITE_LANGS, LANG_TITLES);
     const sectionChips = chipRow('section', SITE_SECTIONS);
     const catChips = chipRow('cat', SITE_CATS);
+    const goChips = chipRow('go', GO_FILTERS, {
+      search: t('sites.goSearch'),
+      home: t('sites.goHome')
+    });
 
     const list = document.createElement('div');
     list.className = 'tjx-sites';
@@ -1074,6 +1167,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       name.textContent = site.name;
       head.appendChild(name);
 
+      // куда ведёт клик: сразу страница поиска с запросом или только главная
+      const hasSearch = siteHasSearch(site);
+      const go = document.createElement('span');
+      go.className = 'tjx-site-go ' + (hasSearch ? 'is-search' : 'is-home');
+      go.textContent = t(hasSearch ? 'sites.search' : 'sites.home');
+      go.title = t(hasSearch ? 'sites.searchHint' : 'sites.homeHint');
+      head.appendChild(go);
+
       const cat = document.createElement('span');
       cat.className = 'tjx-site-cat';
       cat.textContent =
@@ -1096,7 +1197,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       list.appendChild(empty);
     }
 
-    box.replaceChildren(langChips, sectionChips, catChips, list);
+    box.replaceChildren(langChips, sectionChips, catChips, goChips, list);
     count.textContent = tp('count.sites', visible.length);
 
     if (state.checkStatus) watchVisibleSites(list);
