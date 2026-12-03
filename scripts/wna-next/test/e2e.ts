@@ -310,10 +310,17 @@ const server = createServer((request, response) => {
         option.click();
         await wait(120);
       };
-      // бренд: логотип в шапке окна и акцент из палитры MoonCellar
-      const brandImg = document.querySelector('.tjx-brand-img');
+      // бренд: иконка слева от вкладок — ссылка на сайт, акцент из палитры
+      const brandImg = document.querySelector('.tjx-logo-img');
+      const brandLink = document.querySelector('.tjx-logo');
       const brand = {
         logo: !!brandImg && brandImg.naturalWidth > 0,
+        href: brandLink ? brandLink.getAttribute('href') : '',
+        target: brandLink ? brandLink.target : '',
+        leftOfTabs:
+          !!brandLink &&
+          brandLink.getBoundingClientRect().right <=
+            document.querySelector('.tjx-tab-grid').getBoundingClientRect().left,
         accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).backgroundColor
       };
 
@@ -498,7 +505,7 @@ const server = createServer((request, response) => {
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
       // раскладка вкладок: на десктопе все четыре кнопки в одной строке
-      const tabTops = [...document.querySelectorAll('.tjx-tabs > button')].map((button) =>
+      const tabTops = [...document.querySelectorAll('.tjx-tab-grid > button')].map((button) =>
         Math.round(button.getBoundingClientRect().top)
       );
       settings.tabsOneRow =
@@ -882,6 +889,9 @@ if (!match || !match[1].trim()) {
   check(result.settings.savedTrakt === 'TRAKT2' && result.settings.savedTmdb === '',
     'ключи Trakt/TMDB не сохранились');
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
+  check(result.brand.href === 'https://mooncellar.space', 'логотип ведёт не на сайт: ' + result.brand.href);
+  check(result.brand.target === '_blank', 'логотип открывается не в новой вкладке');
+  check(result.brand.leftOfTabs, 'логотип не слева от вкладок');
   check(result.alias.role === 'switch', 'переключатель Absolute не в роли switch');
   check(result.alias.checkedBefore === 'false', 'Absolute по умолчанию включён');
   check(result.alias.openState && result.alias.ariaExpanded === 'false',

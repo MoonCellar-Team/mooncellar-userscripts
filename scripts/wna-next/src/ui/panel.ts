@@ -47,7 +47,7 @@ import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
-import brandLogo from './logo.png';
+import brandLogo from './logo-icon.png';
 
 const PANEL_ID = 'tjx-panel';
 
@@ -103,14 +103,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   shell.className = 'tjx-modal';
   shell.innerHTML = [
     '<div class="tjx-block" data-tab="jackett">',
-    '  <div class="tjx-brand"><img class="tjx-brand-img" alt="MoonCellar" /></div>',
     '  <div class="tjx-tabs">',
-    '    <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
-    '    <button class="tjx-tab" type="button" data-tab="torrserver">' +
+    '    <a class="tjx-logo" href="https://mooncellar.space" target="_blank"' +
+      ' rel="noopener noreferrer" title="MoonCellar" aria-label="MoonCellar">' +
+      '<img class="tjx-logo-img" alt="" /></a>',
+    '    <div class="tjx-tab-grid">',
+    '      <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
+    '      <button class="tjx-tab" type="button" data-tab="torrserver">' +
       t('tabs.torrserver') + '</button>',
-    '    <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
-    '    <button class="tjx-gear" type="button" title="' + t('common.settings') +
+    '      <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
+    '      <button class="tjx-gear" type="button" title="' + t('common.settings') +
       '" aria-label="' + t('common.settings') + '">⚙</button>',
+    '    </div>',
     '  </div>',
     '  <div class="tjx-header">',
     '    <div class="tjx-search">',
@@ -191,7 +195,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   document.body.appendChild(shell);
 
   const block = pick<HTMLDivElement>(shell, '.tjx-block');
-  pick<HTMLImageElement>(shell, '.tjx-brand-img').src = brandLogo;
+  pick<HTMLImageElement>(shell, '.tjx-logo-img').src = brandLogo;
   const input = pick<HTMLInputElement>(shell, '.tjx-query');
   const status = pick<HTMLSpanElement>(shell, '.tjx-status');
   const body = pick<HTMLDivElement>(shell, '.tjx-body');

@@ -114,28 +114,41 @@ a:hover > .tj-btn,
   display: none;
 }
 
-.tjx-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 14px 8px;
-  background: var(--wna-bg);
-}
-
-.tjx-brand-img {
-  display: block;
-  height: 22px;
-  width: auto;
-  opacity: 1;
-}
-
 .tjx-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto auto;
-  gap: 4px;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
   padding: 6px;
   background: var(--wna-bg);
   border-bottom: 1px solid var(--wna-border);
+}
+
+.tjx-logo {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  border-radius: var(--wna-radius-lg);
+  transition: background 0.16s;
+}
+
+.tjx-logo:hover {
+  background: var(--wna-hover);
+}
+
+.tjx-logo-img {
+  display: block;
+  height: 26px;
+  width: auto;
+}
+
+.tjx-tab-grid {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 1fr 1fr auto auto;
+  gap: 4px;
+  min-width: 0;
 }
 
 .tjx-tab {
@@ -187,7 +200,18 @@ a:hover > .tj-btn,
    справа — снизу. Порядок задан явно: DOM-порядок оставлен десктопным. */
 @media (max-width: 640px) {
   .tjx-tabs {
-    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+
+  /* Первая строка — TorrServer и Jackett пополам, вторая — Sites тянется
+     до шестерёнки, сама шестерёнка прижата вправо. */
+  .tjx-tab-grid {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .tjx-tab {
+    flex: 1 1 calc(50% - 2px);
   }
 
   .tjx-tab[data-tab='torrserver'] {
@@ -200,11 +224,12 @@ a:hover > .tj-btn,
 
   .tjx-tab[data-tab='sites'] {
     order: 3;
+    flex: 1 1 auto;
   }
 
   .tjx-gear {
     order: 4;
-    justify-self: end;
+    flex: 0 0 34px;
   }
 }
 
