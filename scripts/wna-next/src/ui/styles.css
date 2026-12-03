@@ -131,7 +131,7 @@ a:hover > .tj-btn,
 
 .tjx-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  grid-template-columns: 1fr 1fr auto auto;
   gap: 4px;
   padding: 6px;
   background: var(--wna-bg);
@@ -181,6 +181,31 @@ a:hover > .tj-btn,
 .tjx-gear.is-active {
   background: var(--wna-accent);
   color: var(--wna-text);
+}
+
+/* Узкий экран: TorrServer и Jackett сверху, Sites во всю ширину и шестерёнка
+   справа — снизу. Порядок задан явно: DOM-порядок оставлен десктопным. */
+@media (max-width: 640px) {
+  .tjx-tabs {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .tjx-tab[data-tab='torrserver'] {
+    order: 1;
+  }
+
+  .tjx-tab[data-tab='jackett'] {
+    order: 2;
+  }
+
+  .tjx-tab[data-tab='sites'] {
+    order: 3;
+  }
+
+  .tjx-gear {
+    order: 4;
+    justify-self: end;
+  }
 }
 
 .tjx-header {

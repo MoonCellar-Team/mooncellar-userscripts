@@ -497,6 +497,13 @@ const server = createServer((request, response) => {
       settings.lang = localStorage.getItem('wna-next:lang');
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
+      // раскладка вкладок: на десктопе все четыре кнопки в одной строке
+      const tabTops = [...document.querySelectorAll('.tjx-tabs > button')].map((button) =>
+        Math.round(button.getBoundingClientRect().top)
+      );
+      settings.tabsOneRow =
+        tabTops.length === 4 && tabTops.every((top) => Math.abs(top - tabTops[0]) < 1);
+
       // кнопка «Search» рядом с полем: поиск без Enter и возврат на Jackett
       const searchInput = document.querySelector('.tjx-query');
       if (searchInput && !document.querySelector('.tjx-search-btn')) {
@@ -936,6 +943,7 @@ if (!match || !match[1].trim()) {
     result.settings.backToSites === result.sites.total,
     'настройки: не вернулись на вкладку — ' + result.settings.backToSites
   );
+  check(result.settings.tabsOneRow, 'вкладки на десктопе не в одну строку');
 
   check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
   check(result.torrents.rows === 2, 'торрентов в списке: ' + result.torrents.rows);
