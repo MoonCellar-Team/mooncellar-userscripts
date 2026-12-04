@@ -561,11 +561,13 @@ const server = createServer((request, response) => {
         tmdbKeyType: form.elements.tmdbKey.type,
         torrserver: form.elements.torrserver.value,
         player: document.querySelector('.tjx-dd[data-name="player"]').dataset.value,
+        defaultTab: document.querySelector('.tjx-dd[data-name="defaultTab"]').dataset.value,
         langSelect: document.querySelector('.tjx-dd[data-name="lang"]').dataset.value
       };
 
       // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
       await pickIn(document.querySelector('.tjx-dd[data-name="lang"]'), 'Русский');
+      await pickIn(document.querySelector('.tjx-dd[data-name="defaultTab"]'), 'Sites');
       await pickIn(document.querySelector('.tjx-dd[data-name="player"]'), 'VLC');
       form.elements.key.value = 'NEWKEY2';
       form.elements.torrserver.value = 'http://torr:9000';
@@ -580,6 +582,7 @@ const server = createServer((request, response) => {
       settings.savedTmdb = localStorage.getItem('wna-next:tmdbKey');
       settings.savedTorrserver = localStorage.getItem('wna-next:torrserver');
       settings.savedPlayer = localStorage.getItem('wna-next:player');
+      settings.savedDefaultTab = localStorage.getItem('wna-next:defaultTab');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
       settings.ruUi = document.querySelector('.tjx-block').innerText;
       settings.lang = localStorage.getItem('wna-next:lang');
@@ -736,6 +739,7 @@ const server = createServer((request, response) => {
         removeToast: '',
         removeRows: 0,
         removeEmpty: false,
+        playDisabled: false,
         found: { rows: 0, title: '', empty: false }
       };
 
@@ -754,6 +758,8 @@ const server = createServer((request, response) => {
       torrentsRow.querySelector('.tjx-act-play').click();
       await wait(50);
       torrents.played = (window.__opened || []).slice(-1)[0] || '';
+      // пока торрент работает, повторный Play недоступен
+      torrents.playDisabled = torrentsRow.querySelector('.tjx-act-play').disabled;
 
       torrentsRow.querySelector('.tjx-act-copy').click();
       await wait(80);
@@ -837,7 +843,9 @@ const server = createServer((request, response) => {
       const fallback = {
         options: [...document.querySelectorAll('.tjx-dd__list[data-name="alias"] .tjx-dd__option')].map((node) => node.dataset.value),
         hint: document.querySelector('.tjx-dd__button').getAttribute('title'),
-        query: document.querySelector('.tjx-query').value
+        query: document.querySelector('.tjx-query').value,
+        // у названия нет сохранённого вида — открывается вкладка из настроек
+        tab: document.querySelector('.tjx-block').dataset.tab
       };
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
@@ -1126,6 +1134,14 @@ if (!match || !match[1].trim()) {
   );
   check(result.settings.player === 'mpv', 'настройки: плеер по умолчанию — ' + result.settings.player);
   check(
+    result.settings.defaultTab === 'auto',
+    'настройки: вкладка по умолчанию — ' + result.settings.defaultTab
+  );
+  check(
+    result.settings.savedDefaultTab === 'sites',
+    'настройки: вкладка по умолчанию не сохранилась — ' + result.settings.savedDefaultTab
+  );
+  check(
     result.settings.savedTorrserver === 'http://torr:9000',
     'настройки: адрес TorrServer не сохранился — ' + result.settings.savedTorrserver
   );
@@ -1210,6 +1226,10 @@ if (!match || !match[1].trim()) {
     'Play открыл: ' + result.torrents.played
   );
   check(
+    result.torrents.playDisabled,
+    'Play не выключился, пока торрент работает'
+  );
+  check(
     result.torrents.copied === 'http://torr:9000/play/aaa111/2',
     'скопирована ссылка: ' + result.torrents.copied
   );
@@ -1238,6 +1258,10 @@ if (!match || !match[1].trim()) {
   check(
     result.torrents.fileRestored === '1',
     'выбранный файл не запомнился: ' + result.torrents.fileRestored
+  );
+  check(
+    result.fallback.tab === 'sites',
+    'название без сохранённой вкладки открылось не на «Сайтах»: ' + result.fallback.tab
   );
   check(
     result.add.sent &&

@@ -13,7 +13,9 @@ import {
   setExcluded,
   setCheckStatus,
   setTorrserver,
-  setPlayer
+  setPlayer,
+  setDefaultTab,
+  resolveDefaultTab
 } from '../core/settings.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
 import { closeAllDropdowns, createDropdown } from './dropdown.ts';
@@ -293,12 +295,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         go: knownFilter(savedView.filters.go, GO_FILTERS)
       }
     : { lang: 'all', section: 'all', cat: 'all', go: 'all' };
-  const rememberedTab: Tab =
-    savedView && savedView.tab === 'torrserver'
-      ? 'torrserver'
-      : savedView && savedView.tab === 'sites'
-        ? 'sites'
-        : 'jackett';
+  const rememberedTab: Tab = savedView
+    ? savedView.tab === 'torrserver' || savedView.tab === 'sites'
+      ? savedView.tab
+      : 'jackett'
+    : resolveDefaultTab();
   let tab: Tab =
     initialTab === 'sites' || initialTab === 'jackett' || initialTab === 'torrserver'
       ? initialTab
@@ -935,6 +936,37 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     langWrap.append(langCaption, langPick.element);
     form.appendChild(langWrap);
 
+    // вкладка, с которой открывается название без сохранённого вида
+    let defaultTabValue = state.defaultTab;
+    const defaultWrap = document.createElement('div');
+    defaultWrap.className = 'tjx-field';
+    const defaultCaption = document.createElement('span');
+    defaultCaption.textContent = t('settings.defaultTab');
+    const defaultPick = createDropdown({
+      name: 'defaultTab',
+      ariaLabel: t('settings.defaultTab'),
+      options: [
+        { value: 'auto', label: t('settings.defaultTabAuto') },
+        { value: 'jackett', label: 'Jackett' },
+        { value: 'sites', label: t('tabs.sites') },
+        { value: 'torrserver', label: t('tabs.torrserver') }
+      ],
+      value: defaultTabValue,
+      onChange: (value) => {
+        defaultTabValue =
+          value === 'jackett' || value === 'sites' || value === 'torrserver'
+            ? value
+            : 'auto';
+      }
+    });
+    defaultWrap.append(defaultCaption, defaultPick.element);
+    form.appendChild(defaultWrap);
+
+    const defaultHint = document.createElement('p');
+    defaultHint.className = 'tjx-hint';
+    defaultHint.textContent = t('settings.defaultTabHint');
+    form.appendChild(defaultHint);
+
     // тугл «проверять доступность» — тем же компонентом, что и Absolute
     const checkWrap = document.createElement('div');
     checkWrap.className = 'tjx-field tjx-field-toggle';
@@ -1073,6 +1105,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setCheckStatus(checkOn);
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
+      setDefaultTab(defaultTabValue);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
@@ -1442,6 +1475,55 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   }
 
   /**
+   * Пока торрент работает (или только запускается), Play остаётся выключенным:
+   * TorrServer отвечает не сразу, и без этого легко открыть второй плеер.
+   * Статус приходит раз в 2 с, поэтому после клика даём запас на запуск.
+   */
+  const PLAYBACK_GRACE_MS = 15000;
+  const playback = new Map<string, { startedAt: number; active: boolean }>();
+
+  function paintPlay(play: HTMLButtonElement, running: boolean): void {
+    play.disabled = running;
+    play.classList.toggle('is-playing', running);
+    const title = t(running ? 'torrserver.playing' : 'torrserver.playIn', {
+      player: state.player
+    });
+    play.title = title;
+    play.setAttribute('aria-label', title);
+  }
+
+  /** Сверить кнопку Play с сервером: активный торрент или запас после клика. */
+  function syncPlayback(row: HTMLElement, torrent: Torrent): void {
+    const play = row.querySelector<HTMLButtonElement>('.tjx-act-play');
+    if (!play) return;
+
+    const status = playback.get(torrent.hash);
+    if (!status) {
+      paintPlay(play, false);
+      return;
+    }
+
+    const live = isLive(torrent);
+    if (live) status.active = true;
+
+    // воспроизведение закончилось — кнопка снова доступна
+    if (status.active && !live) {
+      playback.delete(torrent.hash);
+      paintPlay(play, false);
+      return;
+    }
+
+    // запуск так и не дал статуса: не держим кнопку выключенной вечно
+    if (!status.active && Date.now() - status.startedAt >= PLAYBACK_GRACE_MS) {
+      playback.delete(torrent.hash);
+      paintPlay(play, false);
+      return;
+    }
+
+    paintPlay(play, true);
+  }
+
+  /**
    * Строка торрента: Play (схема плеера), копирование и скачивание открывают
    * один и тот же адрес `/play/{hash}/{fileId}` — TorrServer отдаёт по нему
    * и поток, и файл.
@@ -1511,9 +1593,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     play.type = 'button';
     play.className = 'tjx-act tjx-act-play';
     play.innerHTML = PLAY_ICON;
-    play.title = t('torrserver.playIn', { player: state.player });
-    play.setAttribute('aria-label', play.title);
+    paintPlay(play, false);
     play.addEventListener('click', () => {
+      if (play.disabled) return;
+      playback.set(torrent.hash, { startedAt: Date.now(), active: false });
+      paintPlay(play, true);
       const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
       window.open(launchUrl(state.player, target), '_self');
     });
@@ -1625,6 +1709,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         }
 
         toast(t('torrserver.removed'));
+        playback.delete(torrent.hash);
         refreshTorrents(true);
       });
     });
@@ -1655,6 +1740,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       main.appendChild(holder);
     }
 
+    syncPlayback(row, torrent);
     return row;
   }
 
@@ -1687,6 +1773,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       rows.forEach((row, index) => {
         const meta = row.querySelector('.tjx-meta');
         if (meta) meta.textContent = torrentMeta(visible[index]);
+        syncPlayback(row, visible[index]);
       });
     } else {
       const fragment = document.createDocumentFragment();

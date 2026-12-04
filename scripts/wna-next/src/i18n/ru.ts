@@ -41,6 +41,10 @@ export default {
   'alias.unavailable': 'Альтернативные названия недоступны — проверьте соединение и ключи API',
 
   'settings.language': 'Язык',
+  'settings.defaultTab': 'Вкладка по умолчанию',
+  'settings.defaultTabAuto': 'Автоматически (Jackett, если настроен, иначе «Сайты»)',
+  'settings.defaultTabHint':
+    'С какой вкладки открывается название без сохранённой вкладки. Ctrl/Cmd+клик по карточке всегда открывает «Сайты».',
   'settings.address': 'Адрес Jackett',
   'settings.key': 'API key',
   'settings.keyPlaceholder': 'Jackett → Настройки → API Key',
@@ -99,6 +103,7 @@ export default {
   'torrserver.error': 'TorrServer: {reason}',
   'torrserver.retry': 'Повторить',
   'torrserver.playIn': 'Смотреть в {player}',
+  'torrserver.playing': 'Идёт воспроизведение…',
   'torrserver.copyLink': 'Копировать ссылку на скачивание',
   'torrserver.download': 'Открыть ссылку на скачивание',
   'torrserver.file': 'Файл для запуска',

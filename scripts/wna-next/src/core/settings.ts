@@ -20,6 +20,12 @@ export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
 /** Какой внешний плеер открывать по ссылке на поток. */
 export type PlayerKind = 'mpv' | 'vlc';
 
+/** Вкладка, с которой открывается окно без сохранённого вида названия. */
+export type StartTab = 'jackett' | 'sites' | 'torrserver';
+
+/** `auto` — Jackett при заданном ключе, иначе «Сайты». */
+export type DefaultTab = 'auto' | StartTab;
+
 interface Defaults {
   base: string;
   key: string;
@@ -29,6 +35,7 @@ interface Defaults {
   excluded: string[];
   torrserver: string;
   player: PlayerKind;
+  defaultTab: DefaultTab;
 }
 
 const DEFAULTS: Defaults = {
@@ -40,7 +47,9 @@ const DEFAULTS: Defaults = {
   excluded: [],
   // локальный TorrServer по умолчанию; пустое поле выключает его функции
   torrserver: 'http://127.0.0.1:8090',
-  player: 'mpv'
+  player: 'mpv',
+  // без ключа Jackett не работает — автоматически открываем «Сайты»
+  defaultTab: 'auto'
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -53,6 +62,7 @@ export interface SettingsState {
   checkStatus: boolean;
   torrserver: string;
   player: PlayerKind;
+  defaultTab: DefaultTab;
 }
 
 function readRaw(name: string): string | null {
@@ -97,6 +107,14 @@ function readPlayer(): PlayerKind {
   return readRaw('player') === 'vlc' ? 'vlc' : 'mpv';
 }
 
+/** Неизвестное значение из localStorage — auto, как и умолчание. */
+function readDefaultTab(): DefaultTab {
+  const value = readRaw('defaultTab');
+  return value === 'jackett' || value === 'sites' || value === 'torrserver'
+    ? value
+    : 'auto';
+}
+
 function write(name: string, value: string): void {
   try {
     localStorage.setItem(PREFIX + name, value);
@@ -119,7 +137,8 @@ export const state: SettingsState = {
   checkStatus: readBool('checkStatus'),
   // адрес TorrServer; пустая строка — функция выключена
   torrserver: String(read('torrserver')).trim().replace(/\/+$/, ''),
-  player: readPlayer()
+  player: readPlayer(),
+  defaultTab: readDefaultTab()
 };
 
 export function setBase(value: unknown): void {
@@ -168,4 +187,21 @@ export function setTorrserver(value: unknown): void {
 export function setPlayer(value: unknown): void {
   state.player = value === 'vlc' ? 'vlc' : 'mpv';
   write('player', state.player);
+}
+
+export function setDefaultTab(value: unknown): void {
+  state.defaultTab =
+    value === 'jackett' || value === 'sites' || value === 'torrserver'
+      ? value
+      : 'auto';
+  write('defaultTab', state.defaultTab);
+}
+
+/**
+ * Вкладка для названия без сохранённого вида: явный выбор из настроек,
+ * а в auto — Jackett только при заданном ключе (без него поиск не работает).
+ */
+export function resolveDefaultTab(): StartTab {
+  if (state.defaultTab !== 'auto') return state.defaultTab;
+  return state.key ? 'jackett' : 'sites';
 }

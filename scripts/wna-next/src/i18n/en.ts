@@ -43,6 +43,10 @@ export default {
   'alias.unavailable': 'Alternative titles are unavailable — check the connection and API keys',
 
   'settings.language': 'Language',
+  'settings.defaultTab': 'Default tab',
+  'settings.defaultTabAuto': 'Automatic (Jackett if set up, otherwise Sites)',
+  'settings.defaultTabHint':
+    'The tab that opens for a title without a remembered one. Ctrl/Cmd+click on a card always opens Sites.',
   'settings.address': 'Jackett address',
   'settings.key': 'API key',
   'settings.keyPlaceholder': 'Jackett → Settings → API Key',
@@ -99,6 +103,7 @@ export default {
   'torrserver.error': 'TorrServer: {reason}',
   'torrserver.retry': 'Retry',
   'torrserver.playIn': 'Play in {player}',
+  'torrserver.playing': 'Playing…',
   'torrserver.copyLink': 'Copy the download link',
   'torrserver.download': 'Open the download link',
   'torrserver.file': 'File to play',

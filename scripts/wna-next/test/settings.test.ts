@@ -41,6 +41,26 @@ test('TorrServer по умолчанию — локальный сервер, п
   assert.equal(settings.state.player, 'mpv');
 });
 
+test('вкладка по умолчанию: auto без ключа — «Сайты», с ключом — Jackett', () => {
+  assert.equal(settings.state.defaultTab, 'auto');
+
+  settings.setKey('');
+  assert.equal(settings.resolveDefaultTab(), 'sites');
+
+  settings.setKey('KEY');
+  assert.equal(settings.resolveDefaultTab(), 'jackett');
+
+  settings.setDefaultTab('torrserver');
+  assert.equal(settings.state.defaultTab, 'torrserver');
+  assert.equal(settings.resolveDefaultTab(), 'torrserver');
+  assert.equal(localStorage.getItem('wna-next:defaultTab'), 'torrserver');
+
+  settings.setDefaultTab('bogus');
+  assert.equal(settings.state.defaultTab, 'auto');
+  assert.equal(localStorage.getItem('wna-next:defaultTab'), 'auto');
+  settings.setKey('');
+});
+
 test('setTorrserver убирает хвостовые слэши, setPlayer пишет vlc', () => {
   settings.setTorrserver('http://torr:9000///');
   assert.equal(settings.state.torrserver, 'http://torr:9000');
@@ -55,6 +75,8 @@ test('адрес TorrServer и плеер перечитываются из loca
   const again = await import(/* @vite-ignore */ '../src/core/settings.ts' + '?v=4' as string);
   assert.equal(again.state.torrserver, 'http://torr:9000');
   assert.equal(again.state.player, 'vlc');
+  // после setDefaultTab('bogus') в localStorage лежит auto
+  assert.equal(again.state.defaultTab, 'auto');
 });
 
 test('неизвестный плеер — mpv', () => {
