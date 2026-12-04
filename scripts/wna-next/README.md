@@ -117,9 +117,9 @@ Userscript для [Trakt](https://trakt.tv): кнопка на карточке 
 
 ## Установка
 
-1. Взять `wna-next.user.js` из [последнего релиза](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest)
-   — его собирает CI из тега `v<версия>`. Локальная сборка — из корня хаба:
-   `pnpm install && pnpm build` → `dist/wna-next.user.js`.
+1. Открыть [wna-next.user.js из последнего релиза](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js)
+   — ссылка всегда ведёт на самую свежую версию, релиз собирает CI из тега `v<версия>`.
+   Локальная сборка — из корня хаба: `pnpm install && pnpm build` → `dist/wna-next.user.js`.
 2. Открыть этот файл в Tampermonkey / Violentmonkey (или перетащить в окно).
    В шапке есть `@updateURL`/`@downloadURL` на `releases/latest/download/wna-next.user.js`,
    поэтому дальше менеджер обновляет скрипт сам.

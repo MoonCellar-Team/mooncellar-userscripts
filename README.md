@@ -18,9 +18,9 @@ dist/               built userscripts (not tracked in git)
 
 ## Scripts
 
-| Folder | Name in the manager | What it does |
-|---|---|---|
-| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | Trakt Watch Now Alternative - Next: a button on a Trakt episode/movie card that searches Jackett, TorrServer or a site from the built-in directory; the repository contains legal sources only, the directory of streaming/DDL/torrent sites is pulled from fmhy.net at build time |
+| Folder | Name in the manager | Install | What it does |
+|---|---|---|---|
+| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | [Install latest](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js) | Trakt Watch Now Alternative - Next: a button on a Trakt episode/movie card that searches Jackett, TorrServer or a site from the built-in directory; the repository contains legal sources only, the directory of streaming/DDL/torrent sites is pulled from fmhy.net at build time |
 
 ## Commands
 
@@ -56,12 +56,17 @@ of truth is `MoonCellar/docs/branding.md`.
 
 ## Installing a script
 
-Grab `dist/<name>.user.js` from the [latest release](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest)
-and open it in Tampermonkey / Violentmonkey (or drag it into the window), then
-follow the README of that script.
+Click **Install latest** next to the script in the table above: the link always
+resolves to the file from the newest release, so there is no version to pick by
+hand. The userscript manager opens the install dialog (or drag the file into the
+window), then follow the README of that script.
+
+Installed scripts keep themselves up to date: each banner carries
+`@downloadURL`/`@updateURL` pointing at
+`releases/latest/download/<name>.user.js`, and the manager checks it by itself.
 
 Builds are not committed: a `v<version>` git tag runs `.github/workflows/release.yml`,
 which builds every script, runs `pnpm check` and attaches the files to a GitHub
-Release. Each banner carries `@downloadURL`/`@updateURL` pointing at
-`releases/latest/download/<name>.user.js`, so the userscript manager updates the
-script by itself. Local builds (`pnpm build`) point at the same URL.
+Release. For development, `pnpm build` produces `dist/<name>.user.js` locally —
+it carries the same update URL, so a local build is replaced by the release on
+the next update.
