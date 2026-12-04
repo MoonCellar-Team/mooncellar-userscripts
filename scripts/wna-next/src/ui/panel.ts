@@ -41,6 +41,7 @@ import {
   launchUrl,
   loadTorrents,
   matchesTitle,
+  playerUrl,
   playUrl,
   removeTorrent,
   saveFile,
@@ -1502,6 +1503,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       remembered === null ? undefined : torrent.files.find((file) => file.id === remembered);
     let fileId = (rememberedFile ?? videoFile(torrent.files))?.id ?? 1;
     const link = (): string => playUrl(torrent.hash, fileId, state.torrserver);
+    // название из строки поиска становится заголовком окна плеера; пустое
+    // поле — заголовок торрента, чтобы окно не осталось безымянным
+    const playerTitle = (): string => input.value.trim() || torrent.title || torrent.name || '';
 
     const play = document.createElement('button');
     play.type = 'button';
@@ -1510,7 +1514,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     play.title = t('torrserver.playIn', { player: state.player });
     play.setAttribute('aria-label', play.title);
     play.addEventListener('click', () => {
-      window.open(launchUrl(state.player, link()), '_self');
+      const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
+      window.open(launchUrl(state.player, target), '_self');
     });
 
     const copy = document.createElement('button');

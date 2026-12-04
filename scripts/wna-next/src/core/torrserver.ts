@@ -76,6 +76,32 @@ export function playUrl(hash: string, fileId: number, base = baseUrl()): string 
   return base.replace(/\/+$/, '') + '/play/' + clean + '/' + index;
 }
 
+/**
+ * Ссылка для плеера: `/stream/{имя}?link=…&index=…&play` — тот же поток, что
+ * `/play`, но имя в пути становится заголовком окна mpv/VLC. TorrServer не
+ * присылает Content-Disposition, поэтому плеер берёт название из адреса:
+ * с `/play/{hash}/{id}` в окне видно только номер файла.
+ *
+ * `link` принимает голый infohash (так же его разбирает `/play`), а `/stream`
+ * сам переводит торрент из базы в раздачу. Пустое имя — обычный `/play`.
+ */
+export function playerUrl(hash: string, fileId: number, name: string, base = baseUrl()): string {
+  const clean = encodeURIComponent(String(hash || '').trim());
+  const index = Math.trunc(Number(fileId) || 0);
+  const title = String(name || '').replace(/[\\/]+/g, ' ').trim();
+  if (!clean || !title) return playUrl(hash, fileId, base);
+  return (
+    base.replace(/\/+$/, '') +
+    '/stream/' +
+    encodeURIComponent(title) +
+    '?link=' +
+    clean +
+    '&index=' +
+    index +
+    '&play=1'
+  );
+}
+
 /** Видеофайлы, которые плеер умеет открыть напрямую. */
 const VIDEO_EXT = /\.(mp4|m4v|mkv|avi|webm|mov|mpe?g|ts|m2ts|flv|wmv|ogv)$/i;
 

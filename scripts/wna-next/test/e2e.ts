@@ -1201,8 +1201,12 @@ if (!match || !match[1].trim()) {
       /^Mobland\.S02E08\.1080p\.mkv/.test(result.torrents.fileLabels[0] || ''),
     'в списке файлов только имена: ' + JSON.stringify(result.torrents.fileLabels)
   );
+  // Play открывает /stream с названием из строки поиска: по нему mpv и VLC
+  // подписывают окно, у /play/{hash}/{id} виден только номер файла
   check(
-    result.torrents.played === 'vlc://http%3A%2F%2Ftorr%3A9000%2Fplay%2Faaa111%2F2',
+    result.torrents.played ===
+      'vlc://' +
+        encodeURIComponent('http://torr:9000/stream/Mobland?link=aaa111&index=2&play=1'),
     'Play открыл: ' + result.torrents.played
   );
   check(

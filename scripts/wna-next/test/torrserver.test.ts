@@ -123,6 +123,20 @@ test('playUrl: кодирует хеш и не оставляет двойных
   assert.equal(torr.playUrl('abc', 1), 'http://torr:9000/play/abc/1');
 });
 
+test('playerUrl: имя из строки поиска уходит в путь /stream', () => {
+  assert.equal(
+    torr.playerUrl('aaa111', 2, 'Mobland S02E08', 'http://torr:9000/'),
+    'http://torr:9000/stream/Mobland%20S02E08?link=aaa111&index=2&play=1'
+  );
+  // слэши в названии превращаются в пробел: путь не должен ветвиться
+  assert.equal(
+    torr.playerUrl('aaa111', 0, 'a/b', 'http://torr:9000'),
+    'http://torr:9000/stream/a%20b?link=aaa111&index=0&play=1'
+  );
+  // без названия остаётся прежний адрес /play
+  assert.equal(torr.playerUrl('aaa111', 1, '   ', 'http://torr:9000'), 'http://torr:9000/play/aaa111/1');
+});
+
 test('loadTorrents: POST /torrents с action=list', async () => {
   reset();
   settings.setTorrserver('http://torr:8090');
