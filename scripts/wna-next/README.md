@@ -117,9 +117,12 @@ Userscript для [Trakt](https://trakt.tv): кнопка на карточке 
 
 ## Установка
 
-1. Собрать из корня хаба: `pnpm install && pnpm build` →
-   `dist/wna-next.user.js` (собираются сразу все скрипты).
+1. Взять `wna-next.user.js` из [последнего релиза](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest)
+   — его собирает CI из тега `v<версия>`. Локальная сборка — из корня хаба:
+   `pnpm install && pnpm build` → `dist/wna-next.user.js`.
 2. Открыть этот файл в Tampermonkey / Violentmonkey (или перетащить в окно).
+   В шапке есть `@updateURL`/`@downloadURL` на `releases/latest/download/wna-next.user.js`,
+   поэтому дальше менеджер обновляет скрипт сам.
 3. Открыть кнопку на карточке → шестерёнка ⚙ → вписать адрес Jackett и API key
    (Jackett → Настройки → API Key). Ключи Trakt и TMDB уже стоят по умолчанию —
    менять только если нужен свой. Для TorrServer — адрес сервера (по умолчанию

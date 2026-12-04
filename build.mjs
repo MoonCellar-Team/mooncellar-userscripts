@@ -21,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
+const REPO = 'MoonCellar-Team/mooncellar-userscripts';
 const SCRIPTS = join(ROOT, 'scripts');
 const DIST = join(ROOT, 'dist');
 const watch = process.argv.includes('--watch');
@@ -68,7 +69,13 @@ async function scriptBuild(name) {
       // CSS импортируется как строка и вставляется в <style> на старте,
       // логотип бренда — как data URL, чтобы бандл оставался одним файлом
       loader: { '.css': 'text', '.png': 'dataurl' },
-      banner: { js: buildHeader({ ...META, version: pkg.version }) },
+      banner: {
+        js: buildHeader({
+          ...META,
+          version: pkg.version,
+          updateUrl: `https://github.com/${REPO}/releases/latest/download/${name}.user.js`
+        })
+      },
       esbuildOptions(options) {
         options.charset = 'utf8';
         options.logLevel = 'warning';

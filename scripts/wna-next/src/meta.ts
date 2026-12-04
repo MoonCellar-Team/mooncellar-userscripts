@@ -14,6 +14,8 @@ export interface UserscriptMeta {
   connects: string[];
   runAt: string;
   noframes?: boolean;
+  /** Файл в последнем релизе: из него собираются @downloadURL и @updateURL. */
+  updateUrl?: string;
 }
 
 export const META = {
@@ -49,6 +51,10 @@ export function buildHeader(meta: UserscriptMeta): string {
   for (const grant of meta.grants) push('grant', grant);
   for (const host of meta.connects) push('connect', host);
   push('run-at', meta.runAt);
+  if (meta.updateUrl) {
+    push('downloadURL', meta.updateUrl);
+    push('updateURL', meta.updateUrl);
+  }
   if (meta.noframes) lines.push('// @noframes');
 
   lines.push('// ==/UserScript==');

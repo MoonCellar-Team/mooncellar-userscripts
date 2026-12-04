@@ -56,5 +56,12 @@ of truth is `MoonCellar/docs/branding.md`.
 
 ## Installing a script
 
-Open the built file in Tampermonkey / Violentmonkey (or drag it into the window),
-then follow the README of that script.
+Grab `dist/<name>.user.js` from the [latest release](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest)
+and open it in Tampermonkey / Violentmonkey (or drag it into the window), then
+follow the README of that script.
+
+Builds are not committed: a `v<version>` git tag runs `.github/workflows/release.yml`,
+which builds every script, runs `pnpm check` and attaches the files to a GitHub
+Release. Each banner carries `@downloadURL`/`@updateURL` pointing at
+`releases/latest/download/<name>.user.js`, so the userscript manager updates the
+script by itself. Local builds (`pnpm build`) point at the same URL.

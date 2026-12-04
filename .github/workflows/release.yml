@@ -1,0 +1,60 @@
+name: release
+
+# Релиз собирается из тега: v0.28.0 → GitHub Release с dist/*.user.js.
+# dist/ в git не лежит, поэтому собранные скрипты живут только в релизах.
+# Шапка каждого скрипта несёт @downloadURL/@updateURL на
+# releases/latest/download/<имя>.user.js — менеджер userscript'ов обновляется сам.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # проверить, что тег не врёт: v0.28.0 должен совпасть с версией скрипта
+      - name: Проверить версию тега
+        run: |
+          node --input-type=module -e "
+            import { readdir, readFile } from 'node:fs/promises';
+            const tag = process.env.GITHUB_REF_NAME.replace(/^v/, '');
+            const names = await readdir('scripts');
+            const versions = [];
+            for (const name of names) {
+              const pkg = JSON.parse(await readFile('scripts/' + name + '/package.json', 'utf8'));
+              versions.push([name, pkg.version]);
+            }
+            console.log(versions.map(([n, v]) => n + '@' + v).join(', '));
+            if (!versions.some(([, v]) => v === tag)) {
+              console.error('Тег ' + process.env.GITHUB_REF_NAME + ' не совпадает ни с одной версией скрипта');
+              process.exit(1);
+            }
+          "
+
+      # сборка + типы + unit + e2e: релиз не должен выходить из сломанного коммита
+      - run: pnpm check
+
+      - name: Опубликовать релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.user.js \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes
