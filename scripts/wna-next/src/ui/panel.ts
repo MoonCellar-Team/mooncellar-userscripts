@@ -1157,7 +1157,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   function searchByIndexers(query: string, ids: string[], seq: number): void {
     const stats = { answered: 0, failed: 0, firstError: null as Error | null, firstStatus: 0 };
     const collected: JackettRelease[] = [];
-    const seen = new Set<string>();
     let active = 0;
     let next = 0;
 
@@ -1220,7 +1219,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
                 const items = parseResponse(xml);
                 if (items.length) {
                   collected.push(...items);
-                  appendRows(items, seen);
+                  // порядок правильный уже во время поиска, а не только в конце
+                  lastItems = collected;
+                  paintResults(collected, false);
                 }
               } catch (parseError) {
                 stats.failed++;
@@ -1378,13 +1379,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return row;
   }
 
-  /** Сколько строк рисуем, пока идёт поиск: финал всё равно пересортирует. */
-  const SEARCH_ROWS = 150;
-
   /**
    * Рисует раздачи в текущем порядке (по умолчанию — по сидам).
    * `finished=false` — идёт параллельный поиск: статус не ставим, его держит
-   * счётчик ответивших индексаторов.
+   * счётчик ответивших индексаторов; пересортировка повторяется на каждый
+   * ответ, чтобы порядок был верным до конца поиска.
    */
   function paintResults(items: JackettRelease[], finished = true): void {
     const compare = ORDERS[order] || ORDERS.seeds;
@@ -1401,24 +1400,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         : tp('count.releases', sorted.length);
 
     if (finished) setStatus(t('status.done'), 'ok');
-  }
-
-  /**
-   * Дописывает пришедшую партию в конец, не пересортировывая уже нарисованное:
-   * строки не прыгают, финальный порядок выставит paintResults.
-   */
-  function appendRows(items: JackettRelease[], seen: Set<string>): void {
-    const fragment = document.createDocumentFragment();
-
-    for (const item of items) {
-      const key = item.indexer + '\u0000' + item.title + '\u0000' + item.size;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      if (body.childElementCount + fragment.childElementCount >= SEARCH_ROWS) continue;
-      fragment.appendChild(releaseRow(item));
-    }
-
-    if (fragment.childElementCount) body.appendChild(fragment);
   }
 
   // ---------- вкладка TorrServer ----------
