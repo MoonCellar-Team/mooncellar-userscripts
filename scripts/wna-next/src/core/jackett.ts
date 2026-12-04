@@ -25,13 +25,47 @@ export interface JackettRelease extends Release {
   download: string;
 }
 
-export function searchUrl(query: string): string {
+/**
+ * Адрес Torznab. Без `indexer` — агрегатор `all`: Jackett опрашивает все
+ * индексаторы сам и отдаёт один XML в конце. С `indexer` — только он,
+ * поэтому такие запросы можно слать параллельно и рисовать по мере ответа.
+ */
+export function searchUrl(query: string, indexer?: string): string {
   const params = new URLSearchParams({
     apikey: state.key,
     t: 'search',
     q: query
   });
-  return state.base + '/api/v2.0/indexers/all/results/torznab/api?' + params.toString();
+  const name = indexer ? encodeURIComponent(indexer) : 'all';
+  return state.base + '/api/v2.0/indexers/' + name + '/results/torznab/api?' + params.toString();
+}
+
+/** Список настроенных индексаторов Jackett (JSON) для параллельного поиска. */
+export function indexersUrl(): string {
+  const params = new URLSearchParams({ configured: 'true', apikey: state.key });
+  return state.base + '/api/v2.0/indexers?' + params.toString();
+}
+
+/**
+ * Разбирает ответ `/api/v2.0/indexers`: массив объектов с `id` и `configured`.
+ * Незнакомый формат — исключение, вызывающий уходит на запрос `all`.
+ */
+export function parseIndexers(text: string): string[] {
+  const data: unknown = JSON.parse(text);
+  const list = Array.isArray(data) ? data : [];
+
+  return list
+    .filter((entry): entry is { id?: unknown; configured?: unknown } =>
+      Boolean(entry) && typeof entry === 'object'
+    )
+    .filter(
+      (entry) =>
+        typeof entry.id === 'string' &&
+        entry.id !== '' &&
+        entry.id !== 'all' &&
+        entry.configured !== false
+    )
+    .map((entry) => entry.id as string);
 }
 
 export type HttpCallback = (
@@ -67,7 +101,10 @@ export function httpGet(
       onload: (response) =>
         finish(null, response.responseText, response.status, response.responseHeaders || ''),
       onerror: () => finish(failure('no connection to Jackett', 'error.noConnection')),
-      ontimeout: () => finish(failure('Jackett did not respond within 60 s', 'error.timeout'))
+      ontimeout: () =>
+        finish(
+          failure(`Jackett did not respond within ${Math.round(timeout / 1000)} s`, 'error.timeout')
+        )
     });
     return;
   }

@@ -21,36 +21,62 @@ import { join } from 'node:path';
 const BUNDLE = new URL('../../../dist/wna-next.user.js', import.meta.url).pathname;
 const CHROME = process.env.CHROME || 'google-chrome';
 
-const TORZNAB = `<?xml version="1.0" encoding="UTF-8"?>
+/** Элементы Torznab-ответа: по одному на индексатор, как в жизни. */
+const ITEMS = [
+  {
+    indexer: 'kinozal',
+    title: 'Mobland S02E08 1080p WEB-DL',
+    link: 'http://127.0.0.1/dl/kinozal.torrent',
+    magnet: 'magnet:?xt=urn:btih:aaa',
+    size: 1500000000,
+    seeders: 99,
+    peers: 120
+  },
+  {
+    indexer: 'nnmclub',
+    title: 'Mobland S02E08 720p HDR',
+    link: 'http://127.0.0.1/dl/nnmclub.torrent',
+    magnet: '',
+    size: 9000000000,
+    seeders: 1,
+    peers: 4
+  },
+  {
+    indexer: 'rutracker',
+    title: 'Mobland S02E08 &lt;script&gt;alert(1)&lt;/script&gt;',
+    link: 'http://127.0.0.1/dl/rutracker.torrent',
+    magnet: '',
+    size: 800000000,
+    seeders: 7,
+    peers: 30
+  }
+];
+
+const INDEXERS = ITEMS.map((item) => ({ id: item.indexer, name: item.indexer, configured: true }));
+
+/** Torznab XML одного индексатора; без `indexer` — как агрегатор `all`. */
+function torznab(indexer?: string): string {
+  const items = ITEMS.filter((item) => !indexer || item.indexer === indexer)
+    .map(
+      (item) => `    <item>
+      <title>${item.title}</title>
+      <link>${item.link}</link>
+      ${item.magnet ? `<enclosure url="${item.magnet}" type="application/x-bittorrent"/>` : ''}
+      <size>${item.size}</size>
+      <jackettindexer>${item.indexer}</jackettindexer>
+      <torznab:attr name="seeders" value="${item.seeders}"/>
+      <torznab:attr name="peers" value="${item.peers}"/>
+    </item>`
+    )
+    .join('\n');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
   <channel>
-    <item>
-      <title>Mobland S02E08 1080p WEB-DL</title>
-      <link>http://127.0.0.1/dl/kinozal.torrent</link>
-      <enclosure url="magnet:?xt=urn:btih:aaa" type="application/x-bittorrent"/>
-      <size>1500000000</size>
-      <jackettindexer>kinozal</jackettindexer>
-      <torznab:attr name="seeders" value="99"/>
-      <torznab:attr name="peers" value="120"/>
-    </item>
-    <item>
-      <title>Mobland S02E08 720p HDR</title>
-      <link>http://127.0.0.1/dl/nnmclub.torrent</link>
-      <size>9000000000</size>
-      <jackettindexer>nnmclub</jackettindexer>
-      <torznab:attr name="seeders" value="1"/>
-      <torznab:attr name="peers" value="4"/>
-    </item>
-    <item>
-      <title>Mobland S02E08 &lt;script&gt;alert(1)&lt;/script&gt;</title>
-      <link>http://127.0.0.1/dl/rutracker.torrent</link>
-      <size>800000000</size>
-      <jackettindexer>rutracker</jackettindexer>
-      <torznab:attr name="seeders" value="7"/>
-      <torznab:attr name="peers" value="30"/>
-    </item>
+${items}
   </channel>
 </rss>`;
+}
 
 const bundle = await readFile(BUNDLE, 'utf8').catch(() => {
   console.error('[e2e] нет dist/wna-next.user.js — сначала `node build.mjs`');
@@ -66,9 +92,17 @@ const server = createServer((request, response) => {
     return;
   }
 
-  if (url.pathname.startsWith('/api/v2.0/indexers')) {
+  if (url.pathname === '/api/v2.0/indexers') {
+    response.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    response.end(JSON.stringify(INDEXERS));
+    return;
+  }
+
+  if (url.pathname.startsWith('/api/v2.0/indexers/')) {
+    // путь: /api/v2.0/indexers/<id>/results/torznab/api
+    const id = url.pathname.split('/')[4] || '';
     response.writeHead(200, { 'content-type': 'text/xml; charset=utf-8' });
-    response.end(TORZNAB);
+    response.end(torznab(id));
     return;
   }
 
@@ -128,6 +162,8 @@ const server = createServer((request, response) => {
     };
 
     window.__opened = [];
+    // куда скрипт ходил за раздачами — проверяем, что поиск идёт по индексаторам
+    window.__jackettUrls = [];
     // TorrServer: ответ списка, добавления, удаления и сохранения файлов, без
     // живого сервера
     window.__torrAdds = [];
@@ -241,6 +277,8 @@ const server = createServer((request, response) => {
         return;
       }
 
+      if (opts.url.includes('/api/v2.0/indexers')) window.__jackettUrls.push(opts.url);
+
       fetch(opts.url)
         .then((r) => r.text().then((text) => opts.onload({ responseText: text, status: r.status })))
         .catch(() => opts.onerror());
@@ -268,7 +306,8 @@ const server = createServer((request, response) => {
         query: document.querySelector('.tjx-query').value,
         status: document.querySelector('.tjx-status').textContent,
         rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
-        magnet: (document.querySelector('.tjx-act') || {}).href || ''
+        magnet: (document.querySelector('.tjx-act') || {}).href || '',
+        urls: window.__jackettUrls.slice()
       };
 
       // кнопка копирования рядом с полем: подменяем Clipboard API и ловим текст
@@ -893,6 +932,14 @@ if (!match || !match[1].trim()) {
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.rows[2] && result.jackett.rows[2].includes('nnmclub'), 'третья строка — nnmclub');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
+  check(
+    result.jackett.urls.some((url: string) => url.includes('/indexers/kinozal/results/torznab/api')),
+    'поиск идёт по индексаторам: ' + result.jackett.urls.join(', ')
+  );
+  check(
+    !result.jackett.urls.some((url: string) => url.includes('/indexers/all/')),
+    'агрегатор all не используется: ' + result.jackett.urls.join(', ')
+  );
   check(
     result.copy.value === result.copy.expected,
     'копирование: «' + result.copy.value + '» вместо «' + result.copy.expected + '»'

@@ -26,6 +26,8 @@ import { loadTorrentFile, saveTorrentFile } from '../core/torrent-file.ts';
 import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
 import {
   searchUrl,
+  indexersUrl,
+  parseIndexers,
   httpGet,
   parseResponse,
   formatSize,
@@ -269,8 +271,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     ariaLabel: t('opts.order'),
     onChange: (next) => {
       order = next as SortOrder;
-      // пересортировываем то, что уже на экране; новый запрос не нужен
-      if (lastItems) paintResults(lastItems);
+      // пересортировываем то, что уже на экране; новый запрос не нужен.
+      // Во время параллельного поиска статус «Done» не ставим — его держит
+      // счётчик ответивших индексаторов, а финальный порядок всё равно
+      // выставит paintResults в конце.
+      if (lastItems && tab === 'jackett') paintResults(lastItems, !searchRunning);
     }
   });
 
@@ -316,6 +321,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   let autoTitleScope = false;
   let order: SortOrder = 'seeds';
   let lastItems: JackettRelease[] | null = null;
+  let searchRunning = false;
   let lastQuery = '';
 
   if (!info.episode) {
@@ -1088,19 +1094,28 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   // ---------- вкладка Jackett ----------
 
-  function renderJackett(): void {
-    const query = input.value.trim();
-    if (!query) return;
+  /**
+   * Сколько индексаторов опрашиваем одновременно: Jackett сам ходит по ним
+   * параллельно, но пачка запросов к нему не должна разрастаться на 20 штук.
+   */
+  const PARALLEL = 5;
+  /** Список индексаторов меняется редко — кэшируем между поисками. */
+  const INDEXER_CACHE_MS = 5 * 60 * 1000;
+  let indexerCache: { at: number; base: string; ids: string[] } | null = null;
+  /** Номер поиска: ответы прошлого запроса не должны попасть в новый список. */
+  let searchSeq = 0;
 
-    if (!state.key) {
-      setStatus(t('status.noKey'), 'error');
-      return;
-    }
+  /** Поиск актуален: тот же номер, окно открыто, вкладка Jackett. */
+  function searchAlive(seq: number): boolean {
+    return seq === searchSeq && isPanelOpen() && tab === 'jackett';
+  }
 
-    setStatus(t('status.searching'), 'busy');
-
+  /** Старый путь: один запрос к `all`, когда списка индексаторов нет. */
+  function searchAggregate(query: string, seq: number): void {
     httpGet(searchUrl(query), (error, xml, httpStatus) => {
-      if (!isPanelOpen() || tab !== 'jackett') return;
+      if (!searchAlive(seq)) return;
+
+      searchRunning = false;
 
       if (error) {
         const code = (error as Error & { code?: string }).code;
@@ -1135,6 +1150,150 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
   }
 
+  /**
+   * Параллельный поиск по индексаторам: каждый отвечает своим XML, поэтому
+   * строки дописываются сразу после ответа, а не после самого медленного.
+   */
+  function searchByIndexers(query: string, ids: string[], seq: number): void {
+    const stats = { answered: 0, failed: 0, firstError: null as Error | null, firstStatus: 0 };
+    const collected: JackettRelease[] = [];
+    const seen = new Set<string>();
+    let active = 0;
+    let next = 0;
+
+    const progress = (): void => {
+      count.textContent = collected.length ? tp('count.releases', collected.length) : '';
+      setStatus(
+        t('status.searchingIndexers', { done: stats.answered, total: ids.length }),
+        'busy'
+      );
+    };
+
+    const finish = (): void => {
+      searchRunning = false;
+
+      if (!collected.length) {
+        if (stats.firstError) {
+          const code = (stats.firstError as Error & { code?: string }).code;
+          const message = code ? t(code) : stats.firstError.message;
+          setStatus(message + ' — ' + t('status.checkAddress', { base: state.base }), 'error');
+          return;
+        }
+
+        if (stats.firstStatus) {
+          setStatus(t('status.httpStatus', { status: stats.firstStatus }), 'error');
+          return;
+        }
+
+        setStatus(t('status.nothingFound'), 'empty');
+        return;
+      }
+
+      lastItems = collected;
+      lastQuery = query;
+      paintResults(collected);
+
+      if (stats.failed) setStatus(tp('status.doneFailed', stats.failed), 'ok');
+    };
+
+    const pump = (): void => {
+      while (active < PARALLEL && next < ids.length) {
+        const id = ids[next++];
+        active++;
+
+        httpGet(
+          searchUrl(query, id),
+          (error, xml, httpStatus) => {
+            active--;
+            stats.answered++;
+
+            if (!searchAlive(seq)) return;
+
+            if (error) {
+              stats.failed++;
+              stats.firstError = stats.firstError ?? error;
+            } else if (httpStatus && httpStatus >= 400) {
+              stats.failed++;
+              if (!stats.firstStatus) stats.firstStatus = httpStatus;
+            } else {
+              try {
+                const items = parseResponse(xml);
+                if (items.length) {
+                  collected.push(...items);
+                  appendRows(items, seen);
+                }
+              } catch (parseError) {
+                stats.failed++;
+                if (!stats.firstError && parseError instanceof Error) {
+                  stats.firstError = parseError;
+                }
+              }
+            }
+
+            if (stats.answered < ids.length) {
+              progress();
+              pump();
+            } else {
+              finish();
+            }
+          },
+          // один зависший трекер не должен держать «Ищу…» целую минуту
+          { timeout: 30000 }
+        );
+      }
+    };
+
+    progress();
+    pump();
+  }
+
+  function renderJackett(): void {
+    const query = input.value.trim();
+    if (!query) return;
+
+    if (!state.key) {
+      setStatus(t('status.noKey'), 'error');
+      return;
+    }
+
+    const seq = ++searchSeq;
+    searchRunning = true;
+    lastItems = null;
+    body.replaceChildren();
+    count.textContent = '';
+    setStatus(t('status.searching'), 'busy');
+
+    const cached = indexerCache;
+
+    if (cached && cached.base === state.base && Date.now() - cached.at < INDEXER_CACHE_MS) {
+      searchByIndexers(query, cached.ids, seq);
+      return;
+    }
+
+    httpGet(indexersUrl(), (error, text, httpStatus) => {
+      if (!searchAlive(seq)) return;
+
+      let ids: string[] = [];
+
+      if (!error && !(httpStatus && httpStatus >= 400)) {
+        try {
+          ids = parseIndexers(text);
+        } catch {
+          ids = [];
+        }
+      }
+
+      // нет списка (старый Jackett, прокси, неверный ключ) — как раньше, `all`
+      if (!ids.length) {
+        searchAggregate(query, seq);
+        return;
+      }
+
+      indexerCache = { at: Date.now(), base: state.base, ids };
+      searchByIndexers(query, ids, seq);
+    });
+  }
+
   const ORDERS: Record<SortOrder, (a: JackettRelease, b: JackettRelease) => number> = {
     seeds: (a, b) => b.seeders - a.seeders,
     peers: (a, b) => b.peers - a.peers,
@@ -1144,92 +1303,122 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   };
 
   /** Рисует выбранные раздачи в текущем порядке (по умолчанию — по сидам). */
-  function paintResults(items: JackettRelease[]): void {
+  /** Строка раздачи: общая для финальной отрисовки и постепенной подгрузки. */
+  function releaseRow(item: JackettRelease): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'tjx-row';
+
+    const main = document.createElement('div');
+    main.className = 'tjx-row-main';
+
+    const title = document.createElement('div');
+    title.className = 'tjx-title';
+    title.textContent = item.title; // чужой текст — только textContent
+    title.title = item.title;
+
+    const meta = document.createElement('div');
+    meta.className = 'tjx-meta';
+    const parts: string[] = [];
+    if (item.indexer) parts.push(item.indexer);
+    parts.push(formatSize(item.size));
+    parts.push(item.seeders + '↑ ' + item.peers + '↓');
+    meta.textContent = parts.join(' · ');
+
+    main.append(title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'tjx-actions';
+
+    if (item.magnet) {
+      const magnet = document.createElement('a');
+      magnet.className = 'tjx-act';
+      magnet.href = item.magnet;
+      magnet.textContent = 'magnet';
+      magnet.title = t('item.openMagnet');
+      actions.appendChild(magnet);
+    }
+
+    if (item.download) {
+      const download = document.createElement('a');
+      download.className = 'tjx-act tjx-act-dl';
+      download.href = item.download;
+      download.textContent = '↓';
+      download.title = t('item.downloadTorrent');
+      actions.appendChild(download);
+    }
+
+    const link = item.magnet || item.download;
+    if (link) {
+      const send = document.createElement('button');
+      send.type = 'button';
+      send.className = 'tjx-act tjx-act-send';
+      send.textContent = '⇪';
+      send.title = t('item.toTorrserver');
+      send.setAttribute('aria-label', send.title);
+      send.addEventListener('click', () => {
+        send.disabled = true;
+        addTorrent(link, { title: item.title }, (error) => {
+          send.disabled = false;
+          if (error) {
+            toast(t('torrserver.error', { reason: torrError(error) }));
+            return;
+          }
+          toast(t('torrserver.added'));
+        });
+      });
+      actions.appendChild(send);
+    }
+
+    actions.querySelectorAll('a').forEach((link) => {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    });
+
+    row.append(main, actions);
+    return row;
+  }
+
+  /** Сколько строк рисуем, пока идёт поиск: финал всё равно пересортирует. */
+  const SEARCH_ROWS = 150;
+
+  /**
+   * Рисует раздачи в текущем порядке (по умолчанию — по сидам).
+   * `finished=false` — идёт параллельный поиск: статус не ставим, его держит
+   * счётчик ответивших индексаторов.
+   */
+  function paintResults(items: JackettRelease[], finished = true): void {
     const compare = ORDERS[order] || ORDERS.seeds;
     const sorted = items.slice().sort(compare);
     const shown = sorted.slice(0, 150);
     const fragment = document.createDocumentFragment();
 
-    for (const item of shown) {
-      const row = document.createElement('div');
-      row.className = 'tjx-row';
-
-      const main = document.createElement('div');
-      main.className = 'tjx-row-main';
-
-      const title = document.createElement('div');
-      title.className = 'tjx-title';
-      title.textContent = item.title; // чужой текст — только textContent
-      title.title = item.title;
-
-      const meta = document.createElement('div');
-      meta.className = 'tjx-meta';
-      const parts: string[] = [];
-      if (item.indexer) parts.push(item.indexer);
-      parts.push(formatSize(item.size));
-      parts.push(item.seeders + '↑ ' + item.peers + '↓');
-      meta.textContent = parts.join(' · ');
-
-      main.append(title, meta);
-
-      const actions = document.createElement('div');
-      actions.className = 'tjx-actions';
-
-      if (item.magnet) {
-        const magnet = document.createElement('a');
-        magnet.className = 'tjx-act';
-        magnet.href = item.magnet;
-        magnet.textContent = 'magnet';
-        magnet.title = t('item.openMagnet');
-        actions.appendChild(magnet);
-      }
-
-      if (item.download) {
-        const download = document.createElement('a');
-        download.className = 'tjx-act tjx-act-dl';
-        download.href = item.download;
-        download.textContent = '↓';
-        download.title = t('item.downloadTorrent');
-        actions.appendChild(download);
-      }
-
-      const link = item.magnet || item.download;
-      if (link) {
-        const send = document.createElement('button');
-        send.type = 'button';
-        send.className = 'tjx-act tjx-act-send';
-        send.textContent = '⇪';
-        send.title = t('item.toTorrserver');
-        send.setAttribute('aria-label', send.title);
-        send.addEventListener('click', () => {
-          send.disabled = true;
-          addTorrent(link, { title: item.title }, (error) => {
-            send.disabled = false;
-            if (error) {
-              toast(t('torrserver.error', { reason: torrError(error) }));
-              return;
-            }
-            toast(t('torrserver.added'));
-          });
-        });
-        actions.appendChild(send);
-      }
-
-      actions.querySelectorAll('a').forEach((link) => {
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-      });
-
-      row.append(main, actions);
-      fragment.appendChild(row);
-    }
+    for (const item of shown) fragment.appendChild(releaseRow(item));
 
     body.replaceChildren(fragment);
-    setStatus(t('status.done'), 'ok');
     count.textContent =
       shown.length < sorted.length
         ? t('count.showing', { shown: shown.length, total: sorted.length })
         : tp('count.releases', sorted.length);
+
+    if (finished) setStatus(t('status.done'), 'ok');
+  }
+
+  /**
+   * Дописывает пришедшую партию в конец, не пересортировывая уже нарисованное:
+   * строки не прыгают, финальный порядок выставит paintResults.
+   */
+  function appendRows(items: JackettRelease[], seen: Set<string>): void {
+    const fragment = document.createDocumentFragment();
+
+    for (const item of items) {
+      const key = item.indexer + '\u0000' + item.title + '\u0000' + item.size;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (body.childElementCount + fragment.childElementCount >= SEARCH_ROWS) continue;
+      fragment.appendChild(releaseRow(item));
+    }
+
+    if (fragment.childElementCount) body.appendChild(fragment);
   }
 
   // ---------- вкладка TorrServer ----------
