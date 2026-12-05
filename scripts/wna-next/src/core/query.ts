@@ -79,15 +79,53 @@ export function fromSlug(slug: string): { title: string; year: string } {
   return { title: words.join(' '), year };
 }
 
+/** Первая пара кавычек в тексте: «"Название"», ««Название»», «„Название”», «「Название」». */
+const RE_QUOTED = /["«„“「]([^"«»„“”「」]+)["»”„“」]/;
+
 /**
- * Чистит видимый заголовок: убирает хвостовое многоточие и недописанное
- * слово обрезанного заголовка («Сверх…» → «Сверх»). Пунктуация и кавычки
- * сохраняются — в запросе название выглядит так же, как на карточке.
+ * Слова-обёртки в alt постера. Trakt подписывает постер как `"Название" poster`
+ * (en) или переводит: `Постер "Название"`, `Affiche de "…"`, `「…」のポスター`,
+ * `“…”海报`. Всё, что кроме них, — часть названия, такую подпись не трогаем.
+ * Значения — в виде normalizeTitle: нижний регистр, без диакритики.
+ */
+const POSTER_WORDS = new Set(
+  [
+    'poster', 'of', 'for', 'von', 'van', 'de', 'du', 'di', 'na', 'tou',
+    'постер', 'плакат', 'афиш', 'afis', 'afisul', 'plakat', 'affisch',
+    'affiche', 'locandina', 'afişi', 'posztere', 'cartaz', 'póster', 'pòster',
+    'αφίσα', 'του', 'پوستر', '海报', 'ملصق', 'のポスター'
+  ].map((word) => normalizeTitle(word))
+);
+
+/** `"Street Fighter" poster` → `Street Fighter`; подпись без обёрток не трогаем. */
+function stripPosterAlt(title: string): string {
+  const match = RE_QUOTED.exec(title);
+  if (!match) return title;
+
+  const rest = `${title.slice(0, match.index)} ${title.slice(match.index + match[0].length)}`
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!rest) return title;
+
+  const flat = normalizeTitle(rest);
+  const words = flat.split(' ').filter(Boolean);
+  // японское «のポスター» normalizeTitle режет на два слова — проверяем и целиком
+  const decorative = POSTER_WORDS.has(flat) || words.every((word) => POSTER_WORDS.has(word));
+  return decorative ? match[1].trim() : title;
+}
+
+/**
+ * Чистит видимый заголовок: снимает подпись постера («"Название" poster»),
+ * хвостовое многоточие и недописанное слово обрезанного заголовка
+ * («Сверх…» → «Сверх»). Пунктуация и кавычки самого названия сохраняются —
+ * в запросе название выглядит так же, как на карточке.
  */
 export function cleanTitle(raw: string | null | undefined): string {
   let title = String(raw || '')
     .replace(/\s+/g, ' ')
     .trim();
+
+  title = stripPosterAlt(title);
 
   if (/[…]+$/.test(title) || /\.\.\.$/.test(title)) {
     title = title.replace(/[…]+$|\.\.\.$/, '').trim();

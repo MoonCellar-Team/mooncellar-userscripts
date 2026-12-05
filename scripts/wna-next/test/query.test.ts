@@ -37,6 +37,23 @@ test('cleanTitle снимает обрезанный хвост, сохраня�
   assert.equal(cleanTitle('«Слово» пацана!'), '«Слово» пацана!');
 });
 
+test('подпись постера из alt не попадает в название', () => {
+  // Trakt: alt постера — `"Название" poster` (en) и переводы
+  assert.equal(cleanTitle('"Street Fighter" poster'), 'Street Fighter');
+  assert.equal(cleanTitle('Постер "Дюна"'), 'Дюна');
+  assert.equal(cleanTitle('Affiche de « Dune »'), 'Dune');
+  assert.equal(cleanTitle('「君の名は。」のポスター'), '君の名は。');
+  assert.equal(cleanTitle('“流浪地球”海报'), '流浪地球');
+  assert.equal(cleanTitle('„Dűne” posztere'), 'Dűne');
+
+  // кавычки вокруг названия без подписи постера — часть видимого текста
+  assert.equal(cleanTitle('«Слово» пацана'), '«Слово» пацана');
+  assert.equal(cleanTitle('"The Poster"'), '"The Poster"');
+
+  // год добавляет composeQuery, а не alt
+  assert.equal(buildQuery('/movies/street-fighter-2026', '"Street Fighter" poster')!.q, 'Street Fighter 2026');
+});
+
 test('эпизод сериала: название + SxxExx', () => {
   assert.deepEqual(buildQuery('/shows/mobland/seasons/2/episodes/8', 'Mobland'), {
     title: 'Mobland',
