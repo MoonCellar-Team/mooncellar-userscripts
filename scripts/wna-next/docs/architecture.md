@@ -12,6 +12,7 @@ src/data/fmhy-sources.json ────────┤
                     core/settings.js         │
                  core/availability.js        │
                                     ui/card-button.js  ←  index.js
+                                    ui/page-button.js  ←  (ставится из watchCards)
 ```
 
 Каталог FMHY не правится руками: его пересобирает `tools/fmhy.ts` из
@@ -24,7 +25,10 @@ src/data/fmhy-sources.json ────────┤
 1. `watchCards()` в `ui/card-button.js` находит ссылки `a[href*="/shows/"]` и
    `a[href*="/movies/"]` и ставит на карточку красную кнопку с play-глифом
    (как `.aw-button` старого скрипта; левый верхний угол —
-   правый занят нативным меню «…»).
+   правый занят нативным меню «…»). Там же `ui/page-button.js` ставит кнопку
+   на странице тайтла: у постера (`img[alt]` с названием, но без ссылки —
+   в контейнер картинки) или, если постера нет, плавающей в правом нижнем
+   углу. Запрос для страницы собирает `buildQuery(location.pathname, h1)`.
 2. Клик не переходит по ссылке: `buildQuery(pathname, visibleTitle)` из
    `core/query.js` собирает `{title, q}`.
 3. `ui/panel.js` открывает окно на последней вкладке названия. Если вкладка

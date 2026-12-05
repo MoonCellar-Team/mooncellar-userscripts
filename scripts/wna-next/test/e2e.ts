@@ -849,6 +849,19 @@ const server = createServer((request, response) => {
       };
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
 
+      // страница тайтла: постера без ссылки на фикстуре нет — кнопка плавающая
+      history.pushState({}, '', '/movies/the-matrix-1999');
+      document.body.appendChild(document.createElement('div')); // будим наблюдатель
+      await wait(300);
+      const pageBtn = document.querySelector('.tj-page-btn');
+      // окно не открываем: проверяем саму кнопку и собранный для неё запрос
+      const pageButton = {
+        count: document.querySelectorAll('.tj-page-btn').length,
+        title: pageBtn ? pageBtn.title : '',
+        fixed: pageBtn ? getComputedStyle(pageBtn).position : '',
+        key: pageBtn ? pageBtn.dataset.key : ''
+      };
+
       document.getElementById('e2e-out').textContent = JSON.stringify({
         fallback,
         opts,
@@ -870,6 +883,7 @@ const server = createServer((request, response) => {
         settings,
         torrents,
         add,
+        pageButton,
         panel: !!panel
       });
     })().catch((error) => {
@@ -1274,6 +1288,13 @@ if (!match || !match[1].trim()) {
   check(
     result.add.toast === 'Добавлено в TorrServer',
     'тост добавления: ' + result.add.toast
+  );
+  check(result.pageButton.count === 1, 'кнопка на странице тайтла: ' + result.pageButton.count);
+  check(result.pageButton.fixed === 'fixed', 'кнопка на странице тайтла не плавающая: ' + result.pageButton.fixed);
+  check(
+    /The Matrix 1999/.test(result.pageButton.title) &&
+      result.pageButton.key === '/movies/the-matrix-1999|The Matrix 1999',
+    'кнопка на странице тайтла: ' + JSON.stringify(result.pageButton)
   );
 }
 

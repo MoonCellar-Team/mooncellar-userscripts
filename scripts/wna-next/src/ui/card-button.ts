@@ -7,6 +7,7 @@
  */
 import { buildQueryFromCard } from '../core/query.ts';
 import { openPanel } from './panel.ts';
+import { syncPageButton } from './page-button.ts';
 import { t } from '../i18n/index.ts';
 import type { QueryInfo } from '../types.ts';
 
@@ -120,7 +121,10 @@ export function scan(): void {
   for (let i = 0; i < links.length; i++) attach(links[i]);
 }
 
-/** Наблюдает за SPA: карточки дорисовываются и пересоздаются при навигации. */
+/**
+ * Наблюдает за SPA: карточки дорисовываются и пересоздаются при навигации,
+ * кнопка на странице тайтла ставится и снимается по адресу.
+ */
 export function watchCards(): void {
   let scheduled = false;
 
@@ -131,6 +135,7 @@ export function watchCards(): void {
     const run = (): void => {
       scheduled = false;
       scan();
+      syncPageButton();
     };
 
     if (typeof window.requestIdleCallback === 'function') {
@@ -141,5 +146,12 @@ export function watchCards(): void {
   };
 
   scan();
-  new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+  syncPageButton();
+  // кнопку на странице тайтла ставим сразу, без ожидания idle: она дешёвая
+  // (один buildQuery и один querySelector) и нужна даже когда карточки не менялись
+  new MutationObserver(() => {
+    syncPageButton();
+    schedule();
+  }).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('popstate', syncPageButton);
 }

@@ -69,6 +69,32 @@ a:hover > .tj-btn,
   opacity: 1;
 }
 
+/* --- кнопка на странице тайтла --- */
+
+/* на карточке кнопка ждёт наведения, на странице фильма видна сразу */
+.tj-page-btn {
+  opacity: 1;
+}
+
+/* постера на странице не нашлось — плавающая кнопка в углу */
+.tj-page-btn.tj-fab {
+  position: fixed;
+  top: auto;
+  left: auto;
+  inset-inline-end: 24px;
+  inset-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 2147483000; /* ниже окна (.tjx-modal), выше контента Trakt */
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  box-shadow: 0 6px 22px rgb(0 0 0 / 45%);
+}
+
+.tj-page-btn.tj-fab svg {
+  width: 24px;
+  height: 24px;
+}
+
 /* --- окно --- */
 
 .tjx-modal {
