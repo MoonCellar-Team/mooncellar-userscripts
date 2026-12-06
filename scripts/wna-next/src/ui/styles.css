@@ -681,9 +681,15 @@ a:hover > .tj-btn,
 
 /* действия торрентов — кнопки: убираем вид системной кнопки */
 button.tjx-act {
+  /* без этого тема браузера (GTK, мобильные) навязывает кнопке свою
+     минимальную высоту: width: 32px проходит, а height: 26px — нет,
+     и кнопка выше соседних ссылок в том же ряду действий */
+  appearance: none;
+  -webkit-appearance: none;
   border: 0;
   cursor: pointer;
   font: inherit;
+  min-height: 26px;
 }
 
 button.tjx-act:disabled {
