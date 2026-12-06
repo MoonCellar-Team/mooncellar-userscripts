@@ -66,7 +66,7 @@ scripts/wna-next/             скрипт: package.json, src/, test/, docs/, RE
   src/ui/dropdown.ts          универсальный дропдаун (портал, клавиатура)
   src/ui/floating.ts          позиционирование выпадающих списков
   src/ui/card-button.ts       вставка кнопки в карточку Trakt
-  src/ui/page-button.ts       кнопка на странице тайтла (угол или оверлей OG)
+  src/ui/page-button.ts       кнопка на странице тайтла (оверлей на постере)
   src/ui/og.ts                разметка og.trakt.tv: карточка, постер, кнопка
   src/ui/styles.css           CSS (loader text, вставляется одним <style>)
   src/data/*-sources.json     легальные источники (RU / EN); каталог FMHY — из tools/fmhy.ts
