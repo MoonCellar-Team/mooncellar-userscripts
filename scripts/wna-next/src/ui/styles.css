@@ -69,6 +69,36 @@ a:hover > .tj-btn,
   opacity: 1;
 }
 
+/* --- кнопка на карточках «OG Redux» (og.trakt.tv) --- */
+
+/* OG: как .alternative-watch старого скрипта — тёмная полупрозрачная плашка
+ * в правом нижнем углу постера, вплотную над полосой quick-icons; скруглён
+ * только левый верхний угол (у старого скрипта 3px, у нас шаг сетки 4px). */
+.tj-btn.tj-poster-btn {
+  inset: auto 0 0 auto;
+  width: 40px;
+  height: 40px;
+  max-width: 30%;
+  max-height: 40%;
+  z-index: 2;
+  opacity: 0.88;
+  border-radius: var(--wna-radius) 0 0 0;
+  background: color-mix(in srgb, var(--wna-bg) 82%, transparent);
+  color: var(--wna-text);
+  box-shadow: 0 0 6px rgb(0 0 0 / 35%);
+}
+
+.tj-btn.tj-poster-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.tj-btn.tj-poster-btn:hover,
+.tj-btn.tj-poster-btn:focus-visible {
+  opacity: 1;
+  filter: none;
+}
+
 /* --- кнопка на странице тайтла --- */
 
 /* на карточке кнопка ждёт наведения, на странице фильма видна сразу */
@@ -93,6 +123,39 @@ a:hover > .tj-btn,
 .tj-page-btn.tj-fab svg {
   width: 24px;
   height: 24px;
+}
+
+/* --- оверлей кнопки на постере страницы тайтла OG --- */
+
+/*
+ * Как .alternative-watch-action-mobile старого скрипта: полупрозрачный
+ * оверлей на весь постер с крупным play-глифом по центру. Появляется при
+ * наведении на постер (и по фокусу с клавиатуры), на тач-устройствах виден
+ * всегда. Скругление наследует от постера, поэтому углы совпадают.
+ */
+.tj-page-btn.tj-poster-overlay {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--wna-bg) 55%, transparent);
+  opacity: 0;
+  z-index: 3;
+  box-shadow: none;
+}
+
+.tj-page-btn.tj-poster-overlay.is-shown,
+.tj-page-btn.tj-poster-overlay:focus-visible {
+  opacity: 1;
+}
+
+.tj-page-btn.tj-poster-overlay svg {
+  width: 30%;
+  height: auto;
+  max-width: 72px;
+  fill: var(--wna-text);
+  filter: drop-shadow(0 2px 8px rgb(0 0 0 / 45%));
 }
 
 /* --- окно --- */

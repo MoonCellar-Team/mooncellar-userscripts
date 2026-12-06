@@ -26,7 +26,9 @@ export const META = {
   description:
     'Trakt Watch Now Alternative - Next: card button on Trakt — search Jackett, ' +
     'open catalog sites in a new tab',
-  matches: ['https://trakt.tv/*', 'https://app.trakt.tv/*'],
+  // трактов три: app.trakt.tv — новый интерфейс, trakt.tv отдаёт его же,
+  // og.trakt.tv — «OG Redux» с классической сеткой и полосой quick-icons
+  matches: ['https://trakt.tv/*', 'https://app.trakt.tv/*', 'https://og.trakt.tv/*'],
   // настройки живут в localStorage, меню GM не используется:
   // запрос к Jackett в обход CORS и сохранение файлов из TorrServer
   // через менеджер загрузок (иначе браузер показывает поток как видео)

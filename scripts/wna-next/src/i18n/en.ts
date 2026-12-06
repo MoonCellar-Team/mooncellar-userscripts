@@ -21,6 +21,7 @@ export default {
   'common.newTab': 'Open in a new tab ↗',
   'common.find': 'Search',
   'common.search': 'Search: {q}',
+  'common.watchNow': 'Watch Now',
   'common.off': 'OFF',
   'common.on': 'ON',
   'common.copyQuery': 'Copy search query',

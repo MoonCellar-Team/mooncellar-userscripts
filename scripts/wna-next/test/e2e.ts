@@ -83,6 +83,202 @@ const bundle = await readFile(BUNDLE, 'utf8').catch(() => {
   process.exit(2);
 });
 
+
+/**
+ * OG-фикстуры (og.trakt.tv, «OG Redux»): карточки с полосой quick-icons и
+ * страница тайтла с отдельным блоком `.summary-poster`. Разметка повторяет
+ * настоящую, включая спрятанный диалог watched с заголовком-обманкой
+ * «When did you watch this?» — на нём ломался разбор названия.
+ */
+const OG_STYLE = `<style>
+  body { margin: 0; background: #131517; color: #fff; font: 14px/1.4 sans-serif; }
+  .grid { display: flex; gap: 16px; padding: 16px; }
+  .poster-card, .fanart-card { width: 260px; }
+  .poster-wrapper, .fanart { border-radius: 8px 8px 0 0; overflow: hidden; }
+  .poster img, .image { display: block; width: 100%; height: 120px; object-fit: cover; }
+  .titles { padding: 4px 0; }
+  .titles h3 { display: inline; font-size: 14px; margin: 0; }
+  .subtitle { color: #999; font-size: 12px; margin-left: 6px; }
+  .quick-icons { display: flex; align-items: center; justify-content: space-between; height: 40px; background: #1d2024; border-radius: 0 0 8px 8px; }
+  .quick-icons .actions { display: flex; align-items: center; }
+  .quick-icons .tools { display: contents; }
+  .quick-icons button { background: none; border: 0; padding: 0; }
+  .watch-control, .action { width: 35px; height: 40px; }
+  .watch-control h3 { position: absolute; opacity: 0; }
+  .summary-poster img { display: block; width: 200px; height: 300px; object-fit: cover; }
+  .sidebar { width: 200px; }
+</style>`;
+
+/** Общие заглушки менеджера userscript'ов и адреса Jackett для og-страниц. */
+const OG_BOOT = `<script>
+  localStorage.setItem('wna-next:base', 'http://' + location.host);
+  localStorage.setItem('wna-next:key', 'TESTKEY');
+  window.__opened = [];
+  window.GM_xmlhttpRequest = (details) => {
+    setTimeout(() => details.onload && details.onload({ status: 200, responseText: '' }), 0);
+    return { abort() {} };
+  };
+  window.GM_download = () => ({ abort() {} });
+  window.open = (url) => { window.__opened.push(String(url)); return null; };
+</script>`;
+
+const OG_WAIT = `
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (test) => { for (let i = 0; i < 40; i += 1) { if (test()) return true; await wait(50); } return false; };
+`;
+
+/** Карточки истории: два постера с полосой quick-icons, как на og-страницах. */
+const OG_CARDS = `<!doctype html>
+<html><head><meta charset="utf-8"><title>og cards</title>${OG_STYLE}</head><body>
+<div class="grid">
+  <article class="poster-card framed with-icons">
+    <div class="poster-wrapper"><a class="poster" href="/og/movies/rise-of-the-empire-2026" aria-hidden="true">
+      <img class="image" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a></div>
+    <div class="titles">
+      <a class="titles-link" href="/og/movies/rise-of-the-empire-2026"><h3>Rise of the Empire</h3></a>
+      <a class="titles-link" href="/og/movies/rise-of-the-empire-2026"><span class="subtitle">Nov 7, 2026</span></a>
+    </div>
+    <div class="quick-icons small">
+      <div class="actions"><div class="tools">
+        <div class="watch-control"><h3>When did you watch this?</h3>
+          <button class="watch-trigger" aria-label="When did you watch this?"></button><span class="base"></span></div>
+        <button class="action list-control" aria-label="Add to list"></button>
+        <button class="action watch-now" aria-label="Watch Now"></button>
+      </div></div>
+      <button class="rating-trigger"><span class="percentage">65%</span></button>
+    </div>
+  </article>
+  <article class="fanart-card framed with-icons">
+    <div class="fanart"><a class="image-link" href="/og/shows/mobland" aria-hidden="true">
+      <img class="image" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a></div>
+    <div class="titles">
+      <h3 class="title-logo"><a class="titles-link" href="/og/shows/mobland">
+        <img class="trimmed-logo" alt="Mobland" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a></h3>
+      <span class="card-tag primary">S2 · E8</span>
+    </div>
+    <div class="quick-icons">
+      <div class="actions"><div class="tools">
+        <div class="watch-control"><h3>When did you watch this?</h3>
+          <button class="watch-trigger" aria-label="When did you watch this?"></button><span class="base"></span></div>
+        <button class="action list-control" aria-label="Add to list"></button>
+        <button class="action watch-now" aria-label="Watch Now"></button>
+      </div></div>
+      <button class="rating-trigger"><span class="percentage">78%</span></button>
+    </div>
+  </article>
+</div>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="og-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'cards' };
+  try {
+    await until(() => document.querySelectorAll('.tj-poster-btn').length === 2);
+    const buttons = [...document.querySelectorAll('.tj-btn')];
+    out.total = buttons.length;
+    out.quick = document.querySelectorAll('.tj-poster-btn').length;
+    out.parents = buttons.map((b) => b.parentElement.tagName + '.' + b.parentElement.className);
+    out.inPoster = buttons.every((b) => b.parentElement.classList.contains('poster-wrapper') || b.parentElement.classList.contains('fanart'));
+    out.inRow = buttons.filter((b) => b.closest('.quick-icons')).length;
+    out.perCard = [...document.querySelectorAll('article')].map((card) => card.querySelectorAll('.tj-btn').length);
+    out.titles = buttons.map((b) => b.getAttribute('title'));
+    const style = buttons[0] ? getComputedStyle(buttons[0]) : null;
+    out.position = style ? style.position : '';
+    out.size = style ? Math.round(buttons[0].getBoundingClientRect().width) + 'x' + Math.round(buttons[0].getBoundingClientRect().height) : '';
+    out.corner = style ? style.borderTopLeftRadius : '';
+    out.fill = style ? style.color : '';
+
+    const first = document.querySelector('.tj-poster-btn');
+    if (first) first.click();
+    await wait(300);
+    out.panel = !!document.querySelector('#tjx-panel');
+    out.query = (document.querySelector('.tjx-query') || {}).value || '';
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('og-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
+/** Страница тайтла: постер отдельным блоком `.summary-poster` в сайдбаре. */
+const OG_TITLE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>og title</title>${OG_STYLE}</head><body>
+<main><div class="columns"><aside class="sidebar">
+  <div class="summary-poster"><img alt="Rise of the Empire (2026)" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>
+</aside><div class="info"><h1>Rise of the Empire <span class="year">2026</span></h1></div></div></main>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="og-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'title' };
+  try {
+    await until(() => !!document.querySelector('.tj-page-btn'));
+    const overlay = document.querySelector('.tj-page-btn');
+    const poster = document.querySelector('.summary-poster');
+    out.count = document.querySelectorAll('.tj-btn').length;
+    out.cls = overlay ? overlay.className : '';
+    out.title = overlay ? overlay.getAttribute('title') : '';
+    out.host = overlay && overlay.parentElement ? overlay.parentElement.className : '';
+    out.hostPos = overlay && overlay.parentElement ? getComputedStyle(overlay.parentElement).position : '';
+    out.width = overlay ? Math.round(overlay.getBoundingClientRect().width) : 0;
+    out.posterWidth = poster ? Math.round(poster.getBoundingClientRect().width) : 0;
+    out.height = overlay ? Math.round(overlay.getBoundingClientRect().height) : 0;
+    out.posterHeight = poster ? Math.round(poster.getBoundingClientRect().height) : 0;
+    out.position = overlay ? getComputedStyle(overlay).position : '';
+    out.hidden = overlay ? getComputedStyle(overlay).opacity : '';
+    out.canHover = matchMedia('(hover: hover)').matches;
+    out.iconWidth = overlay ? Math.round(overlay.querySelector('svg').getBoundingClientRect().width) : 0;
+    poster.dispatchEvent(new PointerEvent('pointerenter'));
+    await wait(300);
+    out.shown = overlay ? getComputedStyle(overlay).opacity : '';
+    out.shownClass = overlay ? overlay.classList.contains('is-shown') : null;
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('og-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
+/** Страница эпизода: постер обёрнут ссылкой — кнопка должна остаться одна. */
+const OG_EPISODE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>og episode</title>${OG_STYLE}</head><body>
+<main><div class="columns"><aside class="sidebar">
+  <a class="poster-link" href="/og/shows/abbott-elementary/seasons/1" aria-label="Back to Season 1">
+    <div class="summary-poster"><img alt="Abbott Elementary: Season 1" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></div>
+  </a>
+</aside><div class="info"><h1>Abbott Elementary 1x01 Pilot</h1></div></div></main>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="og-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'episode' };
+  try {
+    await until(() => !!document.querySelector('.tj-page-btn'));
+    const bar = document.querySelector('.tj-page-btn');
+    out.count = document.querySelectorAll('.tj-btn').length;
+    out.title = bar ? bar.getAttribute('title') : '';
+    out.insidePoster = bar ? bar.closest('.summary-poster') !== null : null;
+    if (bar) bar.click();
+    await wait(300);
+    out.panel = !!document.querySelector('#tjx-panel');
+    out.query = (document.querySelector('.tjx-query') || {}).value || '';
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('og-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
+
 const server = createServer((request, response) => {
   const url = new URL(request.url || '/', 'http://localhost');
 
@@ -103,6 +299,21 @@ const server = createServer((request, response) => {
     const id = url.pathname.split('/')[4] || '';
     response.writeHead(200, { 'content-type': 'text/xml; charset=utf-8' });
     response.end(torznab(id));
+    return;
+  }
+
+  const ogPage =
+    url.pathname === '/og'
+      ? OG_CARDS
+      : url.pathname === '/og/movies/rise-of-the-empire-2026'
+        ? OG_TITLE
+        : url.pathname === '/og/shows/abbott-elementary/seasons/1/episodes/1'
+          ? OG_EPISODE
+          : '';
+
+  if (ogPage) {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    response.end(ogPage);
     return;
   }
 
@@ -898,37 +1109,106 @@ const server = createServer((request, response) => {
 
 await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
 const port = (server.address() as AddressInfo).port;
-const profile = await mkdtemp(join(tmpdir(), 'wna-e2e-'));
+/** Прогон одной страницы в headless Chrome: возвращает сериализованный DOM. */
+async function runChrome(url: string): Promise<string> {
+  const profile = await mkdtemp(join(tmpdir(), 'wna-e2e-'));
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const child = spawn(
+        CHROME,
+        [
+          '--headless=new',
+          '--disable-gpu',
+          '--no-sandbox',
+          '--no-first-run',
+          '--disable-dev-shm-usage',
+          '--user-data-dir=' + profile,
+          '--virtual-time-budget=20000',
+          '--dump-dom',
+          url
+        ],
+        { stdio: ['ignore', 'pipe', 'pipe'] }
+      );
 
-const dump = await new Promise<string>((resolve, reject) => {
-  const child = spawn(
-    CHROME,
-    [
-      '--headless=new',
-      '--disable-gpu',
-      '--no-sandbox',
-      '--no-first-run',
-      '--disable-dev-shm-usage',
-      '--user-data-dir=' + profile,
-      '--virtual-time-budget=20000',
-      '--dump-dom',
-      `http://127.0.0.1:${port}/`
-    ],
-    { stdio: ['ignore', 'pipe', 'pipe'] }
-  );
+      let out = '';
+      let err = '';
+      child.stdout.on('data', (chunk) => (out += chunk));
+      child.stderr.on('data', (chunk) => (err += chunk));
+      child.on('error', reject);
+      child.on('close', (code) =>
+        code === 0 ? resolve(out) : reject(new Error('chrome exit ' + code + '\n' + err.slice(-800)))
+      );
+    });
+  } finally {
+    await rm(profile, { recursive: true, force: true });
+  }
+}
 
-  let out = '';
-  let err = '';
-  child.stdout.on('data', (chunk) => (out += chunk));
-  child.stderr.on('data', (chunk) => (err += chunk));
-  child.on('error', reject);
-  child.on('close', (code) =>
-    code === 0 ? resolve(out) : reject(new Error('chrome exit ' + code + '\n' + err.slice(-800)))
-  );
-});
+const dump = await runChrome(`http://127.0.0.1:${port}/`);
+const ogCardsDump = await runChrome(`http://127.0.0.1:${port}/og`);
+const ogTitleDump = await runChrome(`http://127.0.0.1:${port}/og/movies/rise-of-the-empire-2026`);
+const ogEpisodeDump = await runChrome(
+  `http://127.0.0.1:${port}/og/shows/abbott-elementary/seasons/1/episodes/1`
+);
 
 server.close();
-await rm(profile, { recursive: true, force: true });
+
+/** Достаёт JSON, который страница положила в `<div id="...,">`. */
+function readOut<T>(html: string, id: string): T | null {
+  const found = new RegExp('<div id="' + id + '">([\\s\\S]*?)</div>').exec(html);
+  if (!found || !found[1].trim()) return null;
+  try {
+    return JSON.parse(found[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&')) as T;
+  } catch {
+    return null;
+  }
+}
+
+interface OgCards {
+  error?: string;
+  step?: string;
+  total?: number;
+  quick?: number;
+  parents?: string[];
+  inPoster?: boolean;
+  inRow?: number;
+  perCard?: number[];
+  titles?: string[];
+  position?: string;
+  size?: string;
+  corner?: string;
+  fill?: string;
+  panel?: boolean;
+  query?: string;
+}
+
+interface OgTitle {
+  error?: string;
+  count?: number;
+  cls?: string;
+  title?: string;
+  host?: string;
+  hostPos?: string;
+  width?: number;
+  posterWidth?: number;
+  height?: number;
+  posterHeight?: number;
+  position?: string;
+  hidden?: string;
+  canHover?: boolean;
+  iconWidth?: number;
+  shown?: string;
+  shownClass?: boolean | null;
+}
+
+interface OgEpisode {
+  error?: string;
+  count?: number;
+  title?: string;
+  insidePoster?: boolean | null;
+  panel?: boolean;
+  query?: string;
+}
 
 const match = /<div id="e2e-out">([\s\S]*?)<\/div>/.exec(dump);
 const failures = [];
@@ -1295,6 +1575,94 @@ if (!match || !match[1].trim()) {
     /The Matrix 1999/.test(result.pageButton.title) &&
       result.pageButton.key === '/movies/the-matrix-1999|The Matrix 1999',
     'кнопка на странице тайтла: ' + JSON.stringify(result.pageButton)
+  );
+}
+
+
+// --- OG Redux (og.trakt.tv): кнопка в полосе quick-icons и полоса на странице
+const checkOg = (ok: boolean, message: string): void => {
+  if (!ok) failures.push(message);
+};
+
+const ogCards = readOut<OgCards>(ogCardsDump, 'og-out');
+if (!ogCards) {
+  failures.push('OG-карточки: страница не дошла до проверки (нет og-out)');
+  console.log(ogCardsDump.slice(-1500));
+} else if (ogCards.error) {
+  failures.push('OG-карточки: ошибка в сценарии: ' + ogCards.error);
+} else {
+  checkOg(ogCards.total === 2, 'OG: кнопок ' + ogCards.total + ' вместо 2 (по одной на карточку)');
+  checkOg(ogCards.quick === 2, 'OG: плашек на постере ' + ogCards.quick);
+  checkOg(
+    ogCards.inPoster === true,
+    'OG: кнопка не в обёртке постера (.poster-wrapper/.fanart) — ' + JSON.stringify(ogCards.parents)
+  );
+  checkOg(ogCards.inRow === 0, 'OG: кнопка попала в полосу quick-icons');
+  checkOg(ogCards.position === 'absolute', 'OG: кнопка не поверх постера — position ' + ogCards.position);
+  checkOg(ogCards.corner === '4px', 'OG: скруглённый угол ' + ogCards.corner);
+  checkOg(ogCards.fill === 'rgb(255, 255, 255)', 'OG: play-глиф не светлый — ' + ogCards.fill);
+  checkOg(
+    JSON.stringify(ogCards.perCard) === '[1,1]',
+    'OG: на карточку по одной кнопке — ' + JSON.stringify(ogCards.perCard)
+  );
+  checkOg(
+    JSON.stringify(ogCards.titles) ===
+      JSON.stringify(['Search: Rise of the Empire 2026', 'Search: Mobland S02E08']),
+    'OG: подписи кнопок — ' + JSON.stringify(ogCards.titles)
+  );
+  checkOg(ogCards.panel === true, 'OG: клик по кнопке не открыл окно');
+  checkOg(
+    (ogCards.query || '').startsWith('Rise of the Empire'),
+    'OG: запрос в окне — ' + ogCards.query
+  );
+}
+
+const ogTitle = readOut<OgTitle>(ogTitleDump, 'og-out');
+if (!ogTitle) {
+  failures.push('OG-страница тайтла: страница не дошла до проверки (нет og-out)');
+  console.log(ogTitleDump.slice(-1500));
+} else if (ogTitle.error) {
+  failures.push('OG-страница тайтла: ошибка в сценарии: ' + ogTitle.error);
+} else {
+  checkOg(ogTitle.count === 1, 'OG-страница тайтла: кнопок ' + ogTitle.count + ' вместо одной');
+  checkOg(/tj-poster-overlay/.test(ogTitle.cls || ''), 'OG-страница тайтла: класс — ' + ogTitle.cls);
+  checkOg(ogTitle.title === 'Watch Now', 'OG-страница тайтла: подпись — ' + ogTitle.title);
+  checkOg(ogTitle.host === 'summary-poster', 'OG-страница тайтла: кнопка не на постере — ' + ogTitle.host);
+  checkOg(
+    ogTitle.hostPos === 'relative',
+    'OG-страница тайтла: постер не стал relative — ' + ogTitle.hostPos
+  );
+  checkOg(ogTitle.position === 'absolute', 'OG-страница тайтла: position — ' + ogTitle.position);
+  checkOg(
+    Math.abs((ogTitle.width || 0) - (ogTitle.posterWidth || 0)) <= 2 &&
+      Math.abs((ogTitle.height || 0) - (ogTitle.posterHeight || 0)) <= 2,
+    'OG-страница тайтла: оверлей ' + ogTitle.width + '×' + ogTitle.height +
+      ', постер ' + ogTitle.posterWidth + '×' + ogTitle.posterHeight
+  );
+  checkOg(
+    ogTitle.hidden === (ogTitle.canHover ? '0' : '1'),
+    'OG-страница тайтла: оверлей без наведения — opacity ' + ogTitle.hidden +
+      ', hover: ' + ogTitle.canHover
+  );
+  checkOg(ogTitle.shown === '1', 'OG-страница тайтла: при наведении opacity — ' + ogTitle.shown);
+  checkOg(ogTitle.shownClass === true, 'OG-страница тайтла: нет класса is-shown');
+  checkOg((ogTitle.iconWidth || 0) >= 24, 'OG-страница тайтла: play-глиф мелкий — ' + ogTitle.iconWidth);
+}
+
+const ogEpisode = readOut<OgEpisode>(ogEpisodeDump, 'og-out');
+if (!ogEpisode) {
+  failures.push('OG-эпизод: страница не дошла до проверки (нет og-out)');
+  console.log(ogEpisodeDump.slice(-1500));
+} else if (ogEpisode.error) {
+  failures.push('OG-эпизод: ошибка в сценарии: ' + ogEpisode.error);
+} else {
+  checkOg(ogEpisode.count === 1, 'OG-эпизод: кнопок ' + ogEpisode.count + ' вместо одной');
+  checkOg(ogEpisode.title === 'Watch Now', 'OG-эпизод: подпись — ' + ogEpisode.title);
+  checkOg(ogEpisode.insidePoster === true, 'OG-эпизод: оверлей не на постере');
+  checkOg(ogEpisode.panel === true, 'OG-эпизод: клик не открыл окно');
+  checkOg(
+    (ogEpisode.query || '').includes('Abbott Elementary S01E01'),
+    'OG-эпизод: запрос — ' + ogEpisode.query
   );
 }
 

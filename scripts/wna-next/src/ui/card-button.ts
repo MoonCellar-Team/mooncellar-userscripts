@@ -8,6 +8,7 @@
 import { buildQueryFromCard } from '../core/query.ts';
 import { openPanel } from './panel.ts';
 import { syncPageButton } from './page-button.ts';
+import { ogButtonBox, ogCard, ogTitle } from './og.ts';
 import { t } from '../i18n/index.ts';
 import type { QueryInfo } from '../types.ts';
 
@@ -31,6 +32,13 @@ function cardRoot(anchor: Element): Element {
 
 /** Видимый заголовок: alt постера, иначе ближайший h1–h5. */
 export function visibleTitle(anchor: Element): string {
+  // OG кладёт название в логотип-картинку внутри .titles-link, а не в alt постера
+  const card = ogCard(anchor);
+  if (card) {
+    const title = ogTitle(card);
+    if (title) return title;
+  }
+
   const image = anchor.querySelector<HTMLImageElement>('img[alt]');
   if (image && image.alt && image.alt.trim().length > 1) return image.alt.trim();
 
@@ -44,7 +52,8 @@ export function visibleTitle(anchor: Element): string {
  * текст подписи («S2 · E8 …»). См. buildQueryFromCard.
  */
 function cardInfo(anchor: HTMLAnchorElement): QueryInfo | null {
-  const root = cardRoot(anchor);
+  // на OG границей карточки служит <article>, его ссылок хватает для href
+  const root = ogCard(anchor) || cardRoot(anchor);
   const cardHrefs: string[] = [];
 
   if (root) {
@@ -76,24 +85,15 @@ function cardRadius(node: Element | null): number {
   return 8; // --wna-radius-lg, если у карточки ничего не нашлось
 }
 
-function attach(anchor: HTMLAnchorElement): boolean {
-  // Svelte пересоздаёт детей карточки — если кнопку снесли, ставим заново
-  if (anchor.querySelector(':scope > .tj-btn')) return false;
-  if (!anchor.querySelector('img')) return false; // только постерные ссылки
-
-  const info = cardInfo(anchor);
-  if (!info || !info.q) return false;
-
+/** Общая часть кнопки: play-глиф, подпись, обработчики и запрет всплытия. */
+function prepare(anchor: HTMLAnchorElement, info: QueryInfo): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = 'tj-btn';
   button.innerHTML = PLAY_ICON;
+
   const caption = t('common.search', { q: info.q });
   button.title = caption;
   button.setAttribute('aria-label', caption);
-
-  // радиус на шаг больше карточки: 4px — шаг сетки MoonCellar
-  button.style.borderRadius = `${Math.round(cardRadius(anchor)) + 4}px`;
 
   button.addEventListener(
     'click',
@@ -108,6 +108,52 @@ function attach(anchor: HTMLAnchorElement): boolean {
   );
 
   button.addEventListener('pointerdown', (event: Event) => event.stopPropagation(), true);
+
+  return button;
+}
+
+/**
+ * OG: кнопка — плашка в правом нижнем углу постера, вплотную над полосой
+ * quick-icons, как `.alternative-watch` старого скрипта. Одна на карточку:
+ * у OG-карточки две ссылки (постер и название), иначе кнопка задвоилась бы.
+ */
+function attachPoster(anchor: HTMLAnchorElement, card: HTMLElement): boolean {
+  const box = ogButtonBox(card);
+  if (!box) return false;
+  if (card.querySelector('.tj-btn')) return false;
+
+  const info = cardInfo(anchor);
+  if (!info || !info.q) return false;
+
+  const button = prepare(anchor, info);
+  button.className = 'tj-btn tj-poster-btn';
+
+  if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+  box.appendChild(button);
+  return true;
+}
+
+function attach(anchor: HTMLAnchorElement): boolean {
+  const card = ogCard(anchor);
+  if (card) return attachPoster(anchor, card);
+
+  // на странице тайтла OG постер — отдельный блок, и кнопку там рисует
+  // page-button полосой поверх него; второй, угловой, тут не нужен.
+  // На странице эпизода постер обёрнут ссылкой, поэтому блок ищется в обе стороны
+  if (anchor.closest('.summary-poster') || anchor.querySelector('.summary-poster')) return false;
+
+  // Svelte пересоздаёт детей карточки — если кнопку снесли, ставим заново
+  if (anchor.querySelector(':scope > .tj-btn')) return false;
+  if (!anchor.querySelector('img')) return false; // только постерные ссылки
+
+  const info = cardInfo(anchor);
+  if (!info || !info.q) return false;
+
+  const button = prepare(anchor, info);
+  button.className = 'tj-btn';
+
+  // радиус на шаг больше карточки: 4px — шаг сетки MoonCellar
+  button.style.borderRadius = `${Math.round(cardRadius(anchor)) + 4}px`;
 
   if (getComputedStyle(anchor).position === 'static') anchor.style.position = 'relative';
 

@@ -1,14 +1,22 @@
 /**
- * Кнопка запуска на странице тайтла Trakt (`/movies/<slug>`, `/shows/<slug>`).
+ * Кнопка запуска на странице тайтла Trakt (`/movies/<slug>`, `/shows/<slug>`,
+ * `/shows/<slug>/seasons/<s>/episodes/<e>`).
  *
  * На карточке якорем служит постерная ссылка (card-button.ts), а на странице
  * фильма/сериала постер — обычный `<img>` без ссылки, поэтому там кнопка не
- * появлялась. Классы Trakt хешированы, зато alt постера подписан самим
+ * появлялась. Классы app.trakt.tv хешированы, зато alt постера подписан самим
  * названием (`"Steps" poster`): по нему и находим контейнер постера.
- * Если постера на странице нет, кнопка становится плавающей в углу.
+ *
+ * У «OG Redux» (og.trakt.tv) постер лежит в `.summary-poster`, а alt несёт год
+ * или сезон (`"Clayface (2026)"`, `"Abbott Elementary: Season 1"`) — там кнопка
+ * ложится на весь постер полупрозрачным оверлеем с крупным play-глифом
+ * по центру и появляется при наведении (как `.alternative-watch-action-mobile`
+ * старого скрипта). Если постера на странице нет, кнопка становится плавающей
+ * в углу.
  */
 import { buildQuery, cleanTitle, normalizeTitle } from '../core/query.ts';
 import { openPanel } from './panel.ts';
+import { ogPoster } from './og.ts';
 import { t } from '../i18n/index.ts';
 import { PLAY_ICON } from './icons.ts';
 import type { QueryInfo } from '../types.ts';
@@ -47,10 +55,10 @@ function posterHost(title: string): HTMLElement | null {
   return null;
 }
 
-function mount(info: QueryInfo, key: string): void {
+function createButton(info: QueryInfo, key: string, className: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
-  button.className = CLASS;
+  button.className = className;
   button.dataset.key = key;
   button.innerHTML = PLAY_ICON;
 
@@ -64,7 +72,17 @@ function mount(info: QueryInfo, key: string): void {
     openPanel(info, event.metaKey || event.ctrlKey ? 'sites' : undefined);
   });
 
+  // под оверлеем бывает ссылка на сезон: средний клик не должен её открывать
+  button.addEventListener('auxclick', (event: MouseEvent) => event.preventDefault());
+
+  return button;
+}
+
+/** app.trakt.tv: квадрат в углу постера. */
+function mountOverlay(info: QueryInfo, key: string): void {
+  const button = createButton(info, key, CLASS);
   const host = posterHost(info.title);
+
   if (host) {
     if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     host.appendChild(button);
@@ -73,6 +91,33 @@ function mount(info: QueryInfo, key: string): void {
 
   button.classList.add('tj-fab');
   document.body.appendChild(button);
+}
+
+/**
+ * OG: оверлей на весь постер с крупным play-глифом, виден при наведении.
+ * Живёт внутри `.summary-poster` (не внутри ссылки на сезон), поэтому
+ * перекрывает ровно картинку и реагирует на наведение по всему постеру.
+ * На устройствах без hover (`(hover: none)`) показан всегда.
+ */
+function mountPosterOverlay(info: QueryInfo, key: string, poster: HTMLElement): void {
+  const button = createButton(info, key, `${CLASS} tj-poster-overlay`);
+  const caption = t('common.watchNow');
+  button.title = caption;
+  button.setAttribute('aria-label', caption);
+
+  if (getComputedStyle(poster).position === 'static') poster.style.position = 'relative';
+  poster.appendChild(button);
+
+  const show = (): void => button.classList.add('is-shown');
+  const hide = (): void => button.classList.remove('is-shown');
+
+  poster.addEventListener('pointerenter', show);
+  poster.addEventListener('pointerleave', hide);
+  poster.addEventListener('focusin', show);
+  poster.addEventListener('focusout', hide);
+
+  // тач-устройства: hover нет, кнопку не спрятать
+  if (window.matchMedia('(hover: none)').matches) show();
 }
 
 /** Ставит кнопку на странице тайтла и снимает её при уходе на список. */
@@ -89,5 +134,12 @@ export function syncPageButton(): void {
   if (existing && existing.dataset.key === key) return;
 
   existing?.remove();
-  mount(info, key);
+
+  const poster = ogPoster();
+  if (poster) {
+    mountPosterOverlay(info, key, poster);
+    return;
+  }
+
+  mountOverlay(info, key);
 }

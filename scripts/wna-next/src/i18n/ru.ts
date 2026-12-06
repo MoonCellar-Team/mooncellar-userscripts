@@ -19,6 +19,7 @@ export default {
   'common.newTab': 'В новой вкладке ↗',
   'common.find': 'Найти',
   'common.search': 'Поиск: {q}',
+  'common.watchNow': 'Смотреть',
   'common.off': 'ВЫКЛ',
   'common.on': 'ВКЛ',
   'common.copyQuery': 'Скопировать строку поиска',
