@@ -101,6 +101,27 @@ a:hover > .tj-btn,
   filter: none;
 }
 
+/* расписание на дашборде: нативная «Watch Now» и наша кнопка в одном ряду */
+.tj-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tj-btn.tj-inline-btn {
+  position: static;
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--wna-radius);
+  opacity: 1;
+}
+
+.tj-btn.tj-inline-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* --- кнопка на странице тайтла --- */
 
 /* на карточке кнопка ждёт наведения, на странице фильма видна сразу */

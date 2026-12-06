@@ -8,7 +8,7 @@
 import { buildQueryFromCard } from '../core/query.ts';
 import { openPanel } from './panel.ts';
 import { syncPageButton } from './page-button.ts';
-import { ogButtonBox, ogCard, ogTitle } from './og.ts';
+import { ogButtonBox, ogCard, ogTitle, ogWatchNow } from './og.ts';
 import { t } from '../i18n/index.ts';
 import type { QueryInfo } from '../types.ts';
 
@@ -53,7 +53,9 @@ export function visibleTitle(anchor: Element): string {
  */
 function cardInfo(anchor: HTMLAnchorElement): QueryInfo | null {
   // на OG границей карточки служит <article>, его ссылок хватает для href
-  const root = ogCard(anchor) || cardRoot(anchor);
+  // в расписании на дашборде ссылка стоит на названии, а сезон и серия — в
+  // соседней ссылке карточки, поэтому корнем берём `<article>`, а не её предка
+  const root = ogCard(anchor) || anchor.closest('article') || cardRoot(anchor);
   const cardHrefs: string[] = [];
 
   if (root) {
@@ -133,9 +135,48 @@ function attachPoster(anchor: HTMLAnchorElement, card: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * Расписание на дашборде OG: карточка — `article.card` с голым `img.poster`
+ * и нативной кнопкой «Watch Now». Плашку туда не поставить (постера-обёртки
+ * нет), поэтому наша кнопка встаёт вторым рядом с нативной — справа от неё.
+ */
+function attachInline(anchor: HTMLAnchorElement, card: HTMLElement, watchNow: HTMLElement): boolean {
+  // если Svelte пересобрал карточку, от старой обёртки остаётся пустой ряд —
+  // убираем, чтобы кнопка не висела без нативной пары
+  for (const stale of card.querySelectorAll('.tj-row')) {
+    if (!stale.querySelector('.watch-now')) stale.remove();
+  }
+
+  const parent = watchNow.parentElement;
+  const row =
+    parent && parent.classList.contains('tj-row')
+      ? parent
+      : (() => {
+          const wrap = document.createElement('div');
+          wrap.className = 'tj-row';
+          watchNow.before(wrap);
+          wrap.appendChild(watchNow);
+          return wrap;
+        })();
+
+  if (row.querySelector('.tj-btn')) return false;
+
+  const info = cardInfo(anchor);
+  if (!info || !info.q) return false;
+
+  const button = prepare(anchor, info);
+  button.className = 'tj-btn tj-inline-btn';
+  row.appendChild(button);
+  return true;
+}
+
 function attach(anchor: HTMLAnchorElement): boolean {
   const card = ogCard(anchor);
   if (card) return attachPoster(anchor, card);
+
+  const schedule = anchor.closest('article');
+  const watchNow = schedule ? ogWatchNow(schedule) : null;
+  if (schedule && watchNow) return attachInline(anchor, schedule as HTMLElement, watchNow);
 
   // на странице тайтла OG постер — отдельный блок, и кнопку там рисует
   // page-button полосой поверх него; второй, угловой, тут не нужен.

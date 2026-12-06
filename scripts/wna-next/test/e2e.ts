@@ -333,6 +333,59 @@ ${OG_BOOT}
 </body></html>`;
 
 /**
+ * Расписание на дашборде: карточка `article.card` с голым `img.poster`,
+ * нативной кнопкой «Watch Now» и ссылкой на эпизод в соседнем блоке. Наша
+ * кнопка встаёт в тот же ряд, что и нативная, а запрос берёт сезон и серию из
+ * ссылки карточки.
+ */
+const OG_SCHEDULE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>og dashboard</title>${OG_STYLE}</head><body>
+<div class="schedule"><div class="spotlight"><div class="cards">
+  <article class="card">
+    <img class="poster" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+    <div class="text">
+      <h4><a href="/og/shows/bad-monkey">Bad Monkey</a></h4>
+      <div class="episodes"><div class="line">
+        <a href="/og/shows/bad-monkey/seasons/2/episodes/2"><b>2x02</b> Andrew Yancy, Animal Vigilante</a>
+      </div></div>
+      <span class="tags"><span class="card-tag primary">05:00</span>
+        <a class="card-tag generic" href="/og/shows/popular?networks=Apple%20TV">Apple TV</a></span>
+      <button type="button" class="watch-now">Watch Now</button>
+    </div>
+  </article>
+</div></div></div>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="og-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'schedule' };
+  try {
+    await until(() => !!document.querySelector('.tj-inline-btn'));
+    const button = document.querySelector('.tj-inline-btn');
+    const row = button.parentElement;
+    const style = getComputedStyle(button);
+    out.count = document.querySelectorAll('.tj-btn').length;
+    out.cls = button.className;
+    out.rowCls = row.className;
+    out.rowChildren = [...row.children].map((el) => el.tagName + '.' + el.className);
+    out.position = style.position;
+    out.opacity = style.opacity;
+    out.title = button.getAttribute('title');
+    button.click();
+    await wait(300);
+    out.panel = !!document.querySelector('#tjx-panel');
+    out.query = (document.querySelector('.tjx-query') || {}).value || '';
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('og-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
+/**
  * app.trakt.tv: постер страницы тайтла обёрнут ссылкой на Watch Now. Оверлей
  * должен встать в родителя ссылки, а не внутрь `<a>`, иначе получится
  * невалидная вложенная интерактивная разметка.
@@ -412,6 +465,8 @@ const server = createServer((request, response) => {
           ? OG_EPISODE
           : url.pathname === '/og/calendars/premieres'
             ? OG_CALENDAR
+            : url.pathname === '/og/dashboard'
+              ? OG_SCHEDULE
           : url.pathname === '/app/shows/tulsa-king'
             ? APP_TITLE
             : '';
@@ -1274,6 +1329,7 @@ const ogEpisodeDump = await runChrome(
   `http://127.0.0.1:${port}/og/shows/abbott-elementary/seasons/1/episodes/1`
 );
 const ogCalendarDump = await runChrome(`http://127.0.0.1:${port}/og/calendars/premieres`);
+const ogScheduleDump = await runChrome(`http://127.0.0.1:${port}/og/dashboard`);
 const appTitleDump = await runChrome(`http://127.0.0.1:${port}/app/shows/tulsa-king`);
 
 server.close();
@@ -1351,6 +1407,19 @@ interface OgCalendar {
   opacity?: string;
   right?: string;
   bottom?: string;
+  title?: string;
+  panel?: boolean;
+  query?: string;
+}
+
+interface OgSchedule {
+  error?: string;
+  count?: number;
+  cls?: string;
+  rowCls?: string;
+  rowChildren?: string[];
+  position?: string;
+  opacity?: string;
   title?: string;
   panel?: boolean;
   query?: string;
@@ -1857,6 +1926,37 @@ if (!ogCalendar) {
   checkOg(
     (ogCalendar.query || '').includes('Trinity S01E01'),
     'OG-календарь: запрос — ' + ogCalendar.query
+  );
+}
+
+const ogSchedule = readOut<OgSchedule>(ogScheduleDump, 'og-out');
+if (!ogSchedule) {
+  failures.push('OG-расписание: страница не дошла до проверки (нет og-out)');
+  console.log(ogScheduleDump.slice(-1500));
+} else if (ogSchedule.error) {
+  failures.push('OG-расписание: ошибка в сценарии: ' + ogSchedule.error);
+} else {
+  checkOg(ogSchedule.count === 1, 'OG-расписание: кнопок ' + ogSchedule.count + ' вместо одной');
+  checkOg(/tj-inline-btn/.test(ogSchedule.cls || ''), 'OG-расписание: класс — ' + ogSchedule.cls);
+  checkOg(ogSchedule.rowCls === 'tj-row', 'OG-расписание: нет общего ряда — ' + ogSchedule.rowCls);
+  checkOg(
+    JSON.stringify(ogSchedule.rowChildren) ===
+      JSON.stringify(['BUTTON.watch-now', 'BUTTON.tj-btn tj-inline-btn']),
+    'OG-расписание: ряд — ' + JSON.stringify(ogSchedule.rowChildren)
+  );
+  checkOg(
+    ogSchedule.position === 'static',
+    'OG-расписание: кнопка не в потоке — position ' + ogSchedule.position
+  );
+  checkOg(ogSchedule.opacity === '1', 'OG-расписание: кнопка не видна — opacity ' + ogSchedule.opacity);
+  checkOg(
+    (ogSchedule.title || '').includes('Bad Monkey S02E02'),
+    'OG-расписание: подпись — ' + ogSchedule.title
+  );
+  checkOg(ogSchedule.panel === true, 'OG-расписание: клик не открыл окно');
+  checkOg(
+    (ogSchedule.query || '').includes('Bad Monkey S02E02'),
+    'OG-расписание: запрос — ' + ogSchedule.query
   );
 }
 
