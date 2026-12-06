@@ -280,6 +280,59 @@ ${OG_BOOT}
 
 
 /**
+ * Календарь премьер: карточка — тот же `<article>` с постером `.fanart`, но
+ * без полосы `.quick-icons` (ряд «просмотрено / список / play / оценка» лежит
+ * отдельным блоком ниже по разметке). Кнопка обязана встать плашкой в угол
+ * постера, как на остальных OG-карточках, а не в левый верхний угол ссылки.
+ */
+const OG_CALENDAR = `<!doctype html>
+<html><head><meta charset="utf-8"><title>og calendar</title>${OG_STYLE}</head><body>
+<div class="agenda">
+  <article class="fanart-card with-icons">
+    <div class="fanart poster worded">
+      <a class="image-link" href="/og/shows/trinity-2026/seasons/1/episodes/1" aria-hidden="true">
+        <img class="image" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        <span class="shadow-base"></span></a>
+      <p class="types">
+        <span class="card-tag series-premiere">Series Premiere</span>
+        <span class="card-tag primary">03:00</span></p>
+    </div>
+  </article>
+</div>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="og-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'calendar' };
+  try {
+    await until(() => !!document.querySelector('.tj-poster-btn'));
+    const button = document.querySelector('.tj-poster-btn');
+    const style = getComputedStyle(button);
+    out.count = document.querySelectorAll('.tj-btn').length;
+    out.cls = button.className;
+    out.host = button.parentElement.className;
+    out.hostPos = getComputedStyle(button.parentElement).position;
+    out.inRow = button.closest('.quick-icons') !== null;
+    out.position = style.position;
+    out.opacity = style.opacity;
+    out.right = style.right;
+    out.bottom = style.bottom;
+    out.title = button.getAttribute('title');
+    button.click();
+    await wait(300);
+    out.panel = !!document.querySelector('#tjx-panel');
+    out.query = (document.querySelector('.tjx-query') || {}).value || '';
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('og-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
+/**
  * app.trakt.tv: постер страницы тайтла обёрнут ссылкой на Watch Now. Оверлей
  * должен встать в родителя ссылки, а не внутрь `<a>`, иначе получится
  * невалидная вложенная интерактивная разметка.
@@ -357,6 +410,8 @@ const server = createServer((request, response) => {
         ? OG_TITLE
         : url.pathname === '/og/shows/abbott-elementary/seasons/1/episodes/1'
           ? OG_EPISODE
+          : url.pathname === '/og/calendars/premieres'
+            ? OG_CALENDAR
           : url.pathname === '/app/shows/tulsa-king'
             ? APP_TITLE
             : '';
@@ -1218,6 +1273,7 @@ const ogTitleDump = await runChrome(`http://127.0.0.1:${port}/og/movies/rise-of-
 const ogEpisodeDump = await runChrome(
   `http://127.0.0.1:${port}/og/shows/abbott-elementary/seasons/1/episodes/1`
 );
+const ogCalendarDump = await runChrome(`http://127.0.0.1:${port}/og/calendars/premieres`);
 const appTitleDump = await runChrome(`http://127.0.0.1:${port}/app/shows/tulsa-king`);
 
 server.close();
@@ -1280,6 +1336,22 @@ interface AppTitle {
   imageWidth?: number;
   hidden?: string;
   canHover?: boolean;
+  panel?: boolean;
+  query?: string;
+}
+
+interface OgCalendar {
+  error?: string;
+  count?: number;
+  cls?: string;
+  host?: string;
+  hostPos?: string;
+  inRow?: boolean;
+  position?: string;
+  opacity?: string;
+  right?: string;
+  bottom?: string;
+  title?: string;
   panel?: boolean;
   query?: string;
 }
@@ -1752,6 +1824,39 @@ if (!ogEpisode) {
   checkOg(
     (ogEpisode.query || '').includes('Abbott Elementary S01E01'),
     'OG-эпизод: запрос — ' + ogEpisode.query
+  );
+}
+
+const ogCalendar = readOut<OgCalendar>(ogCalendarDump, 'og-out');
+if (!ogCalendar) {
+  failures.push('OG-календарь: страница не дошла до проверки (нет og-out)');
+  console.log(ogCalendarDump.slice(-1500));
+} else if (ogCalendar.error) {
+  failures.push('OG-календарь: ошибка в сценарии: ' + ogCalendar.error);
+} else {
+  checkOg(ogCalendar.count === 1, 'OG-календарь: кнопок ' + ogCalendar.count + ' вместо одной');
+  checkOg(/tj-poster-btn/.test(ogCalendar.cls || ''), 'OG-календарь: класс — ' + ogCalendar.cls);
+  checkOg(ogCalendar.host === 'fanart poster worded', 'OG-календарь: кнопка не на постере — ' + ogCalendar.host);
+  checkOg(
+    ogCalendar.hostPos === 'relative',
+    'OG-календарь: постер не стал relative — ' + ogCalendar.hostPos
+  );
+  checkOg(ogCalendar.inRow === false, 'OG-календарь: кнопка попала в полосу quick-icons');
+  checkOg(
+    ogCalendar.position === 'absolute',
+    'OG-календарь: кнопка не поверх постера — position ' + ogCalendar.position
+  );
+  checkOg(ogCalendar.right === '0px', 'OG-календарь: отступ справа — ' + ogCalendar.right);
+  checkOg(ogCalendar.bottom === '0px', 'OG-календарь: отступ снизу — ' + ogCalendar.bottom);
+  checkOg(ogCalendar.opacity === '0.88', 'OG-календарь: плашка не видна без наведения — ' + ogCalendar.opacity);
+  checkOg(
+    (ogCalendar.title || '').includes('Trinity'),
+    'OG-календарь: подпись — ' + ogCalendar.title
+  );
+  checkOg(ogCalendar.panel === true, 'OG-календарь: клик не открыл окно');
+  checkOg(
+    (ogCalendar.query || '').includes('Trinity S01E01'),
+    'OG-календарь: запрос — ' + ogCalendar.query
   );
 }
 

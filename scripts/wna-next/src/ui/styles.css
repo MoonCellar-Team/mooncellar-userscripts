@@ -85,7 +85,9 @@ a:hover > .tj-btn,
   border-radius: var(--wna-radius) 0 0 0;
   background: color-mix(in srgb, var(--wna-bg) 82%, transparent);
   color: var(--wna-text);
-  box-shadow: 0 0 6px rgb(0 0 0 / 35%);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 10%),
+    0 0 6px rgb(0 0 0 / 35%);
 }
 
 .tj-btn.tj-poster-btn svg {

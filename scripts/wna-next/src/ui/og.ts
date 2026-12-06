@@ -13,15 +13,19 @@
  */
 
 /**
- * Карточка OG — ближайший `<article>` с полосой `.quick-icons`.
- * Крупная карточка-герой на странице чарта — не `<article>`, а
- * `.chart-hero` с той же полосой, поэтому она идёт вторым вариантом.
- * На app.trakt.tv таких элементов нет, там вернётся null и сработает
- * прежняя логика с постерной ссылкой.
+ * Карточка OG — ближайший `<article>` с постером, а у крупной карточки-героя
+ * на странице чарта — `.chart-hero`. На app.trakt.tv таких элементов нет,
+ * там вернётся null и сработает прежняя логика с постерной ссылкой.
+ *
+ * Полосу `.quick-icons` требуем только как признак сетки новинок и истории.
+ * В календаре (`og.trakt.tv/calendars/…`) карточка — тот же `<article>` с
+ * `.fanart`, но полосы у неё нет: ряд с «просмотрено / список / watch now»
+ * лежит отдельным блоком ниже по разметке. Требовать полосу значило бы
+ * оставить календарь на старой кнопке в углу, поэтому проверяем постер.
  */
 export function ogCard(anchor: Element): HTMLElement | null {
   const card = anchor.closest('article, .chart-hero');
-  if (!card || !card.querySelector('.quick-icons')) return null;
+  if (!card || !card.querySelector('.poster-wrapper, .fanart, .art')) return null;
   return card as HTMLElement;
 }
 
