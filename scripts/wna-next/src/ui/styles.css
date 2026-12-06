@@ -101,27 +101,6 @@ a:hover > .tj-btn,
   filter: none;
 }
 
-/* расписание на дашборде: нативная «Watch Now» и наша кнопка в одном ряду */
-.tj-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tj-btn.tj-inline-btn {
-  position: static;
-  flex: 0 0 auto;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--wna-radius);
-  opacity: 1;
-}
-
-.tj-btn.tj-inline-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
 /* --- кнопка на странице тайтла --- */
 
 /* на карточке кнопка ждёт наведения, на странице фильма видна сразу */
@@ -156,7 +135,7 @@ a:hover > .tj-btn,
  * наведении на постер (и по фокусу с клавиатуры), на тач-устройствах виден
  * всегда. Скругление наследует от постера, поэтому углы совпадают.
  */
-.tj-page-btn.tj-poster-overlay {
+.tj-poster-overlay {
   inset: 0;
   width: 100%;
   height: 100%;
@@ -168,17 +147,38 @@ a:hover > .tj-btn,
   box-shadow: none;
 }
 
-.tj-page-btn.tj-poster-overlay.is-shown,
-.tj-page-btn.tj-poster-overlay:focus-visible {
+.tj-poster-overlay.is-shown,
+.tj-poster-overlay:focus-visible {
   opacity: 1;
 }
 
-.tj-page-btn.tj-poster-overlay svg {
+.tj-poster-overlay svg {
   width: 30%;
   height: auto;
   max-width: 72px;
   fill: var(--wna-text);
   filter: drop-shadow(0 2px 8px rgb(0 0 0 / 45%));
+}
+
+/* Карточка расписания: постера-обёртки в разметке нет, поэтому оборачиваем
+ * голую картинку и показываем оверлей по наведению на неё. */
+.tj-poster-holder {
+  position: relative;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.tj-poster-holder > img {
+  display: block;
+}
+
+.tj-card-overlay {
+  border-radius: var(--wna-radius-lg);
+}
+
+.tj-poster-holder:hover > .tj-card-overlay,
+.tj-poster-holder:focus-within > .tj-card-overlay {
+  opacity: 1;
 }
 
 /* --- окно --- */

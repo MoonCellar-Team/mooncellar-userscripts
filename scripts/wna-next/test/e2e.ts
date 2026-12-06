@@ -350,9 +350,10 @@ ${OG_BOOT}
 
 /**
  * Расписание на дашборде: карточка `article.card` с голым `img.poster`,
- * нативной кнопкой «Watch Now» и ссылкой на эпизод в соседнем блоке. Наша
- * кнопка встаёт в тот же ряд, что и нативная, а запрос берёт сезон и серию из
- * ссылки карточки.
+ * нативной кнопкой «Watch Now» и ссылкой на эпизод в соседнем блоке. Постера-
+ * обёртки тут нет, поэтому скрипт оборачивает картинку в `.tj-poster-holder` и
+ * вешает на неё оверлей, который виден только при наведении. Запрос берёт
+ * сезон и серию из ссылки карточки.
  */
 const OG_SCHEDULE = `<!doctype html>
 <html><head><meta charset="utf-8"><title>og dashboard</title>${OG_STYLE}</head><body>
@@ -378,14 +379,21 @@ ${OG_BOOT}
   ${OG_WAIT}
   const out = { step: 'schedule' };
   try {
-    await until(() => !!document.querySelector('.tj-inline-btn'));
-    const button = document.querySelector('.tj-inline-btn');
-    const row = button.parentElement;
+    await until(() => !!document.querySelector('.tj-card-overlay'));
+    const button = document.querySelector('.tj-card-overlay');
+    const holder = button.parentElement;
     const style = getComputedStyle(button);
+    const poster = holder.querySelector('img.poster');
     out.count = document.querySelectorAll('.tj-btn').length;
     out.cls = button.className;
-    out.rowCls = row.className;
-    out.rowChildren = [...row.children].map((el) => el.tagName + '.' + el.className);
+    out.holderCls = holder.className;
+    out.hasPoster = !!poster;
+    out.overlaySize = Math.round(button.getBoundingClientRect().width) + 'x' +
+      Math.round(button.getBoundingClientRect().height);
+    out.posterSize = poster
+      ? Math.round(poster.getBoundingClientRect().width) + 'x' +
+        Math.round(poster.getBoundingClientRect().height)
+      : '';
     out.position = style.position;
     out.opacity = style.opacity;
     out.title = button.getAttribute('title');
@@ -1432,8 +1440,10 @@ interface OgSchedule {
   error?: string;
   count?: number;
   cls?: string;
-  rowCls?: string;
-  rowChildren?: string[];
+  holderCls?: string;
+  hasPoster?: boolean;
+  overlaySize?: string;
+  posterSize?: string;
   position?: string;
   opacity?: string;
   title?: string;
@@ -1958,18 +1968,24 @@ if (!ogSchedule) {
   failures.push('OG-расписание: ошибка в сценарии: ' + ogSchedule.error);
 } else {
   checkOg(ogSchedule.count === 1, 'OG-расписание: кнопок ' + ogSchedule.count + ' вместо одной');
-  checkOg(/tj-inline-btn/.test(ogSchedule.cls || ''), 'OG-расписание: класс — ' + ogSchedule.cls);
-  checkOg(ogSchedule.rowCls === 'tj-row', 'OG-расписание: нет общего ряда — ' + ogSchedule.rowCls);
+  checkOg(/tj-card-overlay/.test(ogSchedule.cls || ''), 'OG-расписание: класс — ' + ogSchedule.cls);
   checkOg(
-    JSON.stringify(ogSchedule.rowChildren) ===
-      JSON.stringify(['BUTTON.watch-now', 'BUTTON.tj-btn tj-inline-btn']),
-    'OG-расписание: ряд — ' + JSON.stringify(ogSchedule.rowChildren)
+    ogSchedule.holderCls === 'tj-poster-holder',
+    'OG-расписание: постер не обёрнут — ' + ogSchedule.holderCls
+  );
+  checkOg(ogSchedule.hasPoster === true, 'OG-расписание: в обёртке нет постера');
+  checkOg(
+    ogSchedule.position === 'absolute',
+    'OG-расписание: оверлей не поверх постера — position ' + ogSchedule.position
   );
   checkOg(
-    ogSchedule.position === 'static',
-    'OG-расписание: кнопка не в потоке — position ' + ogSchedule.position
+    ogSchedule.overlaySize === ogSchedule.posterSize,
+    'OG-расписание: оверлей ' + ogSchedule.overlaySize + ' против постера ' + ogSchedule.posterSize
   );
-  checkOg(ogSchedule.opacity === '1', 'OG-расписание: кнопка не видна — opacity ' + ogSchedule.opacity);
+  checkOg(
+    ogSchedule.opacity === '0',
+    'OG-расписание: оверлей виден без наведения — opacity ' + ogSchedule.opacity
+  );
   checkOg(
     (ogSchedule.title || '').includes('Bad Monkey S02E02'),
     'OG-расписание: подпись — ' + ogSchedule.title

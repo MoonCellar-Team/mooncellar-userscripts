@@ -73,14 +73,12 @@ export function ogButtonBox(card: Element): HTMLElement | null {
 }
 
 /**
- * Кнопка «Watch Now» в расписании на дашборде (`article.card` в `.schedule`).
+ * Постер карточки расписания на дашборде (`article.card` в `.schedule`).
  * У такой карточки нет ни постера-обёртки, ни полосы quick-icons: постер — это
- * голый `img.poster`, а рядом с ним нативная кнопка, которая открывает окно
- * Trakt. Наша кнопка встаёт вторым рядом с ней, поэтому возвращаем саму
- * нативную кнопку — по ней и находим карточку.
+ * голый `img.poster`, поэтому именно по нему и опознаём карточку.
  */
-export function ogWatchNow(card: Element): HTMLElement | null {
-  return card.querySelector<HTMLElement>('button.watch-now');
+export function ogSchedulePoster(card: Element): HTMLImageElement | null {
+  return card.querySelector<HTMLImageElement>('img.poster');
 }
 
 /** Постер страницы тайтла OG (`.summary-poster`), если он есть. */
