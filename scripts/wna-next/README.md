@@ -1,211 +1,216 @@
 # Trakt Watch Now Alternative - Next
 
-Короткое имя скрипта — **WNA-Next** (так он называется в менеджере userscript'ов,
-`@name`), полное имя проекта — Trakt Watch Now Alternative - Next.
+Short name — **WNA-Next** (that is what the userscript manager shows, `@name`);
+the full project name is Trakt Watch Now Alternative - Next.
 
-Часть хаба [mooncellar-userscripts](../../README.md) — общая сборка кладёт
-результат в `dist/` в корне хаба.
+Part of the [mooncellar-userscripts](../../README.md) hub: the shared build puts
+the bundle into `dist/` at the hub root.
 
-Userscript для [Trakt](https://trakt.tv): кнопка на карточке эпизода или фильма
-(и на странице тайтла) открывает поиск раздачи — либо в вашем [Jackett](https://github.com/Jackett/Jackett),
-либо на одном из сайтов (торренты, онлайн, DDL, базы) — сайт открывается в новой вкладке.
-Работает на обоих живых интерфейсах Trakt: `app.trakt.tv` и «OG Redux» на
-`og.trakt.tv` (старый `trakt.tv` закрыт и отдаёт один из них).
+A userscript for [Trakt](https://trakt.tv): a button on an episode or movie card
+(and on a title page) opens a release search — either in your
+[Jackett](https://github.com/Jackett/Jackett), or on one of the sites in the
+built-in directory (torrents, streaming, DDL, databases) that opens in a new tab.
+It works on both live Trakt interfaces: `app.trakt.tv` and "OG Redux" on
+`og.trakt.tv` (the old `trakt.tv` is gone and serves one of them).
 
-Это переписанная версия `trakt-jackett.user.js` из рабочей папки DSH:
-та же логика, но модули, сборка в один файл и тесты.
+This is a rewritten version of `trakt-jackett.user.js` from the DSH working
+folder: same logic, but split into modules, built into a single file and covered
+with tests.
 
-## Скриншоты
+## Screenshots
 
-Язык интерфейса — русский. На страницах тайтла оверлей показан так, как он
-выглядит при наведении на постер.
+The interface language is Russian. On title pages the overlay is shown the way it
+looks while hovering the poster.
 
-| `app.trakt.tv` — карточка | `og.trakt.tv` — карточка |
+| `app.trakt.tv` — card | `og.trakt.tv` — card |
 | --- | --- |
-| [![Кнопка на карточке app.trakt.tv](docs/screenshots/app-card.webp)](docs/screenshots/app-card.webp) | [![Кнопка на карточке og.trakt.tv](docs/screenshots/og-card.webp)](docs/screenshots/og-card.webp) |
-| Play-кнопка в левом верхнем углу постера, проявляется при наведении | Тёмная полупрозрачная плашка в правом нижнем углу постера, вплотную над полосой quick-icons |
+| [![Button on an app.trakt.tv card](docs/screenshots/app-card.webp)](docs/screenshots/app-card.webp) | [![Button on an og.trakt.tv card](docs/screenshots/og-card.webp)](docs/screenshots/og-card.webp) |
+| Play button in the top-left corner of the poster, shows on hover | Dark translucent plate in the bottom-right corner of the poster, right above the quick-icons row |
 
-| `app.trakt.tv` — страница сериала | `og.trakt.tv` — страница фильма |
+| `app.trakt.tv` — show page | `og.trakt.tv` — movie page |
 | --- | --- |
-| [![Оверлей на постере в app.trakt.tv](docs/screenshots/app-title.webp)](docs/screenshots/app-title.webp) | [![Оверлей на постере в og.trakt.tv](docs/screenshots/og-title.webp)](docs/screenshots/og-title.webp) |
-| Полупрозрачный оверлей на весь постер с крупным play-глифом | То же на OG Redux; кнопка не попадает внутрь ссылки на сезон |
+| [![Overlay on the poster in app.trakt.tv](docs/screenshots/app-title.webp)](docs/screenshots/app-title.webp) | [![Overlay on the poster in og.trakt.tv](docs/screenshots/og-title.webp)](docs/screenshots/og-title.webp) |
+| Translucent overlay over the whole poster with a big play glyph | The same on OG Redux; the button never lands inside the season link |
 
-| `og.trakt.tv` — календарь премьер | `og.trakt.tv` — расписание на дашборде |
+| `og.trakt.tv` — premiere calendar | `og.trakt.tv` — dashboard schedule |
 | --- | --- |
-| [![Кнопки в календаре премьер](docs/screenshots/og-calendar.webp)](docs/screenshots/og-calendar.webp) | [![Кнопка в расписании на дашборде](docs/screenshots/og-schedule.webp)](docs/screenshots/og-schedule.webp) |
-| Та же плашка в углу постера: полосы quick-icons у этих карточек нет | Наша кнопка встаёт в один ряд с нативной «Watch Now», справа от неё |
+| [![Buttons in the premiere calendar](docs/screenshots/og-calendar.webp)](docs/screenshots/og-calendar.webp) | [![Button in the dashboard schedule](docs/screenshots/og-schedule.webp)](docs/screenshots/og-schedule.webp) |
+| The same plate in the poster corner: these cards have no quick-icons row | The overlay covers the poster and shows on hover, next to the native "Watch Now" |
 
-| Окно: вкладка «Сайты» | Окно: настройки |
+| Panel: Sites tab | Panel: settings |
 | --- | --- |
-| [![Вкладка «Сайты»](docs/screenshots/panel-sites.webp)](docs/screenshots/panel-sites.webp) | [![Настройки скрипта](docs/screenshots/panel-settings.webp)](docs/screenshots/panel-settings.webp) |
-| Поиск по базе сайтов с фильтрами по языку, разделу FMHY, типу и наличию поиска | Язык, вкладка по умолчанию, проверка доступности, адрес Jackett и ключи источников названий |
+| [![Sites tab](docs/screenshots/panel-sites.webp)](docs/screenshots/panel-sites.webp) | [![Script settings](docs/screenshots/panel-settings.webp)](docs/screenshots/panel-settings.webp) |
+| Site directory with filters by language, FMHY section, type and search support | Language, default tab, availability check, Jackett address and title-source keys |
 
-## Что умеет
+## What it does
 
-- **Кнопка ▶ на карточке и на странице тайтла** (как в старом
-  trakt-watch-now-alternative: кнопка с play-глифом). На карточках
-  `app.trakt.tv` она в левом верхнем углу постера и проявляется при наведении;
-  на карточках `og.trakt.tv` — тёмной полупрозрачной плашкой в правом нижнем
-  углу постера, вплотную над полосой quick-icons (как `.alternative-watch`
-  старого скрипта; верхний левый угол скруглён). На странице фильма или
-  сериала кнопка на обоих интерфейсах — полупрозрачный оверлей на весь постер
-  с крупным play-глифом по центру, появляется при наведении; а если постера
-  в разметке нет — плавает в правом нижнем углу. Запрос собирается из ссылки Trakt:
-  `Mobland S02E08` для эпизода, `The Matrix 1999` для фильма. Название берётся
-  с карточки как есть, со знаками: `Spider-Man: No Way Home`, а не `Spider Man
-  No Way Home`. У эпизода `alt` постера — название эпизода, поэтому название
-  шоу берётся из ссылки: `Mobland S02E08`, а не `The Slap S02E08`.
-- **Копирование строки поиска.** Кнопка с двумя листами рядом с полем кладёт
-  текущий запрос в буфер обмена — удобно перенести его в другой поиск или
-  трекер. Если браузер запрещает доступ к буферу, строка просто выделяется.
-- **Альтернативные названия.** Над строкой поиска — список названий из Trakt
-  (aliases) и TMDB (original, alternative titles): для аниме и ру-релизов
-  оригинальное имя ищется лучше английского с карточки. Ключи этих сервисов
-  вписываются в настройках; пустое поле выключает источник. Если Trakt
-  недоступен (его публичный ключ отозван и отвечает 403), id находится
-  поиском TMDB по названию карточки — список всё равно собирается.
-- **Абсолютная нумерация.** Тугл `Absolute` заменяет `S02E08` на сквозной
-  номер эпизода (`Dan Da Dan 08`, `Jojo 18`) — так нумеруют серии
-  аниме-трекеры; номера 0–9 дополняются нулём, как на трекерах.
-- **Настройки поиска — маленькое окно справа.** Кнопка со слайдерами рядом с
-  полем открывает поповер: выбор названия, `Absolute`, `No episode number`
-  (`Mobland S02` — раздача целиком за сезон), `Title only` (`Mobland` — поиск
-  по всему сериалу/фильму), `Normalize title` (убирает пунктуацию и приводит
-  к строчным: `Spider-Man` → `spider man`; по умолчанию выключено, поэтому в
-  запросе знаки сохраняются) и порядок раздач — по сидам,
-  пирам, размеру, дате или названию (пересортировка без нового запроса).
-  Статус поиска живёт в подвале окна, под строкой поиска его больше нет.
-- **Вкладка «Jackett».** Torznab-поиск по каждому настроенному индексатору
-  параллельно: строки появляются сразу после ответа трекера и уже
-  отсортированы по выбранному порядку (по умолчанию — по сидам), а не когда
-  ответят все. У строки — magnet и `.torrent`, размер, индексатор и кнопка
-  со стрелкой вверх — отправить раздачу в TorrServer.
-- **Вкладка «TorrServer».** В строке поиска — только название (его можно
-  править): список показывает лишь торренты, где встречаются все слова
-  названия, а кнопка поиска фильтрует по введённому. ▶ открывает поток в
-  mpv или VLC через схему `mpv://` / `vlc://` (плеер выбирается в настройках;
-  в окне плеера видно название из строки поиска — оно уходит в адрес `/stream`;
-  адрес кодируется, чтобы браузер не испортил ссылку), «копировать» кладёт
-  ссылку в буфер, «↓» сохраняет файл через менеджер загрузок (для этого
-  скрипт просит разрешение `GM_download`) и показывает, сколько уже скачано,
-  «корзина» убирает раздачу с сервера (второй клик по «Удалить?»
-  подтверждает). Пока раздача работает, Play выключен и подписан «Идёт
-  воспроизведение…»; кнопка снова станет доступной, когда торрент перестанет
-  работать или если за 15 секунд после клика он так и не запустился.
-  В мете работающего торрента видно, сколько в кэше TorrServer, с какой
-  скоростью он качает и отдаёт, пиры (`12 / 34`) и подключённые сиды —
-  статус обновляется сам каждые 2 секунды, перезаходить во вкладку не нужно.
-  У торрента из нескольких файлов файл выбирается
-  дропдауном — по умолчанию самый крупный видеофайл, а выбранный
-  запоминается для этого торрента (`wna-next:torrent-files`).
-- **Вкладка «Сайты».** В строке поиска тоже только название — по нему сайт
-  ищет раздачу; кнопки поиска нет, ссылки обновляются по мере ввода.
-  База из 456 сайтов (RU / EN) с фильтрами по языку,
-  разделу, типу и переходу: бейдж на каждой плитке показывает, откроется
-  страница поиска с запросом или только главная, а чип «Только главная»
-  оставляет последние. Клик открывает сайт в новой вкладке;
-  Ctrl/Cmd+клик по кнопке на карточке сразу открывает эту вкладку. Вкладка
-  и фильтры запоминаются отдельно для каждого фильма или сериала; если для
-  названия вкладка ещё не запоминалась, открывается вкладка по умолчанию.
-- **Онлайн-каталог FMHY.** На сборке скрипт разбирает
-  [fmhy.net/video](https://fmhy.net/video) и добавляет сайты разделов
-  Streaming, Specialty, Download и Torrent. Отдельного языка `FMHY` нет:
-  сайт попадает в RU или EN (по умолчанию EN, если ни язык страницы, ни
-  домен не говорят об обратном). Для каждого сайта сборка ищет форму или
-  маршрут поиска и подставляет запрос сама — подтверждено у 178 сайтов из
-  444; остальные открываются главной. Список и разметка сайтов лежат в
-  репозитории (`src/data/fmhy-sources.json`), поэтому сборка работает и без
-  сети.
-- **Доступность и исключения.** У каждого сайта во вкладке «Сайты» точка:
-  зелёная — хост ответил, красная — не ответил, жёлтая — идёт проверка.
-  Проверка обходит CORS через `GM_xmlhttpRequest`, одновременно идёт не
-  больше четырёх запросов, таймаут 6 с, результат кэшируется на 30 минут.
-  В настройках — тугл «Check site availability» и мультивыбор
-  «Excluded sites»: отмеченные сайты не показываются и не считаются
-  в счётчике.
-- **Своё название запоминается.** Если выбрать другое название в настройках
-  поиска или ввести его в поле на вкладках «TorrServer»/«Сайты» и нажать
-  поиск, оно сохранится для этого фильма или сериала (`wna-next:aliases`) и
-  подставится при следующем открытии.
-- **Поиск и кнопкой, и Enter.** Рядом с полем запроса — кнопка с лупой:
-  на Jackett ищет полный запрос (название, сезон, серия), на «TorrServer» —
-  название. На «Сайтах» кнопки нет: ссылки сайтов сразу берут название из
-  поля, без нажатия. Enter на Jackett и «TorrServer» ищет, на «Сайтах» — тоже
-  без нажатия обновляет ссылки.
-- **Настройки в самом окне.** Шестерёнка ⚙ справа от вкладок: язык, вкладка
-  по умолчанию (авто — Jackett, если задан его API key, иначе «Сайты»), адрес
-  и API key Jackett, ключи Trakt и TMDB для альтернативных названий, адрес
-  TorrServer и плеер для кнопки Play (mpv или VLC, по умолчанию mpv). Хранятся
-  в localStorage браузера (префикс `wna-next:`), GM-меню и GM-хранилище не
-  используются. Ключи Trakt/TMDB предзаполнены публичными ключами старого
-  проекта — их можно заменить своими, пустое поле выключает источник.
+- **A ▶ button on a card and on a title page** (like the old
+  trakt-watch-now-alternative: a button with a play glyph). On `app.trakt.tv`
+  cards it sits in the top-left corner of the poster and shows on hover; on
+  `og.trakt.tv` cards it is a dark translucent plate in the bottom-right corner
+  of the poster, right above the quick-icons row (like the old script's
+  `.alternative-watch`; its top-left corner is rounded). On a movie or show page
+  the button on both interfaces is a translucent overlay over the whole poster
+  with a big play glyph in the middle, shown on hover; when the markup has no
+  poster it floats in the bottom-right corner. The query is built from the Trakt
+  link: `Mobland S02E08` for an episode, `The Matrix 1999` for a movie. The title
+  is taken from the card as is, with punctuation intact:
+  `Spider-Man: No Way Home`, not `Spider Man No Way Home`. For an episode the
+  poster `alt` holds the episode title, so the show name comes from the link:
+  `Mobland S02E08`, not `The Slap S02E08`.
+- **Copying the query.** The two-sheets button next to the field puts the current
+  query into the clipboard — handy to carry it into another search or tracker.
+  When the browser denies clipboard access, the string is simply selected.
+- **Alternative titles.** Above the search field there is a list of titles from
+  Trakt (aliases) and TMDB (original, alternative titles): for anime and local
+  releases the original name searches better than the English one on the card.
+  Those service keys are set in the settings; an empty field disables the source.
+  If Trakt is unreachable (its public key was revoked and answers 403), the id is
+  resolved by a TMDB title search, so the list still gets built.
+- **Absolute numbering.** The `Absolute` toggle replaces `S02E08` with the
+  running episode number (`Dan Da Dan 08`, `Jojo 18`) — that is how anime
+  trackers number episodes; numbers 0–9 are zero-padded, like on trackers.
+- **Search settings — a small window on the right.** The sliders button next to
+  the field opens a popover: title choice, `Absolute`, `No episode number`
+  (`Mobland S02` — a whole-season release), `Title only` (`Mobland` — search the
+  whole show/movie), `Normalize title` (drops punctuation and lowercases:
+  `Spider-Man` → `spider man`; off by default, so the query keeps punctuation)
+  and the release order — by seeds, peers, size, date or name (re-sorting works
+  without a new request). The search status lives in the window footer now, no
+  longer under the search field.
+- **Jackett tab.** A Torznab search across every configured indexer in parallel:
+  rows appear as soon as a tracker answers and are already sorted in the chosen
+  order (seeds by default), instead of waiting for all of them. Each row has a
+  magnet and a `.torrent`, the size, the indexer name and an up-arrow button that
+  sends the release to TorrServer.
+- **TorrServer tab.** The search field holds only the title (it is editable): the
+  list shows torrents that contain every word of the title, and the search button
+  filters by what you typed. ▶ opens the stream in mpv or VLC through the
+  `mpv://` / `vlc://` scheme (the player is chosen in the settings; the player
+  window shows the title from the search field — it goes into the `/stream`
+  address, which is encoded so the browser cannot break the link), "copy" puts
+  the link into the clipboard, "↓" saves the file through the download manager
+  (that is why the script asks for `GM_download`) and shows how much is already
+  downloaded, "trash" removes the release from the server (a second click on
+  "Delete?" confirms). While a release is running, Play is disabled and labelled
+  "Playing…"; the button becomes available again when the torrent stops, or if it
+  never started within 15 seconds. For a running torrent the meta shows the
+  TorrServer cache size, download and upload speed, peers (`12 / 34`) and
+  connected seeds — the status refreshes by itself every 2 seconds, no need to
+  reopen the tab. For a multi-file torrent the file is picked in a dropdown —
+  the biggest video file by default, and the choice is remembered for that
+  torrent (`wna-next:torrent-files`).
+- **Sites tab.** The search field also holds only the title — the site searches by
+  it; there is no search button, links update as you type. The directory of 456
+  sites (RU / EN) with filters by language, section, type and landing: a badge on
+  every tile says whether the site opens its search page with the query or just
+  its home page, and the "Home only" chip keeps the latter. A click opens the site
+  in a new tab; Ctrl/Cmd+click on the card button opens that tab straight away.
+  The tab and the filters are remembered per movie or show; when a title has no
+  remembered tab yet, the default tab opens.
+- **FMHY online directory.** At build time the script parses
+  [fmhy.net/video](https://fmhy.net/video) and adds sites from the Streaming,
+  Specialty, Download and Torrent sections. There is no separate `FMHY` language:
+  a site lands in RU or EN (EN by default, unless the page language or the domain
+  says otherwise). For every site the build looks for a search form or route and
+  substitutes the query itself — confirmed for 178 of 444 sites; the rest open
+  their home page. The list and the site markup live in the repository
+  (`src/data/fmhy-sources.json`), so the build works offline too.
+- **Availability and exclusions.** Every site in the Sites tab has a dot: green —
+  the host answered, red — it did not, yellow — the check is running. The check
+  goes around CORS through `GM_xmlhttpRequest`, runs at most four requests at a
+  time, times out after 6 s and caches the result for 30 minutes. The settings
+  hold a "Check site availability" toggle and an "Excluded sites" multi-select:
+  marked sites are hidden and not counted.
+- **A custom title is remembered.** When you pick another title in the search
+  settings or type one into the field on the TorrServer/Sites tab and search, it
+  is stored for that movie or show (`wna-next:aliases`) and used the next time
+  the panel opens.
+- **Both a button and Enter.** Next to the query field there is a magnifier
+  button: on Jackett it searches the full query (title, season, episode), on
+  TorrServer — the title. The Sites tab has no button: site links take the title
+  from the field right away, without a click. Enter searches on Jackett and
+  TorrServer, and on Sites it also refreshes the links without a click.
+- **Settings inside the panel.** The ⚙ gear to the right of the tabs: language,
+  default tab (auto — Jackett when its API key is set, Sites otherwise), Jackett
+  address and API key, Trakt and TMDB keys for alternative titles, the TorrServer
+  address and the player for the Play button (mpv or VLC, mpv by default). All of
+  it lives in the browser's localStorage (prefix `wna-next:`); the GM menu and GM
+  storage are not used. The Trakt/TMDB keys come prefilled with the public keys of
+  the old project — you can replace them with your own, and an empty field
+  disables the source.
 
-## Оформление
+## Look and feel
 
-Цвета и логотип — бренд MoonCellar: фиолетовый акцент `#6951ee`, тёмные
-поверхности `#191d24` / `#212731`, вотермарк в шапке окна. Подробности —
-[`docs/branding.md`](../../docs/branding.md) хаба.
+Colors and logo follow the MoonCellar brand: purple accent `#6951ee`, dark
+surfaces `#191d24` / `#212731`, a watermark in the panel header. Details — the
+hub's [`docs/branding.md`](../../docs/branding.md).
 
-## Язык интерфейса
+## Interface language
 
-По умолчанию английский — так скрипт выглядит у всех. Переключить можно
-в настройках (⚙ → Language): выбор хранится в `localStorage` этого браузера.
-Сейчас переведены английский и русский; как добавить свой язык —
+English by default — that is what everyone sees. It can be switched in the
+settings (⚙ → Language); the choice is stored in this browser's `localStorage`.
+English and Russian are translated so far; how to add your own language —
 [`docs/i18n.md`](docs/i18n.md).
 
-## Установка
+## Install
 
-1. Открыть [wna-next.user.js из последнего релиза](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js)
-   — ссылка всегда ведёт на самую свежую версию, релиз собирает CI из тега `v<версия>`.
-   Локальная сборка — из корня хаба: `pnpm install && pnpm build` → `dist/wna-next.user.js`.
-2. Открыть этот файл в Tampermonkey / Violentmonkey (или перетащить в окно).
-   В шапке есть `@updateURL`/`@downloadURL` на `releases/latest/download/wna-next.user.js`,
-   поэтому дальше менеджер обновляет скрипт сам.
-3. Открыть кнопку на карточке → шестерёнка ⚙ → вписать адрес Jackett и API key
-   (Jackett → Настройки → API Key). Ключи Trakt и TMDB уже стоят по умолчанию —
-   менять только если нужен свой. Для TorrServer — адрес сервера (по умолчанию
-   `http://127.0.0.1:8090`), пустое поле выключает его. Плеер для кнопки Play
-   выбирается там же; чтобы `mpv://` и `vlc://` работали, схему нужно один раз
-   зарегистрировать в системе.
-4. Менеджер спросит доступ к «всем сайтам» (`@connect *` в шапке) — это нужно
-   для проверки доступности сайтов из базы: домены у них разные, без
-   `@connect *` Tampermonkey спрашивал бы разрешение на каждый отдельно.
+1. Open [wna-next.user.js from the latest release](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js)
+   — the link always points at the newest version, the release is built by CI
+   from the `v<version>` tag. For a local build, run from the hub root:
+   `pnpm install && pnpm build` → `dist/wna-next.user.js`.
+2. Open that file in Tampermonkey / Violentmonkey (or drag it into the window).
+   The header carries `@updateURL`/`@downloadURL` pointing at
+   `releases/latest/download/wna-next.user.js`, so the manager updates the script
+   on its own afterwards.
+3. Open the card button → gear ⚙ → enter the Jackett address and API key
+   (Jackett → Settings → API Key). The Trakt and TMDB keys are already set by
+   default — change them only if you need your own. For TorrServer enter the
+   server address (`http://127.0.0.1:8090` by default); an empty field disables
+   it. The player for the Play button is chosen in the same place; for `mpv://`
+   and `vlc://` to work the scheme has to be registered in the system once.
+4. The manager will ask for access to "all sites" (`@connect *` in the header) —
+   that is needed for the availability check: the directory sites live on
+   different domains, and without `@connect *` Tampermonkey would ask for each one
+   separately.
 
-## Ограничения
+## Limitations
 
-- Jackett отвечает на `127.0.0.1` без CORS, поэтому запросы идут через
-  `GM_xmlhttpRequest`; менеджер должен разрешать этот grant (в meta он есть).
-- Не все сайты разрешают встраивание — тогда в окне пусто, кнопка
-  «В новой вкладке» открывает поиск нормально.
-- Поиск в Jackett идёт через `t=search`, а не `tvsearch`/`movie`: на замерах
-  это давало больше попаданий. Запросы уходят на каждый настроенный индексатор
-  отдельно (очередь по 5), чтобы выдача появлялась постепенно; если список
-  индексаторов получить не удалось, остаётся прежний запрос к агрегатору `all`.
-- Сайты из FMHY открываются по своей форме поиска, если её удалось найти
-  (GET-форма на главной, маршрут `/search?q=`, WordPress `?s=`); иначе —
-  главной страницей. Live TV / Sports из FMHY в базу не попадают: это IPTV
-  и прямые эфиры, а не фильмы и сериалы.
+- Jackett answers on `127.0.0.1` without CORS, so requests go through
+  `GM_xmlhttpRequest`; the manager has to allow that grant (it is in the meta).
+- Not every site allows embedding — then the panel stays empty, and the "Open in
+  a new tab" button opens the search normally.
+- Jackett search uses `t=search`, not `tvsearch`/`movie`: in our measurements that
+  gave more hits. Requests go to every configured indexer separately (queue of
+  5) so results appear gradually; when the indexer list cannot be fetched, the
+  previous request to the `all` aggregator stays.
+- FMHY sites open their own search form when one was found (a GET form on the
+  home page, a `/search?q=` route, WordPress `?s=`); otherwise the home page. Live
+  TV / Sports from FMHY never reach the directory: those are IPTV streams and
+  live events, not movies and shows.
 
-## Разработка
+## Development
 
-Исходники — TypeScript (`strict`), бандл собирает `tsup` из корня хаба:
-`pnpm build`, проверки — `pnpm check`. Тесты живут в `test/*.test.ts` и идут
-без сборки (`node --test`), импорты в `src` пишутся с явным `.ts`.
+Sources are TypeScript (`strict`); the bundle is built by `tsup` from the hub
+root: `pnpm build`, checks — `pnpm check`. Tests live in `test/*.test.ts` and run
+without a build step (`node --test`); imports inside `src` are written with an
+explicit `.ts`.
 
-Команды запускаются из корня хаба:
+Commands run from the hub root:
 
 ```bash
-pnpm build      # все скрипты → dist/<имя>.user.js
-pnpm dev        # пересборка на лету
-pnpm test       # unit-тесты всех скриптов
-pnpm check      # сборка + unit + e2e в headless Chrome
+pnpm build      # every script → dist/<name>.user.js
+pnpm dev        # rebuild on change
+pnpm test       # unit tests for every script
+pnpm check      # build + unit + e2e in headless Chrome
 ```
 
-Каталог FMHY обновляется на сборке (хук `tools/pregenerate.ts`): список — раз
-в 6 часов, разметка сайтов (язык и шаблон поиска, `src/data/fmhy-meta.json`) —
-раз в 30 дней; принудительно — `WNA_FMHY_REFRESH=1 pnpm build`. Без сети
-остаётся прежний список.
+The FMHY directory refreshes at build time (the `tools/pregenerate.ts` hook): the
+list every 6 hours, the site markup (language and search template,
+`src/data/fmhy-meta.json`) every 30 days; force it with
+`WNA_FMHY_REFRESH=1 pnpm build`. Without network the previous list stays.
 
-Правила для агентов — [AGENTS.md](../../AGENTS.md), устройство — [docs/architecture.md](docs/architecture.md),
-формат базы сайтов — [docs/sources.md](docs/sources.md), тесты — [docs/testing.md](docs/testing.md),
-переводы — [docs/i18n.md](docs/i18n.md).
+Agent rules — [AGENTS.md](../../AGENTS.md); internals —
+[docs/architecture.md](docs/architecture.md); site directory format —
+[docs/sources.md](docs/sources.md); tests — [docs/testing.md](docs/testing.md);
+translations — [docs/i18n.md](docs/i18n.md).
