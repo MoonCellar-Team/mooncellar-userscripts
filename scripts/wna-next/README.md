@@ -30,6 +30,11 @@ Userscript для [Trakt](https://trakt.tv): кнопка на карточке 
 | [![Оверлей на постере в app.trakt.tv](docs/screenshots/app-title.webp)](docs/screenshots/app-title.webp) | [![Оверлей на постере в og.trakt.tv](docs/screenshots/og-title.webp)](docs/screenshots/og-title.webp) |
 | Полупрозрачный оверлей на весь постер с крупным play-глифом | То же на OG Redux; кнопка не попадает внутрь ссылки на сезон |
 
+| `og.trakt.tv` — календарь премьер | `og.trakt.tv` — расписание на дашборде |
+| --- | --- |
+| [![Кнопки в календаре премьер](docs/screenshots/og-calendar.webp)](docs/screenshots/og-calendar.webp) | [![Кнопка в расписании на дашборде](docs/screenshots/og-schedule.webp)](docs/screenshots/og-schedule.webp) |
+| Та же плашка в углу постера: полосы quick-icons у этих карточек нет | Наша кнопка встаёт в один ряд с нативной «Watch Now», справа от неё |
+
 | Окно: вкладка «Сайты» | Окно: настройки |
 | --- | --- |
 | [![Вкладка «Сайты»](docs/screenshots/panel-sites.webp)](docs/screenshots/panel-sites.webp) | [![Настройки скрипта](docs/screenshots/panel-settings.webp)](docs/screenshots/panel-settings.webp) |
