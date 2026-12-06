@@ -63,7 +63,7 @@ import {
 import { probeSite } from '../core/availability.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
-import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON } from './icons.ts';
+import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON, UPLOAD_ICON } from './icons.ts';
 import type { QueryInfo, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo-icon.png';
@@ -1366,7 +1366,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     if (item.magnet) {
       const magnet = document.createElement('a');
-      magnet.className = 'tjx-act';
+      magnet.className = 'tjx-act tjx-act-magnet';
       magnet.href = item.magnet;
       magnet.textContent = 'magnet';
       magnet.title = t('item.openMagnet');
@@ -1377,8 +1377,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       const download = document.createElement('a');
       download.className = 'tjx-act tjx-act-dl';
       download.href = item.download;
-      download.textContent = '↓';
+      download.innerHTML = DOWNLOAD_ICON; // своя разметка, не текст раздачи
       download.title = t('item.downloadTorrent');
+      download.setAttribute('aria-label', download.title);
       actions.appendChild(download);
     }
 
@@ -1387,7 +1388,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       const send = document.createElement('button');
       send.type = 'button';
       send.className = 'tjx-act tjx-act-send';
-      send.textContent = '⇪';
+      send.innerHTML = UPLOAD_ICON;
       send.title = t('item.toTorrserver');
       send.setAttribute('aria-label', send.title);
       send.addEventListener('click', () => {

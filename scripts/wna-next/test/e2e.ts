@@ -279,6 +279,54 @@ ${OG_BOOT}
 </body></html>`;
 
 
+/**
+ * app.trakt.tv: постер страницы тайтла обёрнут ссылкой на Watch Now. Оверлей
+ * должен встать в родителя ссылки, а не внутрь `<a>`, иначе получится
+ * невалидная вложенная интерактивная разметка.
+ */
+const APP_TITLE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>app title</title>${OG_STYLE}
+<style>
+  .sidebar { width: 320px; height: 480px; }
+  .trakt-link { display: block; }
+  .app-poster { display: block; width: 320px; height: 480px; }
+</style></head><body>
+<main><div class="columns"><aside class="sidebar">
+  <a class="trakt-link" href="https://watchnow.trakt.tv/watchnow/301395574" target="_blank">
+    <img class="app-poster" alt="Tulsa King" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+  </a>
+</aside><div class="info"><h1>Tulsa King</h1></div></div></main>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="app-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'app-title' };
+  try {
+    await until(() => !!document.querySelector('.tj-page-btn'));
+    const overlay = document.querySelector('.tj-page-btn');
+    const image = document.querySelector('img[alt="Tulsa King"]');
+    out.count = document.querySelectorAll('.tj-btn').length;
+    out.cls = overlay ? overlay.className : '';
+    out.insideLink = overlay ? overlay.closest('a') !== null : null;
+    out.hostPos = overlay && overlay.parentElement ? getComputedStyle(overlay.parentElement).position : '';
+    out.width = overlay ? Math.round(overlay.getBoundingClientRect().width) : 0;
+    out.imageWidth = image ? Math.round(image.getBoundingClientRect().width) : 0;
+    out.hidden = overlay ? getComputedStyle(overlay).opacity : '';
+    out.canHover = matchMedia('(hover: hover)').matches;
+    if (overlay) overlay.click();
+    await wait(300);
+    out.panel = !!document.querySelector('#tjx-panel');
+    out.query = (document.querySelector('.tjx-query') || {}).value || '';
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('app-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
 const server = createServer((request, response) => {
   const url = new URL(request.url || '/', 'http://localhost');
 
@@ -309,7 +357,9 @@ const server = createServer((request, response) => {
         ? OG_TITLE
         : url.pathname === '/og/shows/abbott-elementary/seasons/1/episodes/1'
           ? OG_EPISODE
-          : '';
+          : url.pathname === '/app/shows/tulsa-king'
+            ? APP_TITLE
+            : '';
 
   if (ogPage) {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -512,13 +562,31 @@ const server = createServer((request, response) => {
         radius: firstButton ? firstButton.style.borderRadius : '',
         iconWidth: buttonIcon ? Number(buttonIcon.getAttribute('width')) : 0
       };
+      // кнопки строки не должны сжиматься от длинного названия
+      const rows = [...document.querySelectorAll('.tjx-row')];
+      rows[0].querySelector('.tjx-title').textContent = 'A very long release title with many words '.repeat(8);
+      const actionsBox = [...rows[0].querySelectorAll('.tjx-act')].map((node) => {
+        const box = node.getBoundingClientRect();
+        return {
+          cls: node.className,
+          width: Math.round(box.width),
+          height: Math.round(box.height)
+        };
+      });
       const jackett = {
         hasIcon: !!buttonIcon,
         query: document.querySelector('.tjx-query').value,
         status: document.querySelector('.tjx-status').textContent,
-        rows: [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent),
+        rows: rows.map((row) => row.textContent),
         magnet: (document.querySelector('.tjx-act') || {}).href || '',
-        urls: window.__jackettUrls.slice()
+        urls: window.__jackettUrls.slice(),
+        actionsBox,
+        iconsFixed: actionsBox.every((item) =>
+          item.cls.includes('tjx-act-magnet')
+            ? item.height === 26 && item.width >= 32
+            : item.width === 32 && item.height === 26
+        ),
+        rowFits: rows.every((row) => row.scrollWidth <= row.clientWidth + 1)
       };
 
       // кнопка копирования рядом с полем: подменяем Clipboard API и ловим текст
@@ -1150,6 +1218,7 @@ const ogTitleDump = await runChrome(`http://127.0.0.1:${port}/og/movies/rise-of-
 const ogEpisodeDump = await runChrome(
   `http://127.0.0.1:${port}/og/shows/abbott-elementary/seasons/1/episodes/1`
 );
+const appTitleDump = await runChrome(`http://127.0.0.1:${port}/app/shows/tulsa-king`);
 
 server.close();
 
@@ -1201,6 +1270,20 @@ interface OgTitle {
   shownClass?: boolean | null;
 }
 
+interface AppTitle {
+  error?: string;
+  count?: number;
+  cls?: string;
+  insideLink?: boolean | null;
+  hostPos?: string;
+  width?: number;
+  imageWidth?: number;
+  hidden?: string;
+  canHover?: boolean;
+  panel?: boolean;
+  query?: string;
+}
+
 interface OgEpisode {
   error?: string;
   count?: number;
@@ -1234,6 +1317,12 @@ if (!match || !match[1].trim()) {
   check(result.jackett.rows[1] && result.jackett.rows[1].includes('rutracker'), 'вторая строка — rutracker');
   check(result.jackett.rows[2] && result.jackett.rows[2].includes('nnmclub'), 'третья строка — nnmclub');
   check(result.jackett.magnet === 'magnet:?xt=urn:btih:aaa', 'magnet: ' + result.jackett.magnet);
+  check(
+    result.jackett.iconsFixed,
+    'иконки строки сжимаются от длинного названия: ' +
+      JSON.stringify(result.jackett.actionsBox)
+  );
+  check(result.jackett.rowFits, 'длинное название вылезает за строку');
   check(
     result.jackett.urls.some((url: string) => url.includes('/indexers/kinozal/results/torznab/api')),
     'поиск идёт по индексаторам: ' + result.jackett.urls.join(', ')
@@ -1663,6 +1752,38 @@ if (!ogEpisode) {
   checkOg(
     (ogEpisode.query || '').includes('Abbott Elementary S01E01'),
     'OG-эпизод: запрос — ' + ogEpisode.query
+  );
+}
+
+const appTitle = readOut<AppTitle>(appTitleDump, 'app-out');
+if (!appTitle) {
+  failures.push('app-страница тайтла: страница не дошла до проверки (нет app-out)');
+  console.log(appTitleDump.slice(-1500));
+} else if (appTitle.error) {
+  failures.push('app-страница тайтла: ошибка в сценарии: ' + appTitle.error);
+} else {
+  checkOg(appTitle.count === 1, 'app-страница тайтла: кнопок ' + appTitle.count + ' вместо одной');
+  checkOg(
+    /tj-poster-overlay/.test(appTitle.cls || ''),
+    'app-страница тайтла: класс — ' + appTitle.cls
+  );
+  checkOg(appTitle.insideLink === false, 'app-страница тайтла: кнопка попала внутрь ссылки');
+  checkOg(
+    appTitle.hostPos === 'relative',
+    'app-страница тайтла: контейнер не стал relative — ' + appTitle.hostPos
+  );
+  checkOg(
+    Math.abs((appTitle.width || 0) - (appTitle.imageWidth || 0)) <= 2,
+    'app-страница тайтла: оверлей ' + appTitle.width + ', постер ' + appTitle.imageWidth
+  );
+  checkOg(
+    appTitle.hidden === (appTitle.canHover ? '0' : '1'),
+    'app-страница тайтла: оверлей без наведения — opacity ' + appTitle.hidden
+  );
+  checkOg(appTitle.panel === true, 'app-страница тайтла: клик не открыл окно');
+  checkOg(
+    (appTitle.query || '').includes('Tulsa King'),
+    'app-страница тайтла: запрос — ' + appTitle.query
   );
 }
 

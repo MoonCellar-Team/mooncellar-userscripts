@@ -603,11 +603,14 @@ a:hover > .tj-btn,
 .tjx-actions {
   display: flex;
   gap: 5px;
-  flex: none;
+  flex: 0 0 auto;
+  align-items: center;
 }
 
+/* действия не сжимаются ни при каком названии: место забирает текст строки */
 .tjx-act {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   min-width: 28px;
@@ -627,6 +630,29 @@ a:hover > .tj-btn,
 .tjx-act:hover {
   filter: brightness(1.15);
   color: var(--wna-text);
+}
+
+/* кнопки-иконки: размер задан иконкой, а не текстом-глифом */
+.tjx-act-play,
+.tjx-act-copy,
+.tjx-act-dl,
+.tjx-act-send {
+  width: 32px;
+  padding: 0;
+}
+
+.tjx-act svg {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+/* magnet — подпись, а не иконка: ширина по тексту, но не уже кнопки */
+.tjx-act-magnet {
+  width: auto;
+  min-width: 32px;
+  white-space: nowrap;
 }
 
 

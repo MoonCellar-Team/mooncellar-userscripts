@@ -3,16 +3,18 @@
  * `/shows/<slug>/seasons/<s>/episodes/<e>`).
  *
  * На карточке якорем служит постерная ссылка (card-button.ts), а на странице
- * фильма/сериала постер — обычный `<img>` без ссылки, поэтому там кнопка не
- * появлялась. Классы app.trakt.tv хешированы, зато alt постера подписан самим
- * названием (`"Steps" poster`): по нему и находим контейнер постера.
+ * тайтла постер — отдельная картинка. Классы app.trakt.tv хешированы, зато alt
+ * постера подписан самим названием (`"Tulsa King"`, `"Steps" poster`): по нему
+ * и находим контейнер постера. Постер там лежит внутри ссылки на Watch Now,
+ * поэтому кнопка ставится в родителя ссылки, а не внутрь неё.
  *
  * У «OG Redux» (og.trakt.tv) постер лежит в `.summary-poster`, а alt несёт год
- * или сезон (`"Clayface (2026)"`, `"Abbott Elementary: Season 1"`) — там кнопка
- * ложится на весь постер полупрозрачным оверлеем с крупным play-глифом
- * по центру и появляется при наведении (как `.alternative-watch-action-mobile`
- * старого скрипта). Если постера на странице нет, кнопка становится плавающей
- * в углу.
+ * или сезон (`"Clayface (2026)"`, `"Abbott Elementary: Season 1"`).
+ *
+ * На обоих интерфейсах кнопка — полупрозрачный оверлей на весь постер с крупным
+ * play-глифом по центру, появляется при наведении (как
+ * `.alternative-watch-action-mobile` старого скрипта). Если постера на странице
+ * нет, кнопка становится плавающей в углу.
  */
 import { buildQuery, cleanTitle, normalizeTitle } from '../core/query.ts';
 import { openPanel } from './panel.ts';
@@ -36,20 +38,26 @@ function pageInfo(): QueryInfo | null {
   return buildQuery(location.pathname, heading) || base;
 }
 
-/** Контейнер постера: картинка с alt названия, не ссылка и не вкладка окна. */
-function posterHost(title: string): HTMLElement | null {
+/**
+ * Контейнер постера на app.trakt.tv: картинка с alt названия, вертикальная
+ * и не из окна скрипта. Постер там обёрнут в ссылку на Watch Now, поэтому
+ * кнопка ставится в родителя ссылки — иначе она оказалась бы внутри `<a>`.
+ */
+function appPoster(title: string): HTMLElement | null {
   const images = document.querySelectorAll<HTMLImageElement>('img[alt]');
 
   for (let i = 0; i < images.length; i++) {
     const image = images[i];
-    if (!image.alt || image.closest('a, .tjx-modal')) continue;
+    if (!image.alt || image.closest('.tjx-modal')) continue;
     if (normalizeTitle(cleanTitle(image.alt)) !== normalizeTitle(title)) continue;
 
     const box = image.getBoundingClientRect();
     // постер вертикальный: широкую картинку (фон/кадр) пропускаем
     if (box.height > 0 && box.width / box.height > 0.9) continue;
 
-    if (image.parentElement) return image.parentElement;
+    const link = image.closest('a');
+    const host = link ? link.parentElement : image.parentElement;
+    if (host) return host;
   }
 
   return null;
@@ -78,26 +86,19 @@ function createButton(info: QueryInfo, key: string, className: string): HTMLButt
   return button;
 }
 
-/** app.trakt.tv: квадрат в углу постера. */
-function mountOverlay(info: QueryInfo, key: string): void {
+/** Постера нет — кнопка плавает в правом нижнем углу окна. */
+function mountFloating(info: QueryInfo, key: string): void {
   const button = createButton(info, key, CLASS);
-  const host = posterHost(info.title);
-
-  if (host) {
-    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
-    host.appendChild(button);
-    return;
-  }
-
   button.classList.add('tj-fab');
   document.body.appendChild(button);
 }
 
 /**
- * OG: оверлей на весь постер с крупным play-глифом, виден при наведении.
- * Живёт внутри `.summary-poster` (не внутри ссылки на сезон), поэтому
- * перекрывает ровно картинку и реагирует на наведение по всему постеру.
- * На устройствах без hover (`(hover: none)`) показан всегда.
+ * Оверлей на весь постер с крупным play-глифом, виден при наведении.
+ * Живёт в контейнере постера (`.summary-poster` на OG, родитель постерной
+ * ссылки на app.trakt.tv), поэтому перекрывает ровно картинку и реагирует
+ * на наведение по всему постеру. На устройствах без hover (`(hover: none)`)
+ * показан всегда.
  */
 function mountPosterOverlay(info: QueryInfo, key: string, poster: HTMLElement): void {
   const button = createButton(info, key, `${CLASS} tj-poster-overlay`);
@@ -135,11 +136,11 @@ export function syncPageButton(): void {
 
   existing?.remove();
 
-  const poster = ogPoster();
+  const poster = ogPoster() || appPoster(info.title);
   if (poster) {
     mountPosterOverlay(info, key, poster);
     return;
   }
 
-  mountOverlay(info, key);
+  mountFloating(info, key);
 }
