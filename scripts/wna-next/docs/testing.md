@@ -105,6 +105,8 @@ headless Chrome с `--dump-dom`:
 - расписание на дашборде: ряд `.tj-row` из нативной `button.watch-now` и нашей
   `tj-inline-btn`, `position: static`, подпись и запрос — `Bad Monkey S02E02`
   (серия берётся из ссылки карточки, а не из ссылки названия);
+- карточка сезона в той же сетке: запрос — `Rings Of Power S01`, без серии
+  (номера эпизода в разметке нет, а «8 episodes» — число серий);
 - календарь: одна плашка `.tj-poster-btn` в `.fanart`, `position: absolute` с
   `right: 0` и `bottom: 0`, `opacity: 0.88` (видна без наведения, полосы у
   карточки нет), запрос — `Trinity S01E01` по href эпизода;

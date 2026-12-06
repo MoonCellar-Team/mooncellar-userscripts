@@ -16,6 +16,8 @@ import type { CardInput, ComposeInput, QueryInfo } from '../types.ts';
 
 const RE_EPISODE = /\/shows\/([^/?#]+)(?:\/seasons\/(\d+))?\/episodes\/(\d+)/i;
 const RE_SHOW = /\/shows\/([^/?#]+)\/?$/i;
+// страница сезона без серии: /shows/slug/seasons/2
+const RE_SEASON = /\/shows\/([^/?#]+)\/seasons\/(\d+)\/?(?:[?#]|$)/i;
 const RE_MOVIE = /\/movies\/([^/?#]+)/i;
 
 // сегменты /movies/..., которые не являются названиями
@@ -261,6 +263,22 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
     };
   }
 
+  match = RE_SEASON.exec(pathname);
+
+  if (match && !NOT_A_TITLE.has(match[1])) {
+    const season = Number(match[2]);
+    const { title } = pickEpisodeTitle(match[1], visible);
+    return {
+      title,
+      slug: match[1],
+      kind: 'show',
+      season,
+      episode: null,
+      year: undefined,
+      q: composeQuery({ title, kind: 'show', season })
+    };
+  }
+
   match = RE_SHOW.exec(pathname);
 
   if (match && !NOT_A_TITLE.has(match[1])) {
@@ -285,9 +303,17 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
 const RE_EPISODE_MARK = /\bS(\d{1,2})\s*[·•.,:;\-–—]?\s*E(\d{1,3})\b/i;
 // «2x08»
 const RE_ALT_MARK = /\b(\d{1,2})\s*x\s*(\d{1,3})\b/;
-// «Сезон 2 · Серия 8», «2 сезон 8 серия»
-const RE_RU_MARK = /(?:сезон|season)\s*(\d{1,2})[^0-9]{0,12}(\d{1,3})/i;
-const RE_RU_LEAD = /(\d{1,2})\s*(?:сезон|season)[^0-9]{0,12}(\d{1,3})/i;
+// «Сезон 2 · Серия 8», «Season 2 · Episode 8»: слово «серия» обязательно,
+// иначе в серию попадает число серий («Season 1 8 episodes»)
+const RE_EPISODE_WORD = '(?:серия|серии|серию|эпизод|эпизода|episode|ep\\.?)';
+const RE_RU_MARK = new RegExp(
+  `(?:сезон|season)\\s*(\\d{1,2})[^0-9]{0,12}${RE_EPISODE_WORD}[^0-9]{0,6}(\\d{1,3})`,
+  'i'
+);
+const RE_RU_LEAD = new RegExp(
+  `(\\d{1,2})\\s*(?:сезон|season)[^0-9]{0,12}(\\d{1,3})\\s*${RE_EPISODE_WORD}`,
+  'i'
+);
 
 /**
  * Ищет сезон/эпизод в тексте карточки: «S2 · E8», «2x08», «Сезон 2 · Серия 8».
@@ -359,6 +385,10 @@ export function buildQueryFromCard({
 
   const base = withParams(buildQuery(own.pathname, visible), own);
   if (base && base.episode) return base;
+
+  // ссылка ведёт на сезон без серии: карточка сезона. Номер серии брать неоткуда,
+  // а в подписи рядом с «Season 1» стоит число серий — «8 episodes»
+  if (base && base.season && !base.episode) return base;
 
   for (const candidate of cardHrefs) {
     let url: URL;

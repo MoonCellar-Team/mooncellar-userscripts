@@ -7,6 +7,7 @@ import {
   buildQueryFromCard,
   cleanTitle,
   composeQuery,
+  episodeFromText,
   fromSlug,
   normalizeTitle
 } from '../src/core/query.ts';
@@ -146,6 +147,21 @@ test('карточка без эпизода в href: сезон и эпизод
     year: undefined,
     q: 'Mobland S02E08'
   });
+});
+
+test('карточка сезона не берёт серию из числа серий', () => {
+  const info = buildQueryFromCard({
+    href: 'https://og.trakt.tv/shows/rings-of-power/seasons/1',
+    visible: 'Rings Of Power',
+    cardText: 'Rings Of Power Season 1 8 episodes'
+  })!;
+
+  assert.equal(info.season, 1);
+  assert.equal(info.episode, null);
+  assert.equal(info.q, 'Rings Of Power S01');
+  // в подписи «8 episodes» числа серии нет
+  assert.equal(episodeFromText('Season 1 8 episodes'), null);
+  assert.deepEqual(episodeFromText('Season 2 · Episode 8'), { season: 2, episode: 8 });
 });
 
 test('эпизод ищется в соседней ссылке карточки', () => {

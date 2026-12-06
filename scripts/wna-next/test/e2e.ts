@@ -166,6 +166,22 @@ const OG_CARDS = `<!doctype html>
       <button class="rating-trigger"><span class="percentage">78%</span></button>
     </div>
   </article>
+  <article class="poster-card framed with-icons">
+    <div class="poster-wrapper"><a class="poster" href="/og/shows/rings-of-power/seasons/1" aria-hidden="true">
+      <img class="image" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></a></div>
+    <div class="titles">
+      <a class="titles-link" href="/og/shows/rings-of-power/seasons/1"><h3>Season 1</h3></a>
+      <a class="titles-link" href="/og/shows/rings-of-power/seasons/1"><span class="subtitle">8 episodes</span></a>
+    </div>
+    <div class="quick-icons small">
+      <div class="actions"><div class="tools">
+        <div class="watch-control"><h3>When did you watch this?</h3>
+          <button class="watch-trigger" aria-label="When did you watch this?"></button><span class="base"></span></div>
+        <button class="action list-control" aria-label="Add to list"></button>
+      </div></div>
+      <button class="rating-trigger"><span class="percentage">71%</span></button>
+    </div>
+  </article>
 </div>
 ${OG_BOOT}
 <script src="/wna-next.user.js"></script>
@@ -175,7 +191,7 @@ ${OG_BOOT}
   ${OG_WAIT}
   const out = { step: 'cards' };
   try {
-    await until(() => document.querySelectorAll('.tj-poster-btn').length === 2);
+    await until(() => document.querySelectorAll('.tj-poster-btn').length === 3);
     const buttons = [...document.querySelectorAll('.tj-btn')];
     out.total = buttons.length;
     out.quick = document.querySelectorAll('.tj-poster-btn').length;
@@ -1821,8 +1837,8 @@ if (!ogCards) {
 } else if (ogCards.error) {
   failures.push('OG-карточки: ошибка в сценарии: ' + ogCards.error);
 } else {
-  checkOg(ogCards.total === 2, 'OG: кнопок ' + ogCards.total + ' вместо 2 (по одной на карточку)');
-  checkOg(ogCards.quick === 2, 'OG: плашек на постере ' + ogCards.quick);
+  checkOg(ogCards.total === 3, 'OG: кнопок ' + ogCards.total + ' вместо 3 (по одной на карточку)');
+  checkOg(ogCards.quick === 3, 'OG: плашек на постере ' + ogCards.quick);
   checkOg(
     ogCards.inPoster === true,
     'OG: кнопка не в обёртке постера (.poster-wrapper/.fanart) — ' + JSON.stringify(ogCards.parents)
@@ -1832,12 +1848,17 @@ if (!ogCards) {
   checkOg(ogCards.corner === '4px', 'OG: скруглённый угол ' + ogCards.corner);
   checkOg(ogCards.fill === 'rgb(255, 255, 255)', 'OG: play-глиф не светлый — ' + ogCards.fill);
   checkOg(
-    JSON.stringify(ogCards.perCard) === '[1,1]',
+    JSON.stringify(ogCards.perCard) === '[1,1,1]',
     'OG: на карточку по одной кнопке — ' + JSON.stringify(ogCards.perCard)
   );
   checkOg(
     JSON.stringify(ogCards.titles) ===
-      JSON.stringify(['Search: Rise of the Empire 2026', 'Search: Mobland S02E08']),
+      JSON.stringify([
+        'Search: Rise of the Empire 2026',
+        'Search: Mobland S02E08',
+        // карточка сезона: номер серии брать неоткуда, только сезон
+        'Search: Rings Of Power S01'
+      ]),
     'OG: подписи кнопок — ' + JSON.stringify(ogCards.titles)
   );
   checkOg(ogCards.panel === true, 'OG: клик по кнопке не открыл окно');
