@@ -15,7 +15,7 @@ import {
   setTorrserver,
   setPlayer,
   setDefaultTab,
-  setLibraryPath,
+  setPlayerPath,
   resolveDefaultTab
 } from '../core/settings.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
@@ -34,9 +34,7 @@ import {
   librarySupported,
   loadLibrary,
   matchLibrary,
-  pathLooksLikePlayer,
   pickLibraryFolder,
-  playerTarget,
   refreshLibrary,
   rescanLibrary
 } from '../core/library.ts';
@@ -111,8 +109,6 @@ let libraryKey = '';
 /** Что показывает вкладка «Файлы»: ждём данные, готово или id не получить. */
 let libraryState: 'idle' | 'reading' | 'ready' | 'no-ids' = 'idle';
 // путь для плеера спрашивается прямо во вкладке «Файлы», а не в настройках
-let pathPromptVisible = false;
-let pendingPlay: LibraryFile | null = null;
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
@@ -1067,135 +1063,39 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   }
 
   /** Вкладка «Файлы»: что нашлось в выбранной папке под эту карточку. */
-  /** Строка «Путь для плеера»: значение, которое нужно один раз. */
+  /** Строка «Плеер»: программа, которую запускает обработчик схемы. */
   function playerLine(): HTMLElement {
     const row = document.createElement('p');
     row.className = 'tjx-files-player';
 
     const label = document.createElement('span');
-    label.textContent = t('files.path');
+    label.textContent = t('files.player');
 
     const value = document.createElement('button');
     value.type = 'button';
     value.className = 'tjx-link';
-    value.textContent = state.libraryPath || t('files.pathUnset');
+    value.textContent = state.playerPath || t('files.playerAuto');
+    value.title = t('files.playerEdit');
     value.addEventListener('click', () => {
-      pathPromptVisible = !pathPromptVisible;
-      pendingPlay = null;
-      renderFiles();
+      settingsTab = 'playback';
+      previousTab = 'files';
+      tab = 'settings';
+      render();
+      setTimeout(() => {
+        const field = body.querySelector<HTMLInputElement>('input[name="playerPath"]');
+        field?.focus();
+        field?.select();
+      }, 0);
     });
 
     row.append(label, value);
-
-    const wrap = document.createElement('div');
-    wrap.appendChild(row);
-
-    if (state.libraryPath && pathLooksLikePlayer(state.libraryPath, state.player)) {
-      const warn = document.createElement('p');
-      warn.className = 'tjx-hint is-warn';
-      warn.textContent = t('files.pathLooksLikePlayer');
-      wrap.appendChild(warn);
-    }
-
-    return wrap;
+    return row;
   }
 
-  /** Ввод абсолютного пути к папке: браузер его не знает, его задаёт человек. */
-  function pathPrompt(): HTMLElement {
-    const form = document.createElement('form');
-    form.className = 'tjx-path-prompt';
-
-    const input = document.createElement('input');
-    input.className = 'tjx-input';
-    input.type = 'text';
-    input.name = 'playerPath';
-    input.value = state.libraryPath;
-    input.placeholder = t('files.pathPlaceholder');
-    input.spellcheck = false;
-
-    const save = document.createElement('button');
-    save.type = 'submit';
-    save.className = 'tjx-btn tjx-btn-primary';
-    save.textContent = t('common.save');
-
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'tjx-btn';
-    cancel.textContent = t('common.cancel');
-    cancel.addEventListener('click', () => {
-      pathPromptVisible = false;
-      pendingPlay = null;
-      renderFiles();
-    });
-
-    const hint = document.createElement('p');
-    hint.className = 'tjx-hint';
-    hint.textContent = t('files.pathHint', {
-      player: state.player === 'vlc' ? 'VLC' : 'mpv',
-      folder: libraryIndex ? libraryIndex.root : ''
-    });
-
-    // предпросмотр полного пути: по нему видно, что префикс вписан не тот
-    const preview = document.createElement('p');
-    preview.className = 'tjx-hint tjx-path-preview';
-    const paintPreview = (): void => {
-      const value = input.value.trim();
-      if (!value) {
-        preview.textContent = '';
-        return;
-      }
-      if (pathLooksLikePlayer(value, state.player)) {
-        preview.textContent = t('files.pathLooksLikePlayer');
-        preview.classList.add('is-warn');
-        return;
-      }
-      preview.classList.remove('is-warn');
-      const sample = libraryMatches.length ? libraryMatches[0].path : '…';
-      preview.textContent = playerTarget(value, sample);
-    };
-    paintPreview();
-    input.addEventListener('input', paintPreview);
-
-    const buttons = document.createElement('div');
-    buttons.className = 'tjx-path-prompt-actions';
-    buttons.append(save, cancel);
-
-    form.append(input, buttons, hint, preview);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      setLibraryPath(input.value);
-      if (pathLooksLikePlayer(input.value, state.player)) toast(t('files.pathLooksLikePlayer'));
-      pathPromptVisible = false;
-      toast(t('settings.saved'));
-      const file = pendingPlay;
-      pendingPlay = null;
-      renderFiles();
-      if (file) playFile(file);
-    });
-
-    setTimeout(() => input.focus(), 0);
-    return form;
-  }
-
-  /** Открыть файл системным плеером; без пути спрашиваем его один раз. */
+  /** Открыть файл системным плеером: путь к программе передаём, если задан. */
   function playFile(file: LibraryFile): void {
-    const usable = state.libraryPath && !pathLooksLikePlayer(state.libraryPath, state.player);
-    const target = usable ? playerTarget(state.libraryPath, file.path) : '';
-
-    if (target) {
-      window.open(launchUrl(state.player, target), '_self');
-      return;
-    }
-
-    // путь не задан (или это путь к плееру) — обработчик найдёт папку по имени
-    if (libraryIndex) {
-      window.open(launchUrl(state.player, file.path, libraryIndex.root), '_self');
-      return;
-    }
-
-    pendingPlay = file;
-    pathPromptVisible = true;
-    renderFiles();
+    const root = libraryIndex ? libraryIndex.root : '';
+    window.open(launchUrl(state.player, file.path, root, state.playerPath), '_self');
   }
 
   /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
@@ -1280,7 +1180,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     top.append(folder, rescan);
     box.appendChild(top);
     box.appendChild(playerLine());
-    if (pathPromptVisible) box.appendChild(pathPrompt());
 
     if (libraryState === 'no-ids') {
       const hint = document.createElement('p');
@@ -1320,25 +1219,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     status.className = 'tjx-hint';
     status.textContent = t('settings.libraryEmpty');
 
-    const pathCaption = document.createElement('span');
-    pathCaption.className = 'tjx-library-caption';
-    pathCaption.textContent = t('files.path');
-
-    const pathInput = document.createElement('input');
-    pathInput.className = 'tjx-input';
-    pathInput.type = 'text';
-    pathInput.name = 'libraryPath';
-    pathInput.value = state.libraryPath;
-    pathInput.placeholder = t('files.pathPlaceholder');
-    pathInput.spellcheck = false;
-
-    const pathHint = document.createElement('p');
-    pathHint.className = 'tjx-hint';
-    pathHint.textContent = t('files.pathHint', {
-      player: state.player === 'vlc' ? 'VLC' : 'mpv',
-      folder: libraryIndex ? libraryIndex.root : ''
-    });
-
     const actions = document.createElement('div');
     actions.className = 'tjx-library-actions';
 
@@ -1365,10 +1245,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         forget.disabled = true;
         return;
       }
-      pathHint.textContent = t('files.pathHint', {
-        player: state.player === 'vlc' ? 'VLC' : 'mpv',
-        folder: index.root
-      });
       const date = new Date(index.scannedAt).toLocaleDateString();
       status.textContent = t('settings.libraryReady', {
         folder: index.root,
@@ -1443,7 +1319,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     actions.append(choose, rescan, forget);
-    wrap.append(caption, status, actions, pathCaption, pathInput, pathHint);
+    wrap.append(caption, status, actions);
 
     void (async () => {
       const index = await loadLibrary();
@@ -1547,6 +1423,20 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     playerWrap.append(playerCaption, playerPick.element);
     playback.appendChild(playerWrap);
+    playback.appendChild(
+      field(
+        t('settings.playerPath'),
+        'playerPath',
+        'text',
+        state.playerPath,
+        t('settings.playerPathPlaceholder')
+      )
+    );
+
+    const pathHint = document.createElement('p');
+    pathHint.className = 'tjx-hint';
+    pathHint.textContent = t('settings.playerPathHint');
+    playback.appendChild(pathHint);
 
     const torrHint = document.createElement('p');
     torrHint.className = 'tjx-hint';
@@ -1742,9 +1632,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
-      const wanted = controls.libraryPath ? controls.libraryPath.value : state.libraryPath;
-      setLibraryPath(wanted);
-      if (pathLooksLikePlayer(wanted, playerValue)) toast(t('files.pathLooksLikePlayer'));
+      setPlayerPath(controls.playerPath.value);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
@@ -2245,7 +2133,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       playback.set(torrent.hash, { startedAt: Date.now(), active: false });
       paintPlay(play, true);
       const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
-      window.open(launchUrl(state.player, target), '_self');
+      window.open(launchUrl(state.player, target, '', state.playerPath), '_self');
     });
 
     const copy = document.createElement('button');

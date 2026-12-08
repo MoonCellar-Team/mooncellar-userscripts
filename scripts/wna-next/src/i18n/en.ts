@@ -59,6 +59,10 @@ export default {
   'settings.torrserverHint':
     'TorrServer stores torrents and serves them over HTTP. The default is a local server; an empty field turns its features off.',
   'settings.player': 'Player for Play',
+  'settings.playerPath': 'Player path',
+  'settings.playerPathPlaceholder': '/usr/bin/mpv',
+  'settings.playerPathHint':
+    'Full path to the program that opens the file. Empty — the handler looks for mpv or VLC in PATH; fill it in when the player lives somewhere else.',
   'settings.playerHint':
     'Play hands the file to the wna:// scheme handler: the browser cannot start a program by path. Install it once with tools/install-player.sh from the repository.',
 
@@ -114,13 +118,9 @@ export default {
   'files.copy': 'Click to copy the path',
   'files.copied': 'Path copied',
   'files.playIn': 'Play in {player}',
-  'files.path': 'Folder path',
-  'files.pathUnset': 'not set',
-  'files.pathPlaceholder': '/home/me/Media',
-  'files.pathHint':
-    'Optional: the folder is found by its name ({folder}) when the file opens. Fill this in when there are several folders with that name, or when the player should not search — then {player} gets this path plus the path inside the folder.',
-  'files.pathLooksLikePlayer':
-    'This is the player program, not a folder — it is ignored and the folder is found by name.',
+  'files.player': 'Player',
+  'files.playerAuto': 'found in PATH',
+  'files.playerEdit': 'Set the path to the player program in the settings',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
   'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',

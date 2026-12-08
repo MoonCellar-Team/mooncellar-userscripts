@@ -223,9 +223,10 @@ export function saveFile(
  * абсолютный путь к ней браузер не знает, поэтому обработчик находит её сам,
  * а `target` тогда относителен папке.
  */
-export function launchUrl(player: string, target: string, root = ''): string {
+export function launchUrl(player: string, target: string, root = '', bin = ''): string {
   const kind = player === 'vlc' ? 'vlc' : 'mpv';
-  const tail = root ? '&root=' + encodeURIComponent(root) : '';
+  const tail = (root ? '&root=' + encodeURIComponent(root) : '') +
+    (bin ? '&bin=' + encodeURIComponent(bin) : '');
   return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target) + tail;
 }
 

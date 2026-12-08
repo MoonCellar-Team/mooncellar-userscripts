@@ -87,6 +87,7 @@ esac
 player=mpv
 target=
 root=
+bin=
 old_ifs=$IFS
 IFS='&'
 for pair in $query; do
@@ -97,6 +98,7 @@ for pair in $query; do
     player) player=$(decode "$value") ;;
     target) target=$(decode "$value") ;;
     root) root=$(decode "$value") ;;
+    bin) bin=$(decode "$value") ;;
   esac
 done
 IFS=$old_ifs
@@ -117,7 +119,16 @@ case $player in
   *) fail "неизвестный плеер: $player" ;;
 esac
 
-bin=$(resolve "$player") || fail "плеер $player не найден в PATH, ~/.local/bin, /usr/local/bin, /usr/bin"
+# путь из настроек важнее поиска в PATH: человек мог поставить плеер куда угодно
+if [ -n "$bin" ]; then
+  case $bin in
+    /*) ;;
+    *) fail "bin должен быть абсолютным путём: $bin" ;;
+  esac
+  [ -x "$bin" ] || fail "по пути bin нет программы: $bin"
+else
+  bin=$(resolve "$player") || fail "плеер $player не найден в PATH, ~/.local/bin, /usr/local/bin, /usr/bin (задайте путь в настройках)"
+fi
 
 if [ "${WNA_PLAYER_DRY:-0}" = 1 ]; then
   printf '%s\n' "$bin -- $target"

@@ -6,8 +6,6 @@ import {
   isVideoFile,
   matchLibrary,
   parseNfo,
-  pathLooksLikePlayer,
-  playerTarget,
   refreshLibrary
 } from '../src/core/library.ts';
 import type { LibraryIndex } from '../src/core/library.ts';
@@ -152,17 +150,6 @@ test('без сезона и серии сериал не сопоставляе
   assert.equal(matchLibrary(lib, { ids: { tmdb: '1399' }, kind: 'show', season: null, episode: null }).length, 0);
 });
 
-test('playerTarget: префикс и относительный путь, оба разделителя', () => {
-  assert.equal(playerTarget('/home/me/Films', 'Show/ep.mkv'), '/home/me/Films/Show/ep.mkv');
-  assert.equal(playerTarget('D:\\Films\\', 'Show\\ep.mkv'), 'D:/Films/Show/ep.mkv');
-  assert.equal(playerTarget(' /srv/media/ ', '/Show/ep.mkv'), '/srv/media/Show/ep.mkv');
-});
-
-test('playerTarget: без префикса или файла — пустая строка', () => {
-  assert.equal(playerTarget('', 'Show/ep.mkv'), '');
-  assert.equal(playerTarget('/home/me/Films', ''), '');
-});
-
 test('фолбэк по названию: id нет, фильм находится по имени файла', () => {
   const lib = index([
     {
@@ -286,11 +273,3 @@ test('NFO: обложка из fanart, постера или thumb', () => {
   assert.equal(parseNfo('<movie><thumb>javascript:alert(1)</thumb></movie>').art, '');
 });
 
-test('pathLooksLikePlayer: путь к программе вместо папки', () => {
-  assert.equal(pathLooksLikePlayer('/home/deck/.local/bin/mpv', 'mpv'), true);
-  assert.equal(pathLooksLikePlayer('C:\\Tools\\mpv.exe', 'mpv'), true);
-  assert.equal(pathLooksLikePlayer('/usr/bin/vlc', 'vlc'), true);
-  assert.equal(pathLooksLikePlayer('/usr/bin/vlc', 'mpv'), false);
-  assert.equal(pathLooksLikePlayer('/home/deck/Media', 'mpv'), false);
-  assert.equal(pathLooksLikePlayer('/home/deck/Media/', 'vlc'), false);
-});

@@ -56,6 +56,10 @@ export default {
   'settings.torrserverHint':
     'TorrServer хранит торренты и раздаёт их по HTTP. По умолчанию — локальный сервер; пустое поле выключает его функции.',
   'settings.player': 'Плеер для Play',
+  'settings.playerPath': 'Путь к плееру',
+  'settings.playerPathPlaceholder': '/usr/bin/mpv',
+  'settings.playerPathHint':
+    'Полный путь к программе, которая открывает файл. Пусто — обработчик ищет mpv или VLC в PATH; заполните, если плеер лежит в другом месте.',
   'settings.playerHint':
     'Play отдаёт файл обработчику схемы wna://: программу по пути браузер запустить не может. Обработчик ставится один раз — tools/install-player.sh из репозитория.',
   'settings.traktKey': 'Ключ API Trakt',
@@ -120,13 +124,9 @@ export default {
   'files.copy': 'Клик — скопировать путь',
   'files.copied': 'Путь скопирован',
   'files.playIn': 'Смотреть в {player}',
-  'files.path': 'Путь к папке',
-  'files.pathUnset': 'не задан',
-  'files.pathPlaceholder': '/home/me/Media',
-  'files.pathHint':
-    'Необязательно: при запуске папка находится по имени ({folder}). Заполните, если папок с таким именем несколько или если плеер не должен искать, — тогда {player} получит этот путь вместе с путём внутри папки.',
-  'files.pathLooksLikePlayer':
-    'Это путь к программе, а не к папке — он не используется, папка находится по имени.',
+  'files.player': 'Плеер',
+  'files.playerAuto': 'находится в PATH',
+  'files.playerEdit': 'Путь к программе задаётся в настройках',
   'status.libraryCopyFailed': 'Не удалось скопировать путь',
   'status.libraryDenied': 'Браузер не дал доступ к папке',
   'status.libraryUnsupported': 'Браузер не умеет читать папки — нужен Chrome или Edge на компьютере',

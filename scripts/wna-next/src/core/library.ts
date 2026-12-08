@@ -277,37 +277,6 @@ async function scan(root: DirHandle, onStep?: (count: number) => void): Promise<
 
 /* ---------- Запуск в плеере ---------- */
 
-/**
- * Абсолютный путь файла для плеера.
- *
- * Браузер никогда не сообщает путь выбранной папки — только её имя, поэтому
- * префикс задаёт человек в настройках. Пусто (нет префикса или файла) — пустая
- * строка, вызывающая сторона просит заполнить настройку.
- */
-/**
- * Похоже ли значение на путь к самой программе, а не к папке с видео.
- * Человек вписывает `/home/me/.local/bin/mpv` — плеер тогда получает
- * несуществующий файл и выглядит как «ничего не открылось».
- */
-export function pathLooksLikePlayer(value: string, player: string): boolean {
-  const clean = value.trim().replace(/\\/g, '/').replace(/\/+$/, '');
-  const last = clean.slice(clean.lastIndexOf('/') + 1).toLowerCase();
-  const wanted = player === 'vlc' ? ['vlc', 'vlc.exe'] : ['mpv', 'mpv.exe'];
-  return wanted.includes(last);
-}
-
-export function playerTarget(prefix: string, relative: string): string {
-  const base = String(prefix || '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+$/, '');
-  const rest = String(relative || '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/^\/+/, '');
-  if (!base || !rest) return '';
-  return base + '/' + rest;
-}
 
 /* ---------- Совпадение ---------- */
 

@@ -36,7 +36,7 @@ interface Defaults {
   torrserver: string;
   player: PlayerKind;
   defaultTab: DefaultTab;
-  libraryPath: string;
+  playerPath: string;
 }
 
 const DEFAULTS: Defaults = {
@@ -51,8 +51,8 @@ const DEFAULTS: Defaults = {
   player: 'mpv',
   // без ключа Jackett не работает — автоматически открываем «Сайты»
   defaultTab: 'auto',
-  // абсолютный путь к выбранной папке: браузер его не знает, его задаёт человек
-  libraryPath: ''
+  // абсолютный путь к программе-плееру; пусто — обработчик ищет её в PATH
+  playerPath: ''
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -66,7 +66,7 @@ export interface SettingsState {
   torrserver: string;
   player: PlayerKind;
   defaultTab: DefaultTab;
-  libraryPath: string;
+  playerPath: string;
 }
 
 function readRaw(name: string): string | null {
@@ -127,6 +127,31 @@ function write(name: string, value: string): void {
   }
 }
 
+function cleanPlayerPath(value: string): string {
+  return value.trim().replace(/\\/g, '/').replace(/\/+$/, '');
+}
+
+/**
+ * Путь к плееру. Старое поле `libraryPath` хранило то же самое (человек
+ * вписывал путь к программе), поэтому переезжает сюда, если не пустое.
+ */
+function readPlayerPath(): string {
+  const own = String(read('playerPath') || '');
+  if (own) return cleanPlayerPath(own);
+
+  const legacy = String(readRaw('libraryPath') || '');
+  if (!legacy) return '';
+
+  const value = cleanPlayerPath(legacy);
+  try {
+    localStorage.setItem(PREFIX + 'playerPath', value);
+    localStorage.removeItem(PREFIX + 'libraryPath');
+  } catch {
+    /* приватный режим — переезд не случился, путь всё равно вернули */
+  }
+  return value;
+}
+
 export const STORAGE_PREFIX = PREFIX;
 
 export const state: SettingsState = {
@@ -143,7 +168,7 @@ export const state: SettingsState = {
   torrserver: String(read('torrserver')).trim().replace(/\/+$/, ''),
   player: readPlayer(),
   defaultTab: readDefaultTab(),
-  libraryPath: String(read('libraryPath') || '').trim().replace(/\\/g, '/').replace(/\/+$/, '')
+  playerPath: readPlayerPath()
 };
 
 export function setBase(value: unknown): void {
@@ -194,12 +219,9 @@ export function setPlayer(value: unknown): void {
   write('player', state.player);
 }
 
-export function setLibraryPath(value: unknown): void {
-  state.libraryPath = String(value || '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+$/, '');
-  write('libraryPath', state.libraryPath);
+export function setPlayerPath(value: unknown): void {
+  state.playerPath = cleanPlayerPath(String(value || ''));
+  write('playerPath', state.playerPath);
 }
 
 export function setDefaultTab(value: unknown): void {
