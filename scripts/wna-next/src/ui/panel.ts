@@ -1550,7 +1550,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     files.dataset.pane = 'files';
     files.appendChild(librarySection());
 
-    // ---- общее: язык, стартовая вкладка, доступность, скрытые сайты ----
+    // ---- общее: язык и стартовая вкладка ----
     const general = document.createElement('div');
     general.className = 'tjx-settings-pane';
     general.dataset.pane = 'general';
@@ -1631,19 +1631,19 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     checkWrap.append(checkLabel, checkToggle);
-    general.appendChild(checkWrap);
+    sources.appendChild(checkWrap);
 
     const checkHint = document.createElement('p');
     checkHint.className = 'tjx-hint';
     checkHint.textContent = t('settings.checkStatusHint');
-    general.appendChild(checkHint);
+    sources.appendChild(checkHint);
 
-    general.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
+    sources.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
 
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
     hint.textContent = t('settings.hint');
-    general.appendChild(hint);
+    sources.appendChild(hint);
 
     // ---- панель вкладок настроек ----
     const panes: Array<[typeof settingsTab, HTMLElement]> = [
