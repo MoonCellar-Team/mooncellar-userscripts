@@ -390,6 +390,12 @@ export function buildQueryFromCard({
   // а в подписи рядом с «Season 1» стоит число серий — «8 episodes»
   if (base && base.season && !base.episode) return base;
 
+  // на странице сериала в карточке живут сразу две серии: «Up next 2x04» и
+  // «Last watched 2x03». Искать нужно следующую, поэтому из ссылок берётся
+  // старшая серия, а не первая попавшаяся.
+  const rank = (info: QueryInfo): number => (info.season || 0) * 1000 + (info.episode || 0);
+  let next: QueryInfo | null = null;
+
   for (const candidate of cardHrefs) {
     let url: URL;
 
@@ -402,8 +408,11 @@ export function buildQueryFromCard({
     if (url.pathname === own.pathname) continue;
 
     const info = withParams(buildQuery(url.pathname, visible), url);
-    if (info && info.episode) return info;
+    if (!info || !info.episode) continue;
+    if (!next || rank(info) > rank(next)) next = info;
   }
+
+  if (next) return next;
 
   const mark = episodeFromText(cardText);
   const slug = base ? base.slug : (/\/shows\/([^/?#]+)/i.exec(own.pathname)?.[1] ?? '');

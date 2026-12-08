@@ -175,6 +175,20 @@ test('эпизод ищется в соседней ссылке карточк�
   assert.equal(info.q, 'Dark Matter S02E08');
 });
 
+test('из двух серий карточки берётся следующая, а не просмотренная', () => {
+  const info = buildQueryFromCard({
+    href: 'https://trakt.tv/shows/cyberpunk-edgerunners',
+    visible: 'Cyberpunk: Edgerunners',
+    cardText: 'Last watched 2x03 (13) Up next 2x04 (14)',
+    cardHrefs: [
+      '/shows/cyberpunk-edgerunners/seasons/2/episodes/3',
+      '/shows/cyberpunk-edgerunners/seasons/2/episodes/4'
+    ]
+  })!;
+
+  assert.equal(info.q, 'Cyberpunk: Edgerunners S02E04');
+});
+
 test('параметры ?season=&episode= понимаются', () => {
   const info = buildQueryFromCard({
     href: 'https://app.trakt.tv/shows/dark-matter?season=2&episode=10',
