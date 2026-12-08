@@ -160,3 +160,107 @@ test('playerTarget: без префикса или файла — пустая �
   assert.equal(playerTarget('', 'Show/ep.mkv'), '');
   assert.equal(playerTarget('/home/me/Films', ''), '');
 });
+
+test('фолбэк по названию: id нет, фильм находится по имени файла', () => {
+  const lib = index([
+    {
+      path: 'Dune (2021)/Dune.2021.1080p.WEB-DL.x264-GRP.mkv',
+      name: 'Dune.2021.1080p.WEB-DL.x264-GRP.mkv',
+      kind: 'movie',
+      ids: {},
+      series: {},
+      season: null,
+      episode: null
+    },
+    {
+      path: 'Arrival/Arrival.2016.mkv',
+      name: 'Arrival.2016.mkv',
+      kind: 'movie',
+      ids: {},
+      series: {},
+      season: null,
+      episode: null
+    }
+  ]);
+
+  assert.deepEqual(
+    matchLibrary(lib, { ids: {}, title: 'Dune', kind: 'movie' }).map((file) => file.name),
+    ['Dune.2021.1080p.WEB-DL.x264-GRP.mkv']
+  );
+  assert.deepEqual(matchLibrary(lib, { ids: {}, title: 'Dune Part Two', kind: 'movie' }), []);
+  assert.deepEqual(
+    matchLibrary(lib, { ids: {}, title: 'Прибытие', kind: 'movie' }).map((file) => file.name),
+    []
+  );
+});
+
+test('фолбэк по названию: слово из названия не путается с шумом релиза', () => {
+  const lib = index([
+    {
+      path: 'Web/Web.2019.mkv',
+      name: 'Web.2019.720p.BluRay.x265.mkv',
+      kind: 'movie',
+      ids: {},
+      series: {},
+      season: null,
+      episode: null
+    }
+  ]);
+
+  assert.equal(matchLibrary(lib, { ids: {}, title: 'Web', kind: 'movie' }).length, 1);
+});
+
+test('фолбэк по названию для серии: нужен сезон и серия', () => {
+  const lib = index([
+    {
+      path: 'The Show/Season 02/The.Show.S02E08.mkv',
+      name: 'The.Show.S02E08.mkv',
+      kind: 'episode',
+      ids: {},
+      series: {},
+      season: 2,
+      episode: 8
+    },
+    {
+      path: 'The Show/Season 02/The.Show.S02E09.mkv',
+      name: 'The.Show.S02E09.mkv',
+      kind: 'episode',
+      ids: {},
+      series: {},
+      season: 2,
+      episode: 9
+    }
+  ]);
+
+  assert.equal(
+    matchLibrary(lib, { ids: {}, title: 'The Show', kind: 'show', season: 2, episode: 8 }).length,
+    1
+  );
+  assert.equal(
+    matchLibrary(lib, { ids: {}, title: 'The Show', kind: 'show', season: 2, episode: 7 }).length,
+    0
+  );
+  assert.equal(
+    matchLibrary(lib, { ids: {}, title: 'The Show', kind: 'show', season: null, episode: null }).length,
+    0
+  );
+});
+
+test('id важнее названия: совпадение не дублируется', () => {
+  const lib = index([
+    {
+      path: 'Dune (2021)/Dune.2021.mkv',
+      name: 'Dune.2021.mkv',
+      kind: 'movie',
+      ids: { tmdb: '438631' },
+      series: {},
+      season: null,
+      episode: null
+    }
+  ]);
+
+  assert.equal(
+    matchLibrary(lib, { ids: { tmdb: '438631' }, title: 'Dune', kind: 'movie' }).length,
+    1
+  );
+});

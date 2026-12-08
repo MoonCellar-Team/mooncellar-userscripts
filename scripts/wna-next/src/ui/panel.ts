@@ -973,6 +973,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         index,
         {
           ids: { trakt: ids.trakt, tmdb: ids.tmdb, imdb: ids.imdb },
+          title: info.title,
           kind: info.kind,
           season: info.season,
           episode: info.episode
@@ -1036,7 +1037,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     const play = document.createElement('button');
     play.type = 'button';
-    play.className = 'tjx-file-play';
+    play.className = 'tjx-act';
     play.innerHTML = PLAY_ICON;
     play.title = t('files.playIn', { player: state.player === 'vlc' ? 'VLC' : 'mpv' });
     play.setAttribute('aria-label', play.title);

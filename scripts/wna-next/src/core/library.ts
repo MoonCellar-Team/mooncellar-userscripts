@@ -33,6 +33,8 @@ export interface LibraryIndex {
 
 export interface LibraryWanted {
   ids: Record<string, string>;
+  /** название с карточки: фолбэк, когда у файлов нет NFO с id */
+  title?: string;
   kind: Kind;
   season?: number | null;
   episode?: number | null;
@@ -266,6 +268,47 @@ export function playerTarget(prefix: string, relative: string): string {
 
 const ID_KEYS = ['tmdb', 'trakt', 'imdb', 'tvdb'];
 
+/**
+ * Шум релиза в имени файла: разрешение, источник, кодек, звук и теги групп.
+ * Такие слова ничего не говорят о названии, поэтому в сравнение не идут.
+ */
+const NOISE = new Set([
+  '2160p', '1080p', '720p', '480p', '4k', 'uhd', 'hdr', 'dv', 'sdr',
+  'bluray', 'brrip', 'bdrip', 'webrip', 'webdl', 'hdtv', 'dvdrip', 'remux',
+  'x264', 'x265', 'h264', 'h265', 'hevc', 'avc', '10bit', 'aac', 'ac3', 'dts',
+  'ddp', 'proper', 'repack', 'extended', 'uncut', 'imax', 'multi', 'rus', 'eng',
+  'sub', 'subs', 'yify', 'rarbg', 'amzn', 'dsnp', 'atvp', 'hmax', 'nf'
+]);
+
+/** Служебные слова, которые не помогают отличить один тайтл от другого. */
+const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'or', 'to', 'in', 'on', 'de', 'le', 'la', 'el']);
+
+function nameTokens(value: string): string[] {
+  return String(value || '')
+    .replace(/\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|iso)$/i, '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9а-яё]+/gi, ' ')
+    .split(' ')
+    .filter((token) => token.length > 1 && !NOISE.has(token) && !STOP.has(token));
+}
+
+/** Все слова названия есть в имени файла; длинные слова — ещё и по префиксу. */
+function titleMatches(tokens: string[], name: string): boolean {
+  if (!tokens.length) return false;
+  const fileTokens = nameTokens(name);
+  if (!fileTokens.length) return false;
+
+  return tokens.every((token) =>
+    fileTokens.some(
+      (candidate) =>
+        candidate === token ||
+        (token.length >= 4 && (candidate.startsWith(token) || token.startsWith(candidate)))
+    )
+  );
+}
+
 function sameId(left: string | undefined, right: string | undefined): boolean {
   if (!left || !right) return false;
   return left.trim().toLowerCase() === right.trim().toLowerCase();
@@ -276,9 +319,9 @@ function matchIds(ids: Record<string, string>, wanted: Record<string, string>): 
 }
 
 /**
- * Есть ли в индексе этот фильм или эта серия. Сопоставление только по id из
- * NFO: название в файле может быть каким угодно, а id — единственный точный
- * признак. У серии сезон и серия сравниваются числом. `limit` — сколько
+ * Есть ли в индексе этот фильм или эта серия. Сначала id из NFO — точный
+ * признак; если id не нашлось (NFO у файлов нет), сверяются слова названия с
+ * именем файла. У серии сезон и серия сравниваются числом. `limit` — сколько
  * совпадений максимум вернуть: вкладке «Файлы» нужны все, строке над
  * списком сайтов хватало пяти.
  */
@@ -288,10 +331,19 @@ export function matchLibrary(
   limit = 5
 ): LibraryFile[] {
   const hits: LibraryFile[] = [];
+  const seen = new Set<string>();
+  const add = (file: LibraryFile): void => {
+    if (seen.has(file.path)) return;
+    seen.add(file.path);
+    hits.push(file);
+  };
 
+  // id из NFO — точный признак, он идёт первым
   for (const file of index.files) {
+    if (hits.length >= limit) break;
+
     if (wanted.kind === 'movie') {
-      if (file.kind === 'movie' && matchIds(file.ids, wanted.ids)) hits.push(file);
+      if (file.kind === 'movie' && matchIds(file.ids, wanted.ids)) add(file);
       continue;
     }
 
@@ -299,9 +351,31 @@ export function matchLibrary(
     if (wanted.episode === null || wanted.episode === undefined) continue;
     if (file.kind !== 'episode') continue;
     if (file.season !== wanted.season || file.episode !== wanted.episode) continue;
-    if (matchIds(file.series, wanted.ids) || matchIds(file.ids, wanted.ids)) hits.push(file);
+    if (matchIds(file.series, wanted.ids) || matchIds(file.ids, wanted.ids)) add(file);
+  }
 
+  if (hits.length >= limit) return hits.slice(0, limit);
+
+  // фолбэк по названию: NFO с id есть не у каждого файла
+  const tokens = nameTokens(wanted.title || '');
+  const episode =
+    wanted.kind !== 'movie' &&
+    wanted.season !== null && wanted.season !== undefined &&
+    wanted.episode !== null && wanted.episode !== undefined;
+  if (!tokens.length || (wanted.kind !== 'movie' && !episode)) return hits.slice(0, limit);
+
+  for (const file of index.files) {
     if (hits.length >= limit) break;
+    if (seen.has(file.path)) continue;
+
+    if (wanted.kind === 'movie') {
+      if (file.kind !== 'movie') continue;
+    } else {
+      if (file.kind !== 'episode') continue;
+      if (file.season !== wanted.season || file.episode !== wanted.episode) continue;
+    }
+
+    if (titleMatches(tokens, file.name)) add(file);
   }
 
   return hits.slice(0, limit);
