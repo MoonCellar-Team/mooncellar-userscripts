@@ -269,3 +269,18 @@ test('id важнее названия: совпадение не дублиру
 test('refreshLibrary: без папки свежего прохода нет', async () => {
   assert.equal(await refreshLibrary(), null);
 });
+
+test('NFO: обложка из fanart, постера или thumb', () => {
+  assert.equal(
+    parseNfo('<movie><fanart><thumb>https://img/fan.jpg</thumb></fanart></movie>').art,
+    'https://img/fan.jpg'
+  );
+  assert.equal(parseNfo('<movie><poster>https://img/p.jpg</poster></movie>').art, 'https://img/p.jpg');
+  assert.equal(
+    parseNfo('<episodedetails><thumb aspect="poster">https://img/t.jpg</thumb></episodedetails>').art,
+    'https://img/t.jpg'
+  );
+  assert.equal(parseNfo('<movie><title>Dune</title></movie>').art, '');
+  // не http — не обложка: в <img src> такое попасть не должно
+  assert.equal(parseNfo('<movie><thumb>javascript:alert(1)</thumb></movie>').art, '');
+});

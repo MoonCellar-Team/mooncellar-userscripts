@@ -21,6 +21,8 @@ export interface LibraryFile {
   series: Record<string, string>;
   season: number | null;
   episode: number | null;
+  /** обложка из NFO (fanart, постер или thumb), если она там есть */
+  art?: string;
 }
 
 export interface LibraryIndex {
@@ -46,6 +48,8 @@ export interface ParsedNfo {
   season: number | null;
   episode: number | null;
   title: string;
+  /** обложка из NFO: fanart, постер или thumb — что найдётся первым */
+  art: string;
 }
 
 const DB_NAME = 'wna-next:library';
@@ -102,6 +106,7 @@ export function parseNfo(text: string): ParsedNfo {
     if (value && !ids[type]) ids[type] = value;
   }
 
+  const art = pickArt(text);
   const season = /<season\s*>([^<]*)<\/season>/i.exec(text);
   const episode = /<episode\s*>([^<]*)<\/episode>/i.exec(text);
   const title = /<title\s*>([^<]*)<\/title>/i.exec(text);
@@ -110,8 +115,33 @@ export function parseNfo(text: string): ParsedNfo {
     ids,
     season: season ? numberFrom(decode(season[1])) : null,
     episode: episode ? numberFrom(decode(episode[1])) : null,
-    title: title ? decode(title[1]).trim() : ''
+    title: title ? decode(title[1]).trim() : '',
+    art
   };
+}
+
+/** Обложка из NFO: сначала fanart/art, потом thumb, постер и баннер. */
+function pickArt(text: string): string {
+  const wrapper = /<(fanart|art)\b[^>]*>([\s\S]*?)<\/\1\s*>/i.exec(text);
+  if (wrapper) {
+    const inside =
+      /<thumb\b[^>]*>([^<]*)<\/thumb>/i.exec(wrapper[2]) ||
+      /<poster\b[^>]*>([^<]*)<\/poster>/i.exec(wrapper[2]);
+    const url = inside ? decode(inside[1]).trim() : '';
+    if (/^https?:\/\//i.test(url)) return url;
+  }
+
+  const candidates = [
+    /<thumb\b[^>]*>([^<]*)<\/thumb>/i,
+    /<poster\b[^>]*>([^<]*)<\/poster>/i,
+    /<banner\b[^>]*>([^<]*)<\/banner>/i
+  ];
+  for (const pattern of candidates) {
+    const found = pattern.exec(text);
+    const url = found ? decode(found[1]).trim() : '';
+    if (/^https?:\/\//i.test(url)) return url;
+  }
+  return '';
 }
 
 /** `Show.S02E08.1080p` и `Show 2x08` — сезон и серия из имени файла. */
@@ -222,6 +252,8 @@ async function scanDir(
           ? 'episode'
           : 'other';
 
+    const art = (own && own.art) || (movieNfo && movieNfo.art) || (showNfo && showNfo.art) || '';
+
     out.push({
       path,
       name,
@@ -229,7 +261,8 @@ async function scanDir(
       ids: nfo ? nfo.ids : {},
       series: isEpisode || hasShowIds ? showIds : {},
       season,
-      episode
+      episode,
+      ...(art ? { art } : {})
     });
   }
 }

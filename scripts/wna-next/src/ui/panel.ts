@@ -944,14 +944,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   }
 
   /** Совпадения для этой карточки: id берём у Trakt/TMDB, сверяем с индексом. */
-  async function collectLibrary(): Promise<void> {
+  async function collectLibrary(preloaded?: LibraryIndex | null): Promise<void> {
     const key = librarySignature();
     libraryKey = key;
     libraryState = 'reading';
     libraryMatches = [];
 
     // снимок читаем, только если свежий проход невозможен (нет разрешения)
-    const fresh = await refreshLibrary();
+    const fresh = preloaded !== undefined ? preloaded : await refreshLibrary();
     if (libraryKey !== key) return;
     const index = fresh ?? (await loadLibrary());
     if (libraryKey !== key) return;
@@ -1025,6 +1025,17 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       file.kind === 'episode'
         ? t('files.episode', { season: file.season ?? 0, episode: file.episode ?? 0 })
         : t('files.movie');
+
+    if (file.art) {
+      const art = document.createElement('img');
+      art.className = 'tjx-file-art';
+      art.alt = '';
+      art.loading = 'lazy';
+      art.referrerPolicy = 'no-referrer';
+      art.src = file.art;
+      art.addEventListener('error', () => art.remove());
+      head.append(art);
+    }
 
     head.append(name, meta);
 
@@ -1143,6 +1154,22 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     window.open(launchUrl(state.player, target), '_self');
   }
 
+  /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
+  async function rescanFolder(): Promise<void> {
+    const index = await rescanLibrary();
+    if (!index) {
+      toast(t('status.libraryDenied'));
+      return;
+    }
+    libraryIndex = index;
+    libraryLoaded = true;
+    libraryState = 'reading';
+    libraryMatches = [];
+    renderFiles();
+    await collectLibrary(index);
+    if (tab === 'files' && document.body.contains(shell)) renderFiles();
+  }
+
   function renderFiles(): void {
     setStatus('', '');
     count.textContent = '';
@@ -1193,7 +1220,21 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const folder = document.createElement('p');
     folder.className = 'tjx-files-folder';
     folder.textContent = tp('count.files', libraryIndex.files.length) + ' · ' + libraryIndex.root;
-    box.appendChild(folder);
+
+    const top = document.createElement('div');
+    top.className = 'tjx-files-top';
+
+    const rescan = document.createElement('button');
+    rescan.type = 'button';
+    rescan.className = 'tjx-btn';
+    rescan.textContent = t('settings.libraryRescan');
+    rescan.addEventListener('click', () => {
+      rescan.disabled = true;
+      void rescanFolder();
+    });
+
+    top.append(folder, rescan);
+    box.appendChild(top);
     box.appendChild(playerLine());
     if (pathPromptVisible) box.appendChild(pathPrompt());
 
