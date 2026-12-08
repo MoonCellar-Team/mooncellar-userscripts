@@ -323,12 +323,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       }
     : { lang: 'all', section: 'all', cat: 'all', go: 'all' };
   const rememberedTab: Tab = savedView
-    ? savedView.tab === 'torrserver' || savedView.tab === 'sites'
+    ? savedView.tab === 'torrserver' || savedView.tab === 'sites' || savedView.tab === 'files'
       ? savedView.tab
       : 'jackett'
     : resolveDefaultTab();
   let tab: Tab =
-    initialTab === 'sites' || initialTab === 'jackett' || initialTab === 'torrserver'
+    initialTab === 'sites' ||
+    initialTab === 'jackett' ||
+    initialTab === 'torrserver' ||
+    initialTab === 'files'
       ? initialTab
       : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
@@ -340,7 +343,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   libraryKey = '';
 
   const rememberView = (): void => {
-    if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver') return;
+    if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver' && tab !== 'files') return;
     // «Автопоиск» — действие, а не вид: при открытии окна сеть должна молчать
     saveView(viewId, { tab, filters: { ...filters, go: filters.go === 'auto' ? 'all' : filters.go } });
   };
@@ -1537,12 +1540,16 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         { value: 'auto', label: t('settings.defaultTabAuto') },
         { value: 'jackett', label: 'Jackett' },
         { value: 'sites', label: t('tabs.sites') },
-        { value: 'torrserver', label: t('tabs.torrserver') }
+        { value: 'torrserver', label: t('tabs.torrserver') },
+        { value: 'files', label: t('tabs.files') }
       ],
       value: defaultTabValue,
       onChange: (value) => {
         defaultTabValue =
-          value === 'jackett' || value === 'sites' || value === 'torrserver'
+          value === 'jackett' ||
+          value === 'sites' ||
+          value === 'torrserver' ||
+          value === 'files'
             ? value
             : 'auto';
       }

@@ -990,6 +990,17 @@ const server = createServer((request, response) => {
       });
       await wait(200);
 
+      // вкладка «Файлы» тоже запоминается для названия
+      document.querySelector('.tjx-tab[data-tab="files"]').click();
+      await wait(250);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await wait(150);
+      document.querySelectorAll('.tj-btn')[0].click();
+      await wait(350);
+      const filesMemory = document.querySelector('.tjx-block').dataset.tab;
+      document.querySelector('.tjx-tab[data-tab="sites"]').click();
+      await wait(250);
+
       // сайт открывается в новой вкладке — рамки больше нет
       const yandex = [...document.querySelectorAll('.tjx-site')].find((node) =>
         node.textContent.includes('Yandex')
@@ -1371,6 +1382,7 @@ const server = createServer((request, response) => {
         sites,
         go: { home: goHome, search: goSearch },
         restored,
+        filesMemory,
         siteOpen,
         settings,
         torrents,
@@ -1700,6 +1712,10 @@ if (!match || !match[1].trim()) {
   check(
     result.restored.tab === 'sites',
     'вкладка названия не восстановилась: ' + result.restored.tab
+  );
+  check(
+    result.filesMemory === 'files',
+    'вкладка «Файлы» не запоминается: ' + result.filesMemory
   );
   check(
     result.restored.scopeTitle === 'true',

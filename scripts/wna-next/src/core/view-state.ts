@@ -9,7 +9,7 @@
  */
 import type { QueryInfo } from '../types.ts';
 
-export type ViewTab = 'jackett' | 'sites' | 'torrserver';
+export type ViewTab = 'jackett' | 'sites' | 'torrserver' | 'files';
 
 export interface ViewFilters {
   lang: string;
@@ -46,14 +46,7 @@ function parseView(value: unknown): ViewState | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 
   const item = value as Record<string, unknown>;
-  const tab: ViewTab | null =
-    item.tab === 'sites'
-      ? 'sites'
-      : item.tab === 'jackett'
-        ? 'jackett'
-        : item.tab === 'torrserver'
-          ? 'torrserver'
-          : null;
+  const tab = isViewTab(item.tab) ? item.tab : null;
   if (!tab) return null;
 
   const filters = item.filters;
@@ -98,6 +91,10 @@ export function loadView(key: string): ViewState | null {
   return readAll()[key] || null;
 }
 
+function isViewTab(value: unknown): value is ViewTab {
+  return value === 'jackett' || value === 'sites' || value === 'torrserver' || value === 'files';
+}
+
 export function saveView(key: string, view: ViewState): void {
   if (!key) return;
 
@@ -105,7 +102,7 @@ export function saveView(key: string, view: ViewState): void {
   // перезапись переносит название в конец: при переполнении вытесняются давние
   delete all[key];
   all[key] = {
-    tab: view.tab === 'sites' || view.tab === 'torrserver' ? view.tab : 'jackett',
+    tab: isViewTab(view.tab) ? view.tab : 'jackett',
     filters: {
       lang: String(view.filters.lang || 'all'),
       section: String(view.filters.section || 'all'),

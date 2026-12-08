@@ -55,6 +55,10 @@ test('вкладка по умолчанию: auto без ключа — «Са�
   assert.equal(settings.resolveDefaultTab(), 'torrserver');
   assert.equal(localStorage.getItem('wna-next:defaultTab'), 'torrserver');
 
+  settings.setDefaultTab('files');
+  assert.equal(settings.state.defaultTab, 'files');
+  assert.equal(settings.resolveDefaultTab(), 'files');
+
   settings.setDefaultTab('bogus');
   assert.equal(settings.state.defaultTab, 'auto');
   assert.equal(localStorage.getItem('wna-next:defaultTab'), 'auto');

@@ -21,7 +21,7 @@ export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
 export type PlayerKind = 'mpv' | 'vlc';
 
 /** Вкладка, с которой открывается окно без сохранённого вида названия. */
-export type StartTab = 'jackett' | 'sites' | 'torrserver';
+export type StartTab = 'jackett' | 'sites' | 'torrserver' | 'files';
 
 /** `auto` — Jackett при заданном ключе, иначе «Сайты». */
 export type DefaultTab = 'auto' | StartTab;
@@ -118,7 +118,10 @@ function readPlayer(): PlayerKind {
 /** Неизвестное значение из localStorage — auto, как и умолчание. */
 function readDefaultTab(): DefaultTab {
   const value = readRaw('defaultTab');
-  return value === 'jackett' || value === 'sites' || value === 'torrserver'
+  return value === 'jackett' ||
+    value === 'sites' ||
+    value === 'torrserver' ||
+    value === 'files'
     ? value
     : 'auto';
 }
@@ -236,7 +239,10 @@ export function setFolderPath(value: unknown): void {
 
 export function setDefaultTab(value: unknown): void {
   state.defaultTab =
-    value === 'jackett' || value === 'sites' || value === 'torrserver'
+    value === 'jackett' ||
+    value === 'sites' ||
+    value === 'torrserver' ||
+    value === 'files'
       ? value
       : 'auto';
   write('defaultTab', state.defaultTab);

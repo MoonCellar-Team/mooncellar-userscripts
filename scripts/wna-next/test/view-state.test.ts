@@ -90,4 +90,10 @@ test('вкладка TorrServer тоже запоминается', () => {
   });
 
   assert.equal(views.loadView('show:torr')?.tab, 'torrserver');
+
+  views.saveView('show:fil', {
+    tab: 'files',
+    filters: { lang: 'all', section: 'all', cat: 'all', go: 'all' }
+  });
+  assert.equal(views.loadView('show:fil')?.tab, 'files');
 });
