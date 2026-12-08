@@ -119,6 +119,15 @@ looks while hovering the poster.
   host and query for 30 minutes, three requests at a time, 6 s timeout; sites
   without a search template are never checked. Entering the tab never starts a
   run.
+- **Local folder.** Pick a folder with movies and shows in the settings and the
+  script indexes it once: file paths, ids from the NFO files and season/episode
+  numbers. On a card it then shows "In your folder: …" with the matching file,
+  and a click copies the path. Matching is by id only — tmdb, trakt, imdb or
+  tvdb from `<uniqueid>`, with the show id taken from `tvshow.nfo`; the file name
+  is just a fallback for the season and episode. The index is a snapshot in
+  IndexedDB: rescan after adding files, and pick the folder again on another
+  origin. Chrome or Edge on desktop is required — other browsers cannot read
+  folders.
 - **FMHY online directory.** At build time the script parses
   [fmhy.net/video](https://fmhy.net/video) and adds sites from the Streaming,
   Specialty, Download and Torrent sections. There is no separate `FMHY` language:

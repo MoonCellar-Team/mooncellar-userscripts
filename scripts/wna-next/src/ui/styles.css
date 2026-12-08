@@ -1226,6 +1226,70 @@ select.tjx-input:hover {
   line-height: 1.55;
 }
 
+/* найденное в локальной папке: плашка над списком сайтов */
+.tjx-library {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--wna-border);
+  border-left: 3px solid var(--wna-accent);
+  border-radius: var(--wna-radius);
+  background: var(--wna-bg);
+}
+
+.tjx-library:empty {
+  display: none;
+}
+
+.tjx-library-title {
+  color: var(--wna-muted);
+  font-size: 12px;
+}
+
+.tjx-library-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tjx-library-path {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wna-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tjx-library-path:hover {
+  color: var(--wna-accent);
+  text-decoration: underline;
+}
+
+/* настройки: выбор локальной папки */
+.tjx-library-field {
+  display: block;
+}
+
+.tjx-library-caption {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--wna-text-secondary);
+  font-size: 12px;
+}
+
+.tjx-library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
 /* кнопки-иконки рядом с полем поиска: ровно 40×40, глиф по центру */
 .tjx-btn.tjx-search-btn,
 .tjx-btn.tjx-opts-btn,

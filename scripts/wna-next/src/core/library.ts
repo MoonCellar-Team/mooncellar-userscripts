@@ -1,0 +1,392 @@
+/**
+ * Локальная папка с фильмами и сериалами: индекс файлов, разбор NFO и
+ * сопоставление с id Trakt/TMDB.
+ *
+ * Браузер не даёт читать путь строкой — единственный вход в файловую систему
+ * это `showDirectoryPicker()` по клику. Выбранный хэндл лежит в IndexedDB,
+ * а рядом — снимок индекса (пути, id из NFO, сезон и серия). Сеть не нужна:
+ * папка читается только по действию человека, индекс — снимок на момент
+ * сканирования.
+ */
+import type { Kind } from '../types.ts';
+
+/** Файл в индексе: путь от корня папки, id из NFO, координаты серии. */
+export interface LibraryFile {
+  path: string;
+  name: string;
+  kind: 'movie' | 'episode' | 'other';
+  /** id самого файла: фильм — tmdb/trakt/imdb, серия — id эпизода, если есть */
+  ids: Record<string, string>;
+  /** id сериала из `tvshow.nfo` выше по дереву — по ним ищется серия */
+  series: Record<string, string>;
+  season: number | null;
+  episode: number | null;
+}
+
+export interface LibraryIndex {
+  root: string;
+  scannedAt: number;
+  files: LibraryFile[];
+  /** обход упёрся в предел глубины или числа файлов */
+  truncated: boolean;
+}
+
+export interface LibraryWanted {
+  ids: Record<string, string>;
+  kind: Kind;
+  season?: number | null;
+  episode?: number | null;
+}
+
+/** Разобранный NFO: id, координаты серии и название. */
+export interface ParsedNfo {
+  ids: Record<string, string>;
+  season: number | null;
+  episode: number | null;
+  title: string;
+}
+
+const DB_NAME = 'wna-next:library';
+const STORE = 'state';
+const HANDLE_KEY = 'handle';
+const INDEX_KEY = 'index';
+
+const VIDEO_EXT = /\.(mkv|mp4|m4v|avi|mov|wmv|webm|ts|m2ts|mpg|mpeg|iso)$/i;
+const SKIP_DIR = /^(\.|@|#recycle$|node_modules$|lost\+found$)/i;
+const SEASON_EPISODE = /(?:^|[^a-z0-9])s(\d{1,2})[ ._-]?e(\d{1,3})(?:[^0-9]|$)/i;
+const SEASON_EPISODE_ALT = /(?:^|[^a-z0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)/i;
+const MAX_DEPTH = 8;
+const MAX_FILES = 20000;
+
+/* ---------- NFO ---------- */
+
+const ENTITIES: Record<string, string> = {
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&apos;': "'"
+};
+
+function decode(text: string): string {
+  return text.replace(/&(amp|lt|gt|quot|apos);/g, (all) => ENTITIES[all] || all);
+}
+
+function numberFrom(text: string): number | null {
+  const value = Number.parseInt(text.trim(), 10);
+  return Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+/**
+ * Разбор NFO Kodi/Jellyfin: `<uniqueid type="tmdb">`, старые теги вроде
+ * `<tmdbid>`, координаты серии и название. DOM не нужен — тесты гоняются
+ * в node, а разметка тут плоская.
+ */
+export function parseNfo(text: string): ParsedNfo {
+  const ids: Record<string, string> = {};
+  const unique = /<uniqueid[^>]*?type\s*=\s*["']([^"']+)["'][^>]*>([^<]*)<\/uniqueid>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = unique.exec(text)) !== null) {
+    const type = match[1].trim().toLowerCase();
+    const value = decode(match[2]).trim();
+    if (type && value && !ids[type]) ids[type] = value;
+  }
+
+  const legacy = /<(tmdbid|imdbid|tvdbid|traktid)\s*>([^<]*)<\/\1>/gi;
+  while ((match = legacy.exec(text)) !== null) {
+    const type = match[1].toLowerCase().replace(/id$/, '');
+    const value = decode(match[2]).trim();
+    if (value && !ids[type]) ids[type] = value;
+  }
+
+  const season = /<season\s*>([^<]*)<\/season>/i.exec(text);
+  const episode = /<episode\s*>([^<]*)<\/episode>/i.exec(text);
+  const title = /<title\s*>([^<]*)<\/title>/i.exec(text);
+
+  return {
+    ids,
+    season: season ? numberFrom(decode(season[1])) : null,
+    episode: episode ? numberFrom(decode(episode[1])) : null,
+    title: title ? decode(title[1]).trim() : ''
+  };
+}
+
+/** `Show.S02E08.1080p` и `Show 2x08` — сезон и серия из имени файла. */
+export function episodeFromName(name: string): { season: number; episode: number } | null {
+  const base = name.replace(/\.[^.]+$/, '');
+  const first = SEASON_EPISODE.exec(base) || SEASON_EPISODE_ALT.exec(base);
+  if (!first) return null;
+  return { season: Number(first[1]), episode: Number(first[2]) };
+}
+
+export function isVideoFile(name: string): boolean {
+  return VIDEO_EXT.test(name);
+}
+
+/* ---------- Индекс ---------- */
+
+/** Минимальные типы File System Access API: в lib.dom они есть не везде. */
+interface DirHandle {
+  kind: 'directory';
+  name: string;
+  entries(): AsyncIterableIterator<[string, DirHandle | FileHandle]>;
+  getFileHandle(name: string): Promise<FileHandle>;
+  queryPermission?(descriptor: { mode: 'read' }): Promise<PermissionState>;
+  requestPermission?(descriptor: { mode: 'read' }): Promise<PermissionState>;
+}
+
+interface FileHandle {
+  kind: 'file';
+  name: string;
+  getFile(): Promise<File>;
+}
+
+interface PickerWindow {
+  showDirectoryPicker(options?: { id?: string; mode?: 'read' }): Promise<DirHandle>;
+}
+
+export function librarySupported(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof (window as unknown as Partial<PickerWindow>).showDirectoryPicker === 'function'
+  );
+}
+
+async function readNfo(dir: DirHandle, name: string): Promise<ParsedNfo | null> {
+  try {
+    const file = await (await dir.getFileHandle(name)).getFile();
+    return parseNfo(await file.text());
+  } catch {
+    return null;
+  }
+}
+
+async function scanDir(
+  dir: DirHandle,
+  prefix: string,
+  depth: number,
+  series: Record<string, string>,
+  out: LibraryFile[],
+  state: { truncated: boolean }
+): Promise<void> {
+  if (out.length >= MAX_FILES) {
+    state.truncated = true;
+    return;
+  }
+
+  const children: Array<[string, DirHandle | FileHandle]> = [];
+  for await (const entry of dir.entries()) children.push(entry);
+
+  // id сериала из `tvshow.nfo` в этой папке наследуют все серии ниже
+  const showNfo = children.some(([name]) => name.toLowerCase() === 'tvshow.nfo')
+    ? await readNfo(dir, 'tvshow.nfo')
+    : null;
+  const showIds = showNfo && Object.keys(showNfo.ids).length ? showNfo.ids : series;
+
+  const movieNfo = children.some(([name]) => name.toLowerCase() === 'movie.nfo')
+    ? await readNfo(dir, 'movie.nfo')
+    : null;
+
+  for (const [name, handle] of children) {
+    const path = prefix ? prefix + '/' + name : name;
+
+    if (handle.kind === 'directory') {
+      if (depth >= MAX_DEPTH || SKIP_DIR.test(name)) {
+        if (depth >= MAX_DEPTH && !SKIP_DIR.test(name)) state.truncated = true;
+        continue;
+      }
+      await scanDir(handle, path, depth + 1, showIds, out, state);
+      continue;
+    }
+
+    if (!isVideoFile(name)) continue;
+
+    const base = name.replace(/\.[^.]+$/, '');
+    const own = await readNfo(dir, base + '.nfo');
+    const nfo = own || movieNfo;
+
+    const fromName = episodeFromName(name);
+    const season = nfo && nfo.season !== null ? nfo.season : fromName ? fromName.season : null;
+    const episode = nfo && nfo.episode !== null ? nfo.episode : fromName ? fromName.episode : null;
+
+    const isEpisode = season !== null && episode !== null;
+    const hasShowIds = Object.keys(showIds).length > 0;
+    const kind: LibraryFile['kind'] = isEpisode
+      ? 'episode'
+      : nfo && Object.keys(nfo.ids).length
+        ? 'movie'
+        : hasShowIds
+          ? 'episode'
+          : 'other';
+
+    out.push({
+      path,
+      name,
+      kind,
+      ids: nfo ? nfo.ids : {},
+      series: isEpisode || hasShowIds ? showIds : {},
+      season,
+      episode
+    });
+  }
+}
+
+async function scan(root: DirHandle, onStep?: (count: number) => void): Promise<LibraryIndex> {
+  const files: LibraryFile[] = [];
+  const state = { truncated: false };
+  await scanDir(root, '', 0, {}, files, state);
+  if (onStep) onStep(files.length);
+  return { root: root.name, scannedAt: Date.now(), files, truncated: state.truncated };
+}
+
+/* ---------- Совпадение ---------- */
+
+const ID_KEYS = ['tmdb', 'trakt', 'imdb', 'tvdb'];
+
+function sameId(left: string | undefined, right: string | undefined): boolean {
+  if (!left || !right) return false;
+  return left.trim().toLowerCase() === right.trim().toLowerCase();
+}
+
+function matchIds(ids: Record<string, string>, wanted: Record<string, string>): boolean {
+  return ID_KEYS.some((key) => sameId(ids[key], wanted[key]));
+}
+
+/**
+ * Есть ли в индексе этот фильм или эта серия. Сопоставление только по id из
+ * NFO: название в файле может быть каким угодно, а id — единственный точный
+ * признак. У серии сезон и серия сравниваются числом.
+ */
+export function matchLibrary(index: LibraryIndex, wanted: LibraryWanted): LibraryFile[] {
+  const hits: LibraryFile[] = [];
+
+  for (const file of index.files) {
+    if (wanted.kind === 'movie') {
+      if (file.kind === 'movie' && matchIds(file.ids, wanted.ids)) hits.push(file);
+      continue;
+    }
+
+    if (wanted.season === null || wanted.season === undefined) continue;
+    if (wanted.episode === null || wanted.episode === undefined) continue;
+    if (file.kind !== 'episode') continue;
+    if (file.season !== wanted.season || file.episode !== wanted.episode) continue;
+    if (matchIds(file.series, wanted.ids) || matchIds(file.ids, wanted.ids)) hits.push(file);
+
+    if (hits.length >= 5) break;
+  }
+
+  return hits.slice(0, 5);
+}
+
+/* ---------- Хранилище ---------- */
+
+function openDb(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try {
+      request = indexedDB.open(DB_NAME, 1);
+    } catch {
+      resolve(null);
+      return;
+    }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+  });
+}
+
+function withStore<T>(
+  mode: IDBTransactionMode,
+  action: (store: IDBObjectStore) => IDBRequest
+): Promise<T | null> {
+  return openDb().then(
+    (db) =>
+      new Promise<T | null>((resolve) => {
+        if (!db) {
+          resolve(null);
+          return;
+        }
+        let request: IDBRequest;
+        try {
+          request = action(db.transaction(STORE, mode).objectStore(STORE));
+        } catch {
+          resolve(null);
+          return;
+        }
+        request.onsuccess = () => resolve((request.result as T) ?? null);
+        request.onerror = () => resolve(null);
+      })
+  );
+}
+
+function readHandle(): Promise<DirHandle | null> {
+  return withStore<DirHandle>('readonly', (store) => store.get(HANDLE_KEY));
+}
+
+function writeHandle(handle: DirHandle | null): Promise<unknown> {
+  return withStore('readwrite', (store) => (handle ? store.put(handle, HANDLE_KEY) : store.delete(HANDLE_KEY)));
+}
+
+/** Сохранённый снимок индекса: читается без файловой системы и без запроса. */
+export async function loadLibrary(): Promise<LibraryIndex | null> {
+  const index = await withStore<LibraryIndex>('readonly', (store) => store.get(INDEX_KEY));
+  return index && Array.isArray(index.files) ? index : null;
+}
+
+async function saveIndex(index: LibraryIndex): Promise<void> {
+  await withStore('readwrite', (store) => store.put(index, INDEX_KEY));
+}
+
+export async function forgetLibrary(): Promise<void> {
+  await writeHandle(null);
+  await withStore('readwrite', (store) => store.delete(INDEX_KEY));
+}
+
+/**
+ * Выбор папки и первый проход по ней. Должен вызываться из обработчика клика:
+ * Chrome даёт показать диалог только из жеста пользователя.
+ */
+export async function pickLibraryFolder(
+  onStep?: (count: number) => void
+): Promise<LibraryIndex | null> {
+  if (!librarySupported()) return null;
+  const picker = (window as unknown as PickerWindow).showDirectoryPicker;
+  const handle = await picker({ id: 'wna-next-library', mode: 'read' });
+  const index = await scan(handle, onStep);
+  await writeHandle(handle);
+  await saveIndex(index);
+  return index;
+}
+
+/**
+ * Повторный проход по той же папке. Разрешение на чтение Chrome может
+ * сбросить между сессиями — тогда спрашиваем его из того же клика.
+ */
+export async function rescanLibrary(
+  onStep?: (count: number) => void
+): Promise<LibraryIndex | null> {
+  const handle = await readHandle();
+  if (!handle) return null;
+
+  if (handle.queryPermission) {
+    let granted = await handle.queryPermission({ mode: 'read' });
+    if (granted !== 'granted' && handle.requestPermission) {
+      granted = await handle.requestPermission({ mode: 'read' });
+    }
+    if (granted !== 'granted') return null;
+  }
+
+  const index = await scan(handle, onStep);
+  await saveIndex(index);
+  return index;
+}
+
+/** Есть ли уже сохранённая папка (хэндл в IndexedDB). */
+export async function hasLibraryFolder(): Promise<boolean> {
+  return (await readHandle()) !== null;
+}

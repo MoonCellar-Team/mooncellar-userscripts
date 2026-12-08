@@ -1,0 +1,150 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  episodeFromName,
+  isVideoFile,
+  matchLibrary,
+  parseNfo
+} from '../src/core/library.ts';
+import type { LibraryIndex } from '../src/core/library.ts';
+
+function index(files: LibraryIndex['files']): LibraryIndex {
+  return { root: 'library', scannedAt: 0, files, truncated: false };
+}
+
+test('NFO: uniqueid разных типов и координаты серии', () => {
+  const nfo = parseNfo(`
+    <episodedetails>
+      <title>Pilot &amp; more</title>
+      <season>2</season>
+      <episode>8</episode>
+      <uniqueid type="tmdb" default="true">1399</uniqueid>
+      <uniqueid type="tvdb">121361</uniqueid>
+    </episodedetails>
+  `);
+
+  assert.deepEqual(nfo.ids, { tmdb: '1399', tvdb: '121361' });
+  assert.equal(nfo.season, 2);
+  assert.equal(nfo.episode, 8);
+  assert.equal(nfo.title, 'Pilot & more');
+});
+
+test('NFO: старые теги tmdbid/imdbid/traktid без uniqueid', () => {
+  const nfo = parseNfo('<movie><tmdbid>603</tmdbid><imdbid>tt0133093</imdbid></movie>');
+  assert.deepEqual(nfo.ids, { tmdb: '603', imdb: 'tt0133093' });
+  assert.equal(nfo.season, null);
+  assert.equal(nfo.episode, null);
+});
+
+test('NFO: мусор и пустые значения не превращаются в id', () => {
+  const nfo = parseNfo('<movie><title>The Matrix</title><uniqueid type="tmdb"></uniqueid></movie>');
+  assert.deepEqual(nfo.ids, {});
+});
+
+test('серия из имени: S02E08, 2x08 и ничего лишнего', () => {
+  assert.deepEqual(episodeFromName('The.Show.S02E08.1080p.WEB-DL.mkv'), { season: 2, episode: 8 });
+  assert.deepEqual(episodeFromName('The Show 2x08.avi'), { season: 2, episode: 8 });
+  assert.deepEqual(episodeFromName('Season 2 Episode 8.mkv'), null);
+  assert.deepEqual(episodeFromName('Dune.2021.2160p.mkv'), null);
+});
+
+test('видео: расширения и не-видео', () => {
+  assert.equal(isVideoFile('Dune.2021.mkv'), true);
+  assert.equal(isVideoFile('show.S01E01.mp4'), true);
+  assert.equal(isVideoFile('Dune.2021.nfo'), false);
+  assert.equal(isVideoFile('poster.jpg'), false);
+});
+
+test('фильм: совпадение по tmdb, trakt и imdb', () => {
+  const lib = index([
+    {
+      path: 'Dune (2021)/Dune.2021.mkv',
+      name: 'Dune.2021.mkv',
+      kind: 'movie',
+      ids: { tmdb: '438631', imdb: 'tt1160419' },
+      series: {},
+      season: null,
+      episode: null
+    },
+    {
+      path: 'Other/Other.mkv',
+      name: 'Other.mkv',
+      kind: 'movie',
+      ids: { tmdb: '1' },
+      series: {},
+      season: null,
+      episode: null
+    }
+  ]);
+
+  assert.deepEqual(
+    matchLibrary(lib, { ids: { trakt: '', tmdb: '438631', imdb: '' }, kind: 'movie' }).map(
+      (file) => file.name
+    ),
+    ['Dune.2021.mkv']
+  );
+  assert.deepEqual(
+    matchLibrary(lib, { ids: { trakt: '', tmdb: '', imdb: 'tt1160419' }, kind: 'movie' }).map(
+      (file) => file.name
+    ),
+    ['Dune.2021.mkv']
+  );
+  assert.deepEqual(matchLibrary(lib, { ids: { tmdb: '99' }, kind: 'movie' }), []);
+});
+
+test('серия: id сериала из tvshow.nfo, сезон и серия числом', () => {
+  const lib = index([
+    {
+      path: 'The Show/Season 02/The.Show.S02E08.mkv',
+      name: 'The.Show.S02E08.mkv',
+      kind: 'episode',
+      ids: {},
+      series: { tmdb: '1399', tvdb: '121361' },
+      season: 2,
+      episode: 8
+    }
+  ]);
+
+  const wanted = { ids: { tmdb: '1399' }, kind: 'show' as const, season: 2, episode: 8 };
+  assert.equal(matchLibrary(lib, wanted).length, 1);
+
+  assert.equal(matchLibrary(lib, { ...wanted, episode: 9 }).length, 0);
+  assert.equal(matchLibrary(lib, { ...wanted, season: 1 }).length, 0);
+  assert.equal(matchLibrary(lib, { ...wanted, ids: { tmdb: '1' } }).length, 0);
+});
+
+test('фильм не считается серией и наоборот', () => {
+  const lib = index([
+    {
+      path: 'Dune (2021)/Dune.2021.mkv',
+      name: 'Dune.2021.mkv',
+      kind: 'movie',
+      ids: { tmdb: '1399' },
+      series: {},
+      season: null,
+      episode: null
+    }
+  ]);
+
+  assert.equal(
+    matchLibrary(lib, { ids: { tmdb: '1399' }, kind: 'show', season: 1, episode: 1 }).length,
+    0
+  );
+});
+
+test('без сезона и серии сериал не сопоставляется', () => {
+  const lib = index([
+    {
+      path: 'Show/ep.mkv',
+      name: 'ep.mkv',
+      kind: 'episode',
+      ids: {},
+      series: { tmdb: '1399' },
+      season: 2,
+      episode: 8
+    }
+  ]);
+
+  assert.equal(matchLibrary(lib, { ids: { tmdb: '1399' }, kind: 'show', season: null, episode: null }).length, 0);
+});

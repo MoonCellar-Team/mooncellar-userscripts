@@ -75,7 +75,7 @@ interface TmdbAliasTitle {
 interface TmdbBase {
   title?: string;
   year?: number;
-  ids?: { tmdb?: number };
+  ids?: { tmdb?: number; trakt?: number; imdb?: string; tvdb?: number };
 }
 
 interface TmdbSearchResult {
@@ -228,8 +228,72 @@ export function absoluteEpisode(
 const cache = new Map<string, Promise<Alternatives>>();
 
 /** Сброс кэша названий — после смены ключей в настройках. */
+/** id одного тайтла: по ним локальная папка сопоставляется с карточкой. */
+export interface TitleIds {
+  trakt: string;
+  tmdb: string;
+  imdb: string;
+}
+
+const idsCache = new Map<string, Promise<TitleIds>>();
+
+/**
+ * id Trakt/TMDB/IMDb для карточки. Нужны, чтобы найти файл в локальной папке
+ * по NFO: название в имени файла произвольное, а id — точный признак.
+ */
+export function loadIds(info: AliasInfo): Promise<TitleIds> {
+  const key = ['ids', info.kind, info.slug || info.title, state.traktKey.length, state.tmdbKey.length].join(
+    ':'
+  );
+  const cached = idsCache.get(key);
+  if (cached) return cached;
+
+  const promise = (async (): Promise<TitleIds> => {
+    const type = info.kind === 'movie' ? 'movies' : 'shows';
+    const ids: TitleIds = { trakt: '', tmdb: '', imdb: '' };
+
+    if (info.slug && state.traktKey) {
+      try {
+        const base = await requestJson<TmdbBase>(`${TRAKT_API}/${type}/${info.slug}`, traktHeaders());
+        const found = (base && base.ids) || {};
+        if (found.trakt) ids.trakt = String(found.trakt);
+        if (found.tmdb) ids.tmdb = String(found.tmdb);
+        if (found.imdb) ids.imdb = String(found.imdb);
+      } catch {
+        // нет ключа или Trakt недоступен — остаётся TMDB по названию
+      }
+    }
+
+    if (!ids.tmdb && state.tmdbKey && info.title) {
+      try {
+        ids.tmdb = tmdbSearchId(await requestJson<TmdbSearchResult>(tmdbSearchUrl(info)));
+      } catch {
+        ids.tmdb = '';
+      }
+    }
+
+    if (!ids.imdb && ids.tmdb && state.tmdbKey) {
+      const kind = info.kind === 'movie' ? 'movie' : 'tv';
+      try {
+        const external = await requestJson<{ imdb_id?: string }>(
+          `${TMDB_API}/${kind}/${ids.tmdb}/external_ids?api_key=${state.tmdbKey}`
+        );
+        if (external && external.imdb_id) ids.imdb = String(external.imdb_id);
+      } catch {
+        ids.imdb = '';
+      }
+    }
+
+    return ids;
+  })();
+
+  idsCache.set(key, promise);
+  return promise;
+}
+
 export function clearAliasCache(): void {
   cache.clear();
+  idsCache.clear();
 }
 
 /**

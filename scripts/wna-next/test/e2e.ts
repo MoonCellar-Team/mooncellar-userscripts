@@ -1003,7 +1003,14 @@ const server = createServer((request, response) => {
         torrserver: form.elements.torrserver.value,
         player: document.querySelector('.tjx-dd[data-name="player"]').dataset.value,
         defaultTab: document.querySelector('.tjx-dd[data-name="defaultTab"]').dataset.value,
-        langSelect: document.querySelector('.tjx-dd[data-name="lang"]').dataset.value
+        langSelect: document.querySelector('.tjx-dd[data-name="lang"]').dataset.value,
+        libraryCaption:
+          document.querySelector('.tjx-library-field .tjx-library-caption')?.textContent || '',
+        libraryButtons: [...document.querySelectorAll('.tjx-library-actions .tjx-btn')].map(
+          (node) => (node.textContent || '').trim()
+        ),
+        libraryStatus:
+          document.querySelector('.tjx-library-field .tjx-hint')?.textContent || ''
       };
 
       // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
@@ -1677,6 +1684,14 @@ if (!match || !match[1].trim()) {
   check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',
     'поле ключа Trakt не предзаполнено или не скрыто');
   check(result.settings.tmdbKeyType === 'password', 'поле ключа TMDB не password');
+  check(
+    result.settings.libraryCaption === 'Local folder',
+    'настройки: нет блока локальной папки — ' + result.settings.libraryCaption
+  );
+  check(
+    result.settings.libraryButtons.join('|') === 'Choose folder|Rescan|Forget',
+    'настройки: кнопки папки — ' + result.settings.libraryButtons.join('|')
+  );
   check(result.settings.savedTrakt === 'TRAKT2' && result.settings.savedTmdb === '',
     'ключи Trakt/TMDB не сохранились');
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');

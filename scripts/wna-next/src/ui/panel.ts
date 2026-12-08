@@ -26,6 +26,17 @@ import { composeQuery, normalizeTitle } from '../core/query.ts';
 import { loadAlias, saveAlias } from '../core/alias.ts';
 import { loadTorrentFile, saveTorrentFile } from '../core/torrent-file.ts';
 import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
+import { loadIds } from '../core/aliases.ts';
+import {
+  forgetLibrary,
+  hasLibraryFolder,
+  librarySupported,
+  loadLibrary,
+  matchLibrary,
+  pickLibraryFolder,
+  rescanLibrary
+} from '../core/library.ts';
+import type { LibraryFile, LibraryIndex } from '../core/library.ts';
 import {
   searchUrl,
   indexersUrl,
@@ -86,6 +97,15 @@ interface Filters {
 
 /** Значения фильтра «куда ведёт источник»: поиск с запросом, только главная, автопоиск. */
 const GO_FILTERS = ['search', 'home', 'auto'] as const;
+
+/** Снимок локальной папки: читается один раз за сессию, обновляется из настроек. */
+let libraryIndex: LibraryIndex | null = null;
+let libraryLoaded = false;
+/** Совпадение для открытой карточки и ключ, под который оно посчитано. */
+let libraryHit: LibraryFile[] = [];
+let libraryKey = '';
+/** Строка «в вашей папке» в текущей отрисовке Sites. */
+let libraryBox: HTMLElement | null = null;
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
@@ -902,6 +922,225 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   // ---------- настройки ----------
 
+  // ---------- локальная папка ----------
+
+  /** Пара «сезон/серия» или фильм: под этот ключ считается совпадение. */
+  function librarySignature(): string {
+    return [info.kind, info.slug || info.title, info.season, info.episode].join('|');
+  }
+
+  /** Строка над списком: файлы, найденные в выбранной папке. */
+  function paintLibrary(box: HTMLElement | null): void {
+    if (!box) return;
+
+    if (!libraryHit.length) {
+      box.replaceChildren();
+      return;
+    }
+
+    box.replaceChildren();
+
+    const title = document.createElement('span');
+    title.className = 'tjx-library-title';
+    title.textContent = t('sites.libraryTitle');
+
+    const paths = document.createElement('span');
+    paths.className = 'tjx-library-paths';
+
+    for (const file of libraryHit) {
+      const line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'tjx-library-path';
+      line.textContent = file.path;
+      line.title = t('sites.libraryCopy');
+      line.addEventListener('click', () => {
+        const write = navigator.clipboard && navigator.clipboard.writeText
+          ? navigator.clipboard.writeText(file.path)
+          : Promise.reject(new Error('clipboard'));
+        void write.then(
+          () => toast(t('sites.libraryCopyDone')),
+          () => toast(t('status.libraryCopyFailed'))
+        );
+      });
+      paths.appendChild(line);
+    }
+
+    box.append(title, paths);
+  }
+
+  /** Спрашиваем id карточки и сверяем с индексом. Тихо, если папки нет. */
+  async function refreshLibraryMatch(signature: string): Promise<void> {
+    if (!libraryLoaded) {
+      libraryLoaded = true;
+      libraryIndex = await loadLibrary();
+    }
+
+    if (librarySignature() !== signature) return;
+
+    if (!libraryIndex) {
+      libraryHit = [];
+      paintLibrary(libraryBox);
+      return;
+    }
+
+    try {
+      const ids = await loadIds({
+        title: info.title,
+        slug: info.slug,
+        kind: info.kind,
+        season: info.season,
+        episode: info.episode
+      });
+      libraryHit = matchLibrary(libraryIndex, {
+        ids: { trakt: ids.trakt, tmdb: ids.tmdb, imdb: ids.imdb },
+        kind: info.kind,
+        season: info.season,
+        episode: info.episode
+      });
+    } catch {
+      libraryHit = [];
+    }
+
+    if (librarySignature() !== signature) return;
+    paintLibrary(libraryBox);
+  }
+
+  /** Запуск на отрисовку Sites: один раз на карточку, пока фильтры не сменили. */
+  function scheduleLibraryMatch(): void {
+    const signature = librarySignature();
+    if (libraryKey === signature) {
+      paintLibrary(libraryBox);
+      return;
+    }
+    libraryKey = signature;
+    libraryHit = [];
+    paintLibrary(libraryBox);
+    void refreshLibraryMatch(signature);
+  }
+
+  /** Блок настроек: папка, статус индекса и кнопки. */
+  function librarySection(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'tjx-field tjx-library-field';
+
+    const caption = document.createElement('span');
+    caption.className = 'tjx-library-caption';
+    caption.textContent = t('settings.library');
+
+    const status = document.createElement('p');
+    status.className = 'tjx-hint';
+    status.textContent = t('settings.libraryEmpty');
+
+    const actions = document.createElement('div');
+    actions.className = 'tjx-library-actions';
+
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.className = 'tjx-btn tjx-btn-primary';
+    choose.textContent = t('settings.libraryChoose');
+
+    const rescan = document.createElement('button');
+    rescan.type = 'button';
+    rescan.className = 'tjx-btn';
+    rescan.textContent = t('settings.libraryRescan');
+    rescan.disabled = true;
+
+    const forget = document.createElement('button');
+    forget.type = 'button';
+    forget.className = 'tjx-btn';
+    forget.textContent = t('settings.libraryForget');
+    forget.disabled = true;
+
+    const paint = (index: LibraryIndex | null): void => {
+      if (!index) {
+        status.textContent = t('settings.libraryEmpty');
+        forget.disabled = true;
+        return;
+      }
+      const date = new Date(index.scannedAt).toLocaleDateString();
+      status.textContent = t('settings.libraryReady', {
+        folder: index.root,
+        count: index.files.length,
+        date
+      });
+      if (index.truncated) status.textContent += ' · ' + t('settings.libraryTruncated');
+      forget.disabled = false;
+    };
+
+    const busy = (text: string, on: boolean): void => {
+      choose.disabled = on;
+      rescan.disabled = on;
+      forget.disabled = on || !libraryIndex;
+      choose.textContent = on ? text : t('settings.libraryChoose');
+    };
+
+    const adopt = (index: LibraryIndex): void => {
+      libraryIndex = index;
+      libraryLoaded = true;
+      // ключ сбрасываем: совпадение для открытой карточки пересчитается
+      libraryKey = '';
+      paint(index);
+    };
+
+    const runScan = (pick: boolean): void => {
+      if (!librarySupported()) {
+        toast(t('status.libraryUnsupported'));
+        return;
+      }
+
+      busy(t('settings.libraryScanning'), true);
+      status.textContent = t('settings.libraryScanning', { n: 0 });
+
+      const start = pick ? pickLibraryFolder : rescanLibrary;
+      void start((count: number) => {
+        status.textContent = t('settings.libraryScanning', { n: count });
+      })
+        .then((index) => {
+          if (!index) {
+            toast(t('status.libraryDenied'));
+            return;
+          }
+          adopt(index);
+          toast(t('settings.librarySaved'));
+        })
+        .catch((error: unknown) => {
+          if ((error as Error).name !== 'AbortError') toast(t('status.libraryDenied'));
+        })
+        .finally(() => {
+          busy(t('settings.libraryScanning'), false);
+          rescan.disabled = !libraryIndex;
+        });
+    };
+
+    choose.addEventListener('click', () => runScan(true));
+    rescan.addEventListener('click', () => runScan(false));
+    forget.addEventListener('click', () => {
+      void forgetLibrary().then(() => {
+        libraryIndex = null;
+        libraryLoaded = true;
+        libraryHit = [];
+        libraryKey = '';
+        paint(null);
+        toast(t('settings.libraryForgotten'));
+      });
+    });
+
+    actions.append(choose, rescan, forget);
+    wrap.append(caption, status, actions);
+
+    void (async () => {
+      const index = await loadLibrary();
+      if (index) {
+        libraryIndex = index;
+        libraryLoaded = true;
+        paint(index);
+        rescan.disabled = !(await hasLibraryFolder());
+      }
+    })();
+
+    return wrap;
+  }
+
   function renderSettings(): void {
     setStatus('', '');
 
@@ -1036,6 +1275,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     form.appendChild(field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''));
     form.appendChild(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''));
+
+    // локальная папка: выбор, повторный проход и «забыть»
+    form.appendChild(librarySection());
 
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
@@ -2192,6 +2434,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     list.className = 'tjx-sites';
     siteRows = [];
 
+    // над строками сайтов: что нашлось в локальной папке
+    libraryBox = document.createElement('div');
+    libraryBox.className = 'tjx-library';
+    list.appendChild(libraryBox);
+
     if (auto) {
       const targets = base.filter(siteHasSearch);
       const signature = [
@@ -2261,6 +2508,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     } else {
       count.textContent = tp('count.sites', visible.length);
     }
+
+    scheduleLibraryMatch();
 
     if (state.checkStatus) watchVisibleSites(list);
   }
