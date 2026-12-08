@@ -1306,6 +1306,25 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     status.className = 'tjx-hint';
     status.textContent = t('settings.libraryEmpty');
 
+    const pathCaption = document.createElement('span');
+    pathCaption.className = 'tjx-library-caption';
+    pathCaption.textContent = t('files.path');
+
+    const pathInput = document.createElement('input');
+    pathInput.className = 'tjx-input';
+    pathInput.type = 'text';
+    pathInput.name = 'libraryPath';
+    pathInput.value = state.libraryPath;
+    pathInput.placeholder = t('files.pathPlaceholder');
+    pathInput.spellcheck = false;
+
+    const pathHint = document.createElement('p');
+    pathHint.className = 'tjx-hint';
+    pathHint.textContent = t('files.pathHint', {
+      player: state.player === 'vlc' ? 'VLC' : 'mpv',
+      folder: libraryIndex ? libraryIndex.root : ''
+    });
+
     const actions = document.createElement('div');
     actions.className = 'tjx-library-actions';
 
@@ -1332,6 +1351,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         forget.disabled = true;
         return;
       }
+      pathHint.textContent = t('files.pathHint', {
+        player: state.player === 'vlc' ? 'VLC' : 'mpv',
+        folder: index.root
+      });
       const date = new Date(index.scannedAt).toLocaleDateString();
       status.textContent = t('settings.libraryReady', {
         folder: index.root,
@@ -1406,7 +1429,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     actions.append(choose, rescan, forget);
-    wrap.append(caption, status, actions);
+    wrap.append(caption, status, actions, pathCaption, pathInput, pathHint);
 
     void (async () => {
       const index = await loadLibrary();
@@ -1705,6 +1728,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
+      setLibraryPath(controls.libraryPath ? controls.libraryPath.value : state.libraryPath);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
