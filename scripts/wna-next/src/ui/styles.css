@@ -1396,12 +1396,20 @@ select.tjx-input:hover {
 
 /* настройки: выбор локальной папки */
 .tjx-library-field {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* подпись, поле и подсказка держатся вместе, блоки разделены отступом */
+.tjx-library-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .tjx-library-caption {
   display: block;
-  margin-bottom: 6px;
   color: var(--wna-text-secondary);
   font-size: 12px;
 }
@@ -1410,7 +1418,6 @@ select.tjx-input:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 8px;
 }
 
 /* кнопки-иконки рядом с полем поиска: ровно 40×40, глиф по центру */

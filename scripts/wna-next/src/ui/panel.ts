@@ -1357,16 +1357,19 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     actions.append(choose, rescan, forget);
+    const group = (...nodes: HTMLElement[]): HTMLElement => {
+      const box = document.createElement('div');
+      box.className = 'tjx-library-group';
+      box.append(...nodes);
+      return box;
+    };
+
     wrap.append(
       caption,
       status,
       actions,
-      folderCaption,
-      folderPath,
-      folderHint,
-      playerCaption,
-      playerPath,
-      playerPathHint
+      group(folderCaption, folderPath, folderHint),
+      group(playerCaption, playerPath, playerPathHint)
     );
 
     void (async () => {

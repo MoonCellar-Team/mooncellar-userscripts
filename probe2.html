@@ -1,0 +1,21 @@
+<!doctype html><meta charset="utf-8"><body><pre id="out">…</pre>
+<script>
+(async () => {
+  const out = {};
+  out.fileOwn = Object.getOwnPropertyNames(File.prototype);
+  try {
+    const root = await navigator.storage.getDirectory();
+    const dir = await root.getDirectoryHandle('probe', { create: true });
+    const fh = await dir.getFileHandle('a.mkv', { create: true });
+    out.handleOwn = Object.getOwnPropertyNames(Object.getPrototypeOf(fh));
+    out.handleName = fh.name;
+    out.handleKeys = Object.keys(fh);
+    out.resolve = await dir.resolve(fh);
+    out.dirProto = Object.getOwnPropertyNames(Object.getPrototypeOf(dir));
+  } catch (e) { out.error = String(e); }
+  const f = new File(['x'], 'b.mkv');
+  out.fileProps = ['path','name','webkitRelativePath','fullPath'].map(k => k + ':' + typeof f[k]);
+  try { await fetch('http://127.0.0.1:8765/', { method: 'POST', body: JSON.stringify(out) }); } catch (e) {}
+  document.getElementById('out').textContent = JSON.stringify(out);
+})();
+</script>
