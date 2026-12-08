@@ -1088,8 +1088,12 @@ select.tjx-input:hover {
   border-color: var(--wna-hover);
 }
 
+/* подсветка фокуса рисуется внутри рамки: внешняя тень обрезается панелью,
+   а чужие стили страницы могут добавить свою */
 .tjx-input:focus {
   border-color: var(--wna-accent);
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--wna-accent);
 }
 
 .tjx-hint {
