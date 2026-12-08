@@ -211,11 +211,7 @@ a:hover > .tj-btn,
   overflow: hidden;
 }
 
-/* в настройках полей больше — окно той же ширины, содержимое скроллится */
-.tjx-block[data-tab='settings'] {
-  height: min(92vh, 860px);
-  max-height: min(92vh, 860px);
-}
+/* высота окна одна на все вкладки: настройки скроллятся внутри, окно не прыгает */
 
 .tjx-block[data-tab='settings'] .tjx-header {
   display: none;

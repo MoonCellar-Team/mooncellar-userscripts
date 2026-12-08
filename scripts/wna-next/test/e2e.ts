@@ -819,7 +819,8 @@ const server = createServer((request, response) => {
         order: tabButtons.map((button) => button.dataset.tab),
         widths: tabButtons.map((button) => Math.round(button.getBoundingClientRect().width)),
         gearWidth: Math.round(document.querySelector('.tjx-gear').getBoundingClientRect().width),
-        blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width)
+        blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width),
+        blockHeight: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height)
       };
 
       // кастомный дропдаун: открываем и выбираем вариант кликом, как пользователь
@@ -1041,6 +1042,7 @@ const server = createServer((request, response) => {
           (node) => (node.textContent || '').trim()
         ),
         settingsPane: document.querySelector('.tjx-settings-pane:not([hidden])')?.dataset.pane || '',
+        blockHeight: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().height),
         settingsHeights: (() => {
           const tabs = [...document.querySelectorAll('.tjx-settings-tab')];
           const block = document.querySelector('.tjx-block');
@@ -1755,6 +1757,17 @@ if (!match || !match[1].trim()) {
   check(
     result.settings.settingsPane === 'sources',
     'настройки: открыта вкладка источников — ' + result.settings.settingsPane
+  );
+  check(
+    result.settings.blockHeight === result.tabs.blockHeight,
+    'окно меняет высоту при входе в настройки: ' +
+      result.settings.blockHeight +
+      ' против ' +
+      result.tabs.blockHeight
+  );
+  check(
+    result.settings.settingsHeights.every((height: number) => height === result.tabs.blockHeight),
+    'высота окна в настройках: ' + result.settings.settingsHeights.join(' / ')
   );
   check(
     new Set(result.settings.settingsHeights).size === 1,
