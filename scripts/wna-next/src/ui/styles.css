@@ -810,6 +810,11 @@ button.tjx-act:disabled {
   display: none;
 }
 
+.tjx-settings-panes {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .tjx-files-player {
   display: flex;
   align-items: baseline;

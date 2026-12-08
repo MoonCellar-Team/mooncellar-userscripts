@@ -1029,7 +1029,17 @@ const server = createServer((request, response) => {
         settingsTabs: [...document.querySelectorAll('.tjx-settings-tab')].map(
           (node) => (node.textContent || '').trim()
         ),
-        settingsPane: document.querySelector('.tjx-settings-pane:not([hidden])')?.dataset.pane || ''
+        settingsPane: document.querySelector('.tjx-settings-pane:not([hidden])')?.dataset.pane || '',
+        settingsHeights: (() => {
+          const tabs = [...document.querySelectorAll('.tjx-settings-tab')];
+          const block = document.querySelector('.tjx-block');
+          const heights = tabs.map((tab) => {
+            tab.click();
+            return Math.round(block.getBoundingClientRect().height);
+          });
+          tabs[0].click();
+          return heights;
+        })()
       };
 
       // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
@@ -1729,6 +1739,11 @@ if (!match || !match[1].trim()) {
   check(
     result.settings.settingsPane === 'sources',
     'настройки: открыта вкладка источников — ' + result.settings.settingsPane
+  );
+  check(
+    new Set(result.settings.settingsHeights).size === 1,
+    'настройки: высота окна не меняется при переключении вкладок — ' +
+      result.settings.settingsHeights.join('|')
   );
   check(
     result.settings.libraryButtons.join('|') === 'Choose folder|Rescan|Forget',

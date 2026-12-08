@@ -1742,6 +1742,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     body.appendChild(form);
     count.textContent = 'localStorage';
 
+    // высота окна не должна прыгать при переключении вкладок настроек:
+    // меряем все панели разом и держим самую высокую
+    let tallest = 0;
+    for (const [, pane] of panes) tallest = Math.max(tallest, pane.scrollHeight);
+    panesWrap.style.minHeight = tallest ? tallest + 'px' : '';
+
     paintPanes();
 
     // фокус в первое незаполненное поле текущей вкладки
