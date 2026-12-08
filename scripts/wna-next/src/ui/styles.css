@@ -803,7 +803,14 @@ button.tjx-act:disabled {
 .tjx-settings-pane {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+}
+
+/* блок настроек: подпись, поле и подсказка держатся вместе */
+.tjx-settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .tjx-settings-pane[hidden] {
@@ -1045,7 +1052,7 @@ button.tjx-act:disabled {
 .tjx-field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 14px;
   color: var(--wna-muted);
 }

@@ -1417,6 +1417,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       return wrap;
     };
 
+    // логический блок: подпись, поле и его подсказка держатся вместе
+    const group = (...nodes: HTMLElement[]): HTMLElement => {
+      const box = document.createElement('div');
+      box.className = 'tjx-settings-group';
+      box.append(...nodes);
+      return box;
+    };
+
     // ---- источники: Jackett и ключи каталогов ----
     const sources = document.createElement('div');
     sources.className = 'tjx-settings-pane';
@@ -1432,25 +1440,19 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const keysHint = document.createElement('p');
     keysHint.className = 'tjx-hint';
     keysHint.textContent = t('settings.keysHint');
-    sources.appendChild(keysHint);
 
-    sources.appendChild(field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''));
-    sources.appendChild(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''));
+    sources.appendChild(
+      group(
+        field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''),
+        field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''),
+        keysHint
+      )
+    );
 
     // ---- воспроизведение: TorrServer и плеер ----
     const playback = document.createElement('div');
     playback.className = 'tjx-settings-pane';
     playback.dataset.pane = 'playback';
-
-    playback.appendChild(
-      field(
-        t('settings.torrserver'),
-        'torrserver',
-        'text',
-        state.torrserver,
-        'http://127.0.0.1:8090'
-      )
-    );
 
     let playerValue = state.player;
     const playerWrap = document.createElement('div');
@@ -1473,16 +1475,27 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     playerWrap.append(playerCaption, playerPick.element);
-    playback.appendChild(playerWrap);
     const torrHint = document.createElement('p');
     torrHint.className = 'tjx-hint';
     torrHint.textContent = t('settings.torrserverHint');
-    playback.appendChild(torrHint);
 
     const playerHint = document.createElement('p');
     playerHint.className = 'tjx-hint';
     playerHint.textContent = t('settings.playerHint');
-    playback.appendChild(playerHint);
+
+    playback.append(
+      group(
+        field(
+          t('settings.torrserver'),
+          'torrserver',
+          'text',
+          state.torrserver,
+          'http://127.0.0.1:8090'
+        ),
+        torrHint
+      ),
+      group(playerWrap, playerHint)
+    );
 
     // ---- локальная папка ----
     const files = document.createElement('div');
@@ -1535,12 +1548,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       }
     });
     defaultWrap.append(defaultCaption, defaultPick.element);
-    general.appendChild(defaultWrap);
 
     const defaultHint = document.createElement('p');
     defaultHint.className = 'tjx-hint';
     defaultHint.textContent = t('settings.defaultTabHint');
-    general.appendChild(defaultHint);
+    general.appendChild(group(defaultWrap, defaultHint));
 
     const checkWrap = document.createElement('div');
     checkWrap.className = 'tjx-field tjx-field-toggle';
@@ -1571,19 +1583,20 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     checkWrap.append(checkLabel, checkToggle);
-    sources.appendChild(checkWrap);
 
     const checkHint = document.createElement('p');
     checkHint.className = 'tjx-hint';
     checkHint.textContent = t('settings.checkStatusHint');
-    sources.appendChild(checkHint);
-
-    sources.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
 
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
     hint.textContent = t('settings.hint');
-    sources.appendChild(hint);
+
+    sources.append(
+      group(checkWrap, checkHint),
+      multiSelectField(t('settings.excluded'), t('settings.excludedHint')),
+      hint
+    );
 
     // ---- панель вкладок настроек ----
     const panes: Array<[typeof settingsTab, HTMLElement]> = [
