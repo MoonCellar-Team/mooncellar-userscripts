@@ -5,8 +5,12 @@
 # системному обработчику схемы. Обработчик получает
 #
 #     wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2FFilm.mkv
+#     wna://open?player=mpv&root=Films&target=2024%2FFilm.mkv
 #
 # декодирует target и запускает выбранный плеер с этим путём или адресом.
+# Если задан `root` — это имя выбранной в браузере папки, а `target` — путь
+# внутри неё: абсолютный путь к папке браузер не сообщает, поэтому обработчик
+# сам ищет её в обычных местах (`~`, `~/Videos`, `/mnt/*`, `/media/*` …).
 # Устанавливается через tools/install-player.sh; пустой запуск mpv без файла
 # означает, что обработчик не зарегистрирован или путь не декодировался.
 set -u
@@ -44,6 +48,35 @@ resolve() {
   return 1
 }
 
+# Где искать папку, когда браузер знает только её имя. Кэш прошлого удачного
+# корня идёт первым: повторный запуск не перебирает всё заново.
+find_root() {
+  local root=$1 rel=$2
+  local cache=${XDG_STATE_HOME:-$HOME/.local/state}/wna-player-root
+  local known="" base
+  [ -f "$cache" ] && known=$(cat "$cache" 2>/dev/null || true)
+
+  for base in "$known" "$HOME" "$HOME/Videos" "$HOME/Media" "$HOME/Downloads" \
+    /mnt/* /media/* /run/media/*; do
+    [ -n "$base" ] || continue
+    if [ -f "$base/$root/$rel" ]; then
+      printf '%s/%s' "$base" "$root"
+      printf '%s/%s\n' "$base" "$root" >"$cache" 2>/dev/null || true
+      return 0
+    fi
+  done
+
+  # редкий случай: папка глубже обычных мест
+  local found
+  found=$(find "$HOME" -maxdepth 8 -type f -path "*/$root/$rel" -print -quit 2>/dev/null || true)
+  if [ -n "$found" ]; then
+    printf '%s' "${found%/"$rel"}"
+    printf '%s\n' "${found%/"$rel"}" >"$cache" 2>/dev/null || true
+    return 0
+  fi
+  return 1
+}
+
 url=${1:-}
 case $url in
   wna://open\?*) query=${url#wna://open?} ;;
@@ -53,6 +86,7 @@ esac
 
 player=mpv
 target=
+root=
 old_ifs=$IFS
 IFS='&'
 for pair in $query; do
@@ -62,11 +96,22 @@ for pair in $query; do
   case $key in
     player) player=$(decode "$value") ;;
     target) target=$(decode "$value") ;;
+    root) root=$(decode "$value") ;;
   esac
 done
 IFS=$old_ifs
 
 [ -n "$target" ] || fail 'в ссылке нет target'
+
+if [ -n "$root" ]; then
+  case $root in
+    /* | ?:[/\\]*) ;;
+    *)
+      found=$(find_root "$root" "$target") || fail "папка $root с файлом $target не найдена"
+      target=$found/$target
+      ;;
+  esac
+fi
 case $player in
   mpv | vlc) ;;
   *) fail "неизвестный плеер: $player" ;;

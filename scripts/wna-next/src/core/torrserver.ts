@@ -218,9 +218,15 @@ export function saveFile(
  * `mpv`/`vlc` с путём или адресом, поэтому target percent-encoded: иначе
  * `http://…` разрежется по `&` и `#`.
  */
-export function launchUrl(player: string, target: string): string {
+/**
+ * Ссылка для обработчика схемы. `root` — имя выбранной в браузере папки:
+ * абсолютный путь к ней браузер не знает, поэтому обработчик находит её сам,
+ * а `target` тогда относителен папке.
+ */
+export function launchUrl(player: string, target: string, root = ''): string {
   const kind = player === 'vlc' ? 'vlc' : 'mpv';
-  return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target);
+  const tail = root ? '&root=' + encodeURIComponent(root) : '';
+  return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target) + tail;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

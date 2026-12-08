@@ -301,6 +301,10 @@ test('launchUrl: ссылка обработчика wna:// с плеером и
     torr.launchUrl('unknown', 'http://h'),
     'wna://open?player=mpv&target=http%3A%2F%2Fh'
   );
+  assert.equal(
+    torr.launchUrl('mpv', 'TV Shows/Show/Season 1/ep.mkv', 'Media'),
+    'wna://open?player=mpv&target=TV%20Shows%2FShow%2FSeason%201%2Fep.mkv&root=Media'
+  );
   // обработчик декодирует target: должен получиться исходный путь или адрес
   assert.equal(
     decodeURIComponent('wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2Fa.mkv'.split('target=')[1]),

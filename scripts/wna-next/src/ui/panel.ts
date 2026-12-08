@@ -1163,11 +1163,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     form.append(input, buttons, hint, preview);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
-      if (pathLooksLikePlayer(input.value, state.player)) {
-        toast(t('files.pathLooksLikePlayer'));
-        return;
-      }
       setLibraryPath(input.value);
+      if (pathLooksLikePlayer(input.value, state.player)) toast(t('files.pathLooksLikePlayer'));
       pathPromptVisible = false;
       toast(t('settings.saved'));
       const file = pendingPlay;
@@ -1182,21 +1179,23 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   /** Открыть файл системным плеером; без пути спрашиваем его один раз. */
   function playFile(file: LibraryFile): void {
-    if (pathLooksLikePlayer(state.libraryPath, state.player)) {
-      pendingPlay = file;
-      pathPromptVisible = true;
-      renderFiles();
+    const usable = state.libraryPath && !pathLooksLikePlayer(state.libraryPath, state.player);
+    const target = usable ? playerTarget(state.libraryPath, file.path) : '';
+
+    if (target) {
+      window.open(launchUrl(state.player, target), '_self');
       return;
     }
 
-    const target = playerTarget(state.libraryPath, file.path);
-    if (!target) {
-      pendingPlay = file;
-      pathPromptVisible = true;
-      renderFiles();
+    // путь не задан (или это путь к плееру) — обработчик найдёт папку по имени
+    if (libraryIndex) {
+      window.open(launchUrl(state.player, file.path, libraryIndex.root), '_self');
       return;
     }
-    window.open(launchUrl(state.player, target), '_self');
+
+    pendingPlay = file;
+    pathPromptVisible = true;
+    renderFiles();
   }
 
   /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
@@ -1744,11 +1743,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
       const wanted = controls.libraryPath ? controls.libraryPath.value : state.libraryPath;
-      if (pathLooksLikePlayer(wanted, playerValue)) {
-        toast(t('files.pathLooksLikePlayer'));
-      } else {
-        setLibraryPath(wanted);
-      }
+      setLibraryPath(wanted);
+      if (pathLooksLikePlayer(wanted, playerValue)) toast(t('files.pathLooksLikePlayer'));
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();

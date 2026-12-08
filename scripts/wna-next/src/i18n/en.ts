@@ -118,9 +118,9 @@ export default {
   'files.pathUnset': 'not set',
   'files.pathPlaceholder': '/home/me/Media',
   'files.pathHint':
-    'The browser knows the folder only by name ({folder}): type where it lives on disk — {player} gets that path plus the path inside the folder.',
+    'Optional: the folder is found by its name ({folder}) when the file opens. Fill this in when there are several folders with that name, or when the player should not search — then {player} gets this path plus the path inside the folder.',
   'files.pathLooksLikePlayer':
-    'This looks like the player program itself. The player needs the folder that holds your videos.',
+    'This is the player program, not a folder — it is ignored and the folder is found by name.',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
   'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',
