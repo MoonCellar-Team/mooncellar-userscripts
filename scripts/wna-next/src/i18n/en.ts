@@ -114,13 +114,6 @@ export default {
   'files.copy': 'Click to copy the path',
   'files.copied': 'Path copied',
   'files.playIn': 'Play in {player}',
-  'files.path': 'Folder path',
-  'files.pathUnset': 'not set',
-  'files.pathPlaceholder': '/home/me/Media',
-  'files.pathHint':
-    'Optional: the folder is found by its name ({folder}) when the file opens. Fill this in when there are several folders with that name, or when the player should not search — then {player} gets this path plus the path inside the folder.',
-  'files.pathLooksLikePlayer':
-    'This is the player program, not a folder — it is ignored and the folder is found by name.',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
   'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',

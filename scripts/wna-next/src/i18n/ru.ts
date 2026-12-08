@@ -120,13 +120,6 @@ export default {
   'files.copy': 'Клик — скопировать путь',
   'files.copied': 'Путь скопирован',
   'files.playIn': 'Смотреть в {player}',
-  'files.path': 'Путь к папке',
-  'files.pathUnset': 'не задан',
-  'files.pathPlaceholder': '/home/me/Media',
-  'files.pathHint':
-    'Необязательно: при запуске папка находится по имени ({folder}). Заполните, если папок с таким именем несколько или если плеер не должен искать, — тогда {player} получит этот путь вместе с путём внутри папки.',
-  'files.pathLooksLikePlayer':
-    'Это путь к программе, а не к папке — он не используется, папка находится по имени.',
   'status.libraryCopyFailed': 'Не удалось скопировать путь',
   'status.libraryDenied': 'Браузер не дал доступ к папке',
   'status.libraryUnsupported': 'Браузер не умеет читать папки — нужен Chrome или Edge на компьютере',

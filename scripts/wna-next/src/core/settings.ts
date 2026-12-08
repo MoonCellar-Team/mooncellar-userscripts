@@ -36,7 +36,6 @@ interface Defaults {
   torrserver: string;
   player: PlayerKind;
   defaultTab: DefaultTab;
-  libraryPath: string;
 }
 
 const DEFAULTS: Defaults = {
@@ -50,9 +49,7 @@ const DEFAULTS: Defaults = {
   torrserver: 'http://127.0.0.1:8090',
   player: 'mpv',
   // без ключа Jackett не работает — автоматически открываем «Сайты»
-  defaultTab: 'auto',
-  // абсолютный путь к выбранной папке: браузер его не знает, его задаёт человек
-  libraryPath: ''
+  defaultTab: 'auto'
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -66,7 +63,6 @@ export interface SettingsState {
   torrserver: string;
   player: PlayerKind;
   defaultTab: DefaultTab;
-  libraryPath: string;
 }
 
 function readRaw(name: string): string | null {
@@ -143,7 +139,6 @@ export const state: SettingsState = {
   torrserver: String(read('torrserver')).trim().replace(/\/+$/, ''),
   player: readPlayer(),
   defaultTab: readDefaultTab(),
-  libraryPath: String(read('libraryPath') || '').trim().replace(/\\/g, '/').replace(/\/+$/, '')
 };
 
 export function setBase(value: unknown): void {
@@ -192,14 +187,6 @@ export function setTorrserver(value: unknown): void {
 export function setPlayer(value: unknown): void {
   state.player = value === 'vlc' ? 'vlc' : 'mpv';
   write('player', state.player);
-}
-
-export function setLibraryPath(value: unknown): void {
-  state.libraryPath = String(value || '')
-    .trim()
-    .replace(/\\/g, '/')
-    .replace(/\/+$/, '');
-  write('libraryPath', state.libraryPath);
 }
 
 export function setDefaultTab(value: unknown): void {

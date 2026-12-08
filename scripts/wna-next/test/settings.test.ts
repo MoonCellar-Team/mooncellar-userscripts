@@ -85,11 +85,3 @@ test('неизвестный плеер — mpv', () => {
   assert.equal(localStorage.getItem('wna-next:player'), 'mpv');
 });
 
-test('setLibraryPath нормализует разделители и чистит хвост', async () => {
-  settings.setLibraryPath('D:\\Films\\');
-  assert.equal(settings.state.libraryPath, 'D:/Films');
-  assert.equal(localStorage.getItem('wna-next:libraryPath'), 'D:/Films');
-
-  settings.setLibraryPath('/srv/media/');
-  assert.equal(settings.state.libraryPath, '/srv/media');
-});

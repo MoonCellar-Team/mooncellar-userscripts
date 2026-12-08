@@ -124,9 +124,10 @@ looks while hovering the poster.
   script indexes it once: file paths, ids from the NFO files and season/episode
   numbers. The "Local files" tab (left of "Sites") then lists the matching files
   with their paths, and a click copies the path. The play button opens the file
-  in mpv or VLC: the browser never learns the folder path, so the "Player path"
-  line above the file list asks for it once — the folder and the path stay
-  remembered between sessions. Matching goes by id first — tmdb, trakt, imdb or
+  in mpv or VLC: the browser never learns the folder path, so the link carries
+  the folder name and the path inside it, and the `wna-player` scheme handler
+  finds the folder itself (home, Videos, Media, Downloads, /mnt, /media, then a
+  bounded find) and remembers the root in `~/.local/state/wna-player-root`. Matching goes by id first — tmdb, trakt, imdb or
   tvdb from `<uniqueid>`, with the show id taken from `tvshow.nfo`; when a file
   has no NFO with ids, the words of the card title are looked up in the file
   name (release noise like `1080p` or `x265` ignored; an episode still needs the
