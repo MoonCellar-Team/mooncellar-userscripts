@@ -21,6 +21,9 @@ import { fileURLToPath } from 'node:url';
 import type { SourceSection, SourceSite } from '../src/types.ts';
 
 export const FMHY_URL = 'https://fmhy.net/video';
+/** Индекс аниме-сайтов: главная — торренты, страница раздела — онлайн. */
+export const EVERYTHINGMOE_URL = 'https://everythingmoe.com/';
+export const EVERYTHINGMOE_ANIME_URL = 'https://everythingmoe.com/section/anime';
 export const FMHY_FILE = fileURLToPath(new URL('../src/data/fmhy-sources.json', import.meta.url));
 /** Кэш разведки хостов: язык и шаблон поиска, чтобы не дёргать сеть каждую сборку. */
 export const FMHY_META_FILE = fileURLToPath(
@@ -62,7 +65,7 @@ export interface RefreshResult {
   error?: string;
 }
 
-/** Ссылки не на сами сайты: чаты, зеркала-заметки, магазины, вики. */
+/** Ссылки не на сами сайты: чаты, зеркала-заметки, магазины, вики, userscript'ы. */
 const SKIP_HOSTS = [
   'discord.',
   't.me',
@@ -77,6 +80,7 @@ const SKIP_HOSTS = [
   'wikipedia.org',
   'fmhy.net',
   'google.',
+  'greasyfork.org',
   'twitter.com',
   'x.com',
   'ko-fi.com',
@@ -90,6 +94,17 @@ const SKIP_HOSTS = [
   'microsoft.com',
   'archive.org'
 ];
+
+/**
+ * Хосты, до которых сборка не может достучаться: Cloudflare отдаёт 403 уже
+ * на главную, поэтому ни формы, ни пробы не видно. Шаблон проверен вручную
+ * и хранится здесь только как адрес выдачи — без названий и ссылок на файлы.
+ */
+const SEARCH_OVERRIDES: Record<string, string> = {
+  '1337x.to': 'https://1337x.to/search/%s/1/',
+  // Cloudflare не пускает на выдачу, но путь нашли: /browse/?q=<запрос>
+  'ext.to': 'https://ext.to/browse/?q=%s'
+};
 
 // Live TV / Sports (IPTV, ставки, прямые эфиры) — не источники фильмов и
 // сериалов, поэтому в базу скрипта не берём.
@@ -215,12 +230,15 @@ function withPlaceholder(url: URL, field: string): string {
  * Шаблон поиска по разметке главной.
  *
  * Сначала форма: `<form action="…">` с GET и текстовым полем из SEARCH_FIELDS.
- * Потом готовая ссылка «/search?q=…» в разметке. Потом признак WordPress
- * (`wp-content`) — там поиск всегда `?s=`.
+ * Если имя поля незнакомое (`q1` у EZTV), но форма называется search/find и
+ * текстовое поле в ней одно — берём его. Потом готовая ссылка «/search?q=…»
+ * в разметке. Потом признак WordPress (`wp-content`) — там поиск всегда `?s=`.
  * Возвращает ссылку с «%s» или null.
  */
 export function searchTemplate(html: string, base: string): string | null {
-  const forms = html.match(/<form[\s\S]{0,1500}?<\/form>/gi) || [];
+  // 1500 не хватало формам с длинными <select> (Nyaa — 3 КБ), и поиск терялся.
+  // Предел нужен только чтобы незакрытый <form> не захватил полстраницы.
+  const forms = html.match(/<form[\s\S]{0,8000}?<\/form>/gi) || [];
 
   for (const form of forms) {
     const attrs = /<form([^>]*)>/i.exec(form);
@@ -233,6 +251,9 @@ export function searchTemplate(html: string, base: string): string | null {
     const action = absoluteUrl(actionMatch ? actionMatch[1] : base, base);
     if (!action) continue;
 
+    let fallback: string | null = null;
+    let textFields = 0;
+
     const inputs = form.match(/<input[^>]*>/gi) || [];
     for (const input of inputs) {
       if (/type=["']?(?:hidden|submit|button|checkbox|radio|image)/i.test(input)) continue;
@@ -241,12 +262,28 @@ export function searchTemplate(html: string, base: string): string | null {
       if (!nameMatch) continue;
 
       const field = nameMatch[1].toLowerCase();
-      if (!SEARCH_FIELDS.includes(field)) continue;
+      if (SEARCH_FIELDS.includes(field)) {
+        try {
+          return withPlaceholder(new URL(action), nameMatch[1]);
+        } catch {
+          continue;
+        }
+      }
 
+      const typeMatch = /type=["']?([a-z]+)/i.exec(input);
+      if (typeMatch && !/^(?:text|search|txt)$/i.test(typeMatch[1])) continue;
+
+      textFields += 1;
+      if (textFields === 1) fallback = nameMatch[1];
+    }
+
+    // action/name/id формы говорят, что это поиск, а поле всего одно:
+    // незнакомое имя вроде q1 всё равно даёт рабочую ссылку на выдачу
+    if (fallback && textFields === 1 && /(?:search|find|browse)/i.test(attrs[1] + ' ' + action)) {
       try {
-        return withPlaceholder(new URL(action), nameMatch[1]);
+        return withPlaceholder(new URL(action), fallback);
       } catch {
-        continue;
+        // форма без пригодного action — идём дальше
       }
     }
   }
@@ -281,14 +318,38 @@ export function searchTemplate(html: string, base: string): string | null {
 const PROBE_TIMEOUT = 5000;
 
 /** Кандидаты для сайтов, у которых поиск не видно в разметке главной. */
-const PROBE_PATHS = ['?s=', '/search?q=', '/search?keyword=', '/find?q=', '/search?query='];
+const PROBE_PATHS = [
+  '?s=',
+  '/search?q=',
+  '/search?keyword=',
+  '/find?q=',
+  '/search?query=',
+  // поиск путём: /search/<запрос>, как у EZTV
+  '/search/',
+  // путь с сегментом all: /search/all/<запрос>, как у LimeTorrents
+  '/search/all/',
+  '/find/'
+];
+
+/** Заголовок страницы упоминает запрос — значит, выдача собрана по нему. */
+function titleMentionsProbe(html: string, probe: string): boolean {
+  const title = /<title[^>]*>([\s\S]{0,300}?)<\/title>/i.exec(html);
+  if (!title) return false;
+
+  const haystack = title[1].toLowerCase();
+  if (haystack.includes(probe)) return true;
+
+  return new RegExp(`${probe}[^<]{0,40}(results|поиск|результат)`, 'i').test(haystack);
+}
 
 /**
  * Отличает страницу поиска от главной: SPA на любой ?s=test отдаёт ту же
  * главную, поэтому требуем, чтобы пробное слово попало в <title> или в
- * заголовок результатов.
+ * заголовок результатов. Бывает, что заголовок у выдачи общий — «Search -
+ * nekoBT»: тогда поиском считается страница, которая заметно отличается от
+ * главной и по заголовку, и по содержимому.
  */
-function looksLikeSearch(html: string, status: number, probe: string): boolean {
+export function looksLikeSearch(html: string, status: number, probe: string, home = ''): boolean {
   if (status < 200 || status >= 300) return false;
   if (html.length < 800) return false;
 
@@ -298,16 +359,44 @@ function looksLikeSearch(html: string, status: number, probe: string): boolean {
   const haystack = title[1].toLowerCase();
   if (/(404|not found|error)/i.test(haystack)) return false;
 
-  if (haystack.includes(probe)) return true;
+  if (titleMentionsProbe(html, probe)) return true;
 
-  return new RegExp(`${probe}[^<]{0,40}(results|поиск|результат)`, 'i').test(haystack);
+  const homeTitle = home ? (/<title[^>]*>([\s\S]{0,300}?)<\/title>/i.exec(home) || [])[1] : '';
+  if (!homeTitle || homeTitle.trim().toLowerCase() === haystack) return false;
+
+  return Math.abs(html.length - home.length) > home.length * 0.05;
+}
+
+/**
+ * Проверяет, что запрос в адресе действительно меняет выдачу: подставляет
+ * другое слово и смотрит, изменилась ли страница (`?q=` у nekoBT игнорируется,
+ * а `?query=` работает). Нужен для выдачи с общим заголовком, которую отличают
+ * от главной только по содержимому.
+ */
+async function queryChangesPage(candidate: string, first: string): Promise<boolean> {
+  const other = 'zzzz';
+
+  try {
+    const response = await fetch(candidate + other, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; wna-next-builder)' },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(PROBE_TIMEOUT)
+    });
+
+    if (!response.ok) return false;
+
+    const html = await response.text();
+    return html.includes(other) || Math.abs(html.length - first.length) > first.length * 0.05;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * Проверяет кандидатов запросом с пробным словом. Сайты на JS-фреймворках и
  * за Cloudflare иначе остаются без шаблона: там форма поиска рисуется скриптом.
  */
-async function discoverSearch(site: FmhySite): Promise<string | null> {
+async function discoverSearch(site: FmhySite, home = ''): Promise<string | null> {
   const origin = absoluteUrl('/', site.link);
   if (!origin) return null;
 
@@ -325,7 +414,12 @@ async function discoverSearch(site: FmhySite): Promise<string | null> {
       if (!response.ok) continue;
 
       const html = await response.text();
-      if (looksLikeSearch(html, response.status, probe)) return candidate + '%s';
+      if (!looksLikeSearch(html, response.status, probe, home)) continue;
+
+      // приём по сходству с главной ненадёжен: подтверждаем вторым запросом
+      if (!titleMentionsProbe(html, probe) && !(await queryChangesPage(candidate, html))) continue;
+
+      return candidate + '%s';
     } catch {
       // недоступен с этой машины — пробуем следующий шаблон
     }
@@ -358,12 +452,61 @@ function cleanName(raw: string): string {
   return name;
 }
 
+/**
+ * Описание пункта — текст после имени. Нужен, чтобы отличить сайт от
+ * приложения: «Hayase - Torrent Streaming App» в каталоге сайтов не нужен,
+ * его нельзя открыть как площадку и искать в нём раздачи.
+ */
+function descriptionOf(item: string): string {
+  const text = item
+    .replace(ZERO_WIDTH, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return text.split(' - ')[1] || '';
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
   } catch {
     return '';
   }
+}
+
+/**
+ * Ссылка самого сайта: в FMHY имя пункта — это текст его ссылки
+ * («<strong><a href>Name</a></strong> - описание»), а зеркала идут следом.
+ * Пункты-подборки инструментов (например «Nyaa Tools») имени-ссылки не имеют:
+ * их ссылки ведут на GitHub или на чужие страницы, и сайтом такой пункт не
+ * является — иначе он попадёт в базу с чужой ссылкой.
+ */
+function siteLink(item: string, name: string): string | null {
+  const lower = name.toLowerCase();
+  const anchors = [...item.matchAll(/<a\b[^>]*href="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((match) => ({
+    url: match[1],
+    text: cleanName(match[2]).toLowerCase()
+  }));
+
+  // У сайта имя — ссылка (пусть и на служебный хост вроде YouTube); у подборки
+  // инструментов («Nyaa Tools») имени-ссылки нет вовсе, и брать первую
+  // попавшуюся ссылку из описания нельзя — это будет чужой сайт.
+  if (!anchors.some((anchor) => anchor.text.length >= 2 && lower.startsWith(anchor.text))) return null;
+
+  // Дальше — прежнее правило: первая ссылка не на служебный хост.
+  const link = anchors.find((anchor) => {
+    const host = hostOf(anchor.url);
+    return host && !SKIP_HOSTS.some((skip) => host.includes(skip));
+  });
+
+  return link ? link.url : null;
 }
 
 /** Разбирает разметку fmhy.net/video в плоский список сайтов. */
@@ -381,20 +524,19 @@ export function parseFmhy(html: string): FmhySite[] {
     const chunk = source.slice(start, next < 0 ? source.length : next);
 
     for (const item of chunk.match(/<li[\s\S]*?<\/li>/g) || []) {
-      const link = (item.match(/href="(https?:\/\/[^"]+)"/g) || [])
-        .map((match) => match.slice(6, -1))
-        .find((url) => {
-          const host = hostOf(url);
-          return host && !SKIP_HOSTS.some((skip) => host.includes(skip));
-        });
+      const name = cleanName(item);
+      if (name.length < 2 || name.length > 60) continue;
 
+      // приложение, клиент или плагин — не площадка, искать в нём нечего
+      if (/\bapp(lication)?\b|\bclient\b/i.test(descriptionOf(item))) continue;
+
+      const link = siteLink(item, name);
       if (!link) continue;
 
-      const name = cleanName(item);
       const host = hostOf(link);
       const key = name.toLowerCase();
 
-      if (name.length < 2 || name.length > 60 || !host) continue;
+      if (!host) continue;
       if (/^back to top$/i.test(name)) continue;
       if (seenHosts.has(host) || seenNames.has(key)) continue;
 
@@ -408,6 +550,133 @@ export function parseFmhy(html: string): FmhySite[] {
         host
       });
     }
+  }
+
+  return result;
+}
+
+/**
+ * Разбирает аниме-торренты из индекса everythingmoe.com: каждая площадка —
+ * `<div class="section-item" data-filter="Anime, Torrent, …">` со ссылкой в
+ * `data-link`. Берём пункты, у которых в фильтре есть и Anime, и Torrent;
+ * остальные разделы (стриминг, манга) не нужны.
+ */
+interface MoeItem {
+  name: string;
+  link: string;
+  host: string;
+  filter: string;
+  licensed: boolean;
+}
+
+/** Общий разбор пунктов everythingmoe: имя, ссылка и теги фильтра. */
+function readMoeItems(html: string): MoeItem[] {
+  const source = String(html || '');
+  const result: MoeItem[] = [];
+
+  for (const match of source.matchAll(/<div\b[^>]*class="(section-item[^"]*)"[^>]*>/g)) {
+    const tag = match[0];
+    const start = (match.index ?? 0) + tag.length;
+    const body = source.slice(start, start + 2000);
+    const anchor = /<a\b[^>]*data-link="(https?:\/\/[^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(body);
+    if (!anchor) continue;
+
+    const name = cleanName(anchor[2]);
+    const link = anchor[1].trim();
+    const host = hostOf(link);
+    if (name.length < 2 || name.length > 60 || !host) continue;
+
+    result.push({
+      name,
+      link,
+      host,
+      filter: /data-filter="([^"]*)"/.exec(tag)?.[1] || '',
+      licensed: /section-licensed/.test(match[1])
+    });
+  }
+
+  return result;
+}
+
+/** Отбрасывает дубли по хосту и имени и раскладывает по разделу/категории. */
+function toMoeSites(
+  items: MoeItem[],
+  section: ContentSection,
+  cat: string,
+  skipLicensed = false
+): FmhySite[] {
+  const result: FmhySite[] = [];
+  const seenHosts = new Set<string>();
+  const seenNames = new Set<string>();
+
+  for (const item of items) {
+    if (skipLicensed && item.licensed) continue;
+
+    const key = item.name.toLowerCase();
+    if (seenHosts.has(item.host) || seenNames.has(key)) continue;
+
+    seenHosts.add(item.host);
+    seenNames.add(key);
+    result.push({ section, cat, name: item.name, link: item.link, host: item.host });
+  }
+
+  return result;
+}
+
+/**
+ * Разбирает аниме-торренты из индекса everythingmoe.com: каждая площадка —
+ * `<div class="section-item" data-filter="Anime, Torrent, …">` со ссылкой в
+ * `data-link`. Берём пункты, у которых в фильтре есть и Anime, и Torrent;
+ * остальные разделы (стриминг, манга) не нужны.
+ */
+export function parseEverythingMoe(html: string): FmhySite[] {
+  const items = readMoeItems(html).filter((item) => {
+    const tags = item.filter.split(',').map((value) => value.trim().toLowerCase());
+    return tags.includes('anime') && tags.includes('torrent');
+  });
+
+  return toMoeSites(items, 'Anime', 'Torrent');
+}
+
+/**
+ * Разбирает аниме-онлайн сайты со страницы `/section/anime`: там весь список,
+ * а не только верхушка с главной. Лицензионные площадки (Crunchyroll, Netflix,
+ * YouTube) пропускаются: они живут в отдельном списке легальных источников.
+ */
+export function parseEverythingMoeAnime(html: string): FmhySite[] {
+  return toMoeSites(readMoeItems(html), 'Anime', 'Online', true);
+}
+
+/**
+ * Добавляет пункты второго каталога к FMHY. Дубликатом считаются совпадение
+ * хоста ссылки (тот же сайт с другим адресом страницы) и совпадение имени:
+ * у everythingmoe SeaDex ведёт на releases.moe, а в FMHY — на seadex.moe.
+ */
+export function mergeEverythingMoe(base: FmhySite[], extra: FmhySite[]): FmhySite[] {
+  const hosts = new Set(base.map((site) => site.host));
+  const names = new Set(base.map((site) => site.name.toLowerCase()));
+  const result = [...base];
+
+  for (const site of extra) {
+    const key = site.name.toLowerCase();
+
+    if (hosts.has(site.host)) {
+      // Каталоги расходятся в категории: FMHY держит AniTosho в «Anime
+      // Downloading», а everythingmoe тегирует его Anime+Torrent. Торрент-
+      // метка второго каталога сильнее: сайт переносится в Torrent, имя и
+      // ссылка остаются из FMHY.
+      if (site.cat === 'Torrent') {
+        const index = result.findIndex((item) => item.host === site.host && item.cat !== 'Torrent');
+        if (index >= 0) result[index] = { ...result[index], cat: 'Torrent' };
+      }
+      continue;
+    }
+
+    if (names.has(key)) continue;
+
+    hosts.add(site.host);
+    names.add(key);
+    result.push(site);
   }
 
   return result;
@@ -493,9 +762,10 @@ async function inspectSite(
   cache: Record<string, MetaEntry>,
   ignoreCache = false
 ): Promise<SiteMeta> {
+  const override = SEARCH_OVERRIDES[site.host] || null;
   const cached = cache[site.host];
   if (!ignoreCache && cached && Date.now() - cached.at < META_TTL) {
-    return { lang: cached.lang, template: cached.template };
+    return { lang: cached.lang, template: override || cached.template };
   }
 
   let html = '';
@@ -510,11 +780,50 @@ async function inspectSite(
 
   const meta: SiteMeta = {
     lang: guessLang(site.host, site.name, html),
-    template: detected || (await discoverSearch(site))
+    // оверрайд сильнее разметки: у таких хостов её всё равно не получить
+    template: override || detected || (await discoverSearch(site, html))
   };
 
   cache[site.host] = { ...meta, at: Date.now() };
   return meta;
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Подтягивает аниме с everythingmoe.com: торренты с главной и онлайн-сайты со
+ * страницы раздела. Источник необязательный: каждая страница обёрнута в свой
+ * try/catch, без сети просто остаётся каталог FMHY.
+ */
+async function loadEverythingMoe(log: (message: string) => void): Promise<FmhySite[]> {
+  const [torrents, online] = await Promise.all([
+    (async () => {
+      try {
+        const page = await download(EVERYTHINGMOE_URL, PAGE_TIMEOUT);
+        const sites = parseEverythingMoe(page);
+        log(`everythingmoe: аниме-торрентов ${sites.length}`);
+        return sites;
+      } catch (error) {
+        log(`everythingmoe: торренты не разобрали (${messageOf(error)}), остаётся FMHY`);
+        return [];
+      }
+    })(),
+    (async () => {
+      try {
+        const page = await download(EVERYTHINGMOE_ANIME_URL, PAGE_TIMEOUT);
+        const sites = parseEverythingMoeAnime(page);
+        log(`everythingmoe: аниме-онлайн ${sites.length}`);
+        return sites;
+      } catch (error) {
+        log(`everythingmoe: аниме-онлайн не разобрали (${messageOf(error)}), остаётся FMHY`);
+        return [];
+      }
+    })()
+  ]);
+
+  return mergeEverythingMoe(online, torrents);
 }
 
 /**
@@ -538,9 +847,11 @@ export async function refreshFmhy({
 
   try {
     const html = await download(FMHY_URL, PAGE_TIMEOUT);
-    const sites = parseFmhy(html);
+    const base = parseFmhy(html);
 
-    if (sites.length < 50) throw new Error('слишком мало сайтов: ' + sites.length);
+    if (base.length < 50) throw new Error('слишком мало сайтов: ' + base.length);
+
+    const sites = mergeEverythingMoe(base, await loadEverythingMoe(log));
 
     const cache = readMeta();
     const prepared: (FmhySite & { lang: SiteLang })[] = [];

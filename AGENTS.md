@@ -70,8 +70,8 @@ scripts/wna-next/             скрипт: package.json, src/, test/, docs/, RE
   src/ui/og.ts                разметка og.trakt.tv: карточка, постер, кнопка
   src/ui/styles.css           CSS (loader text, вставляется одним <style>)
   src/data/*-sources.json     легальные источники (RU / EN); каталог FMHY — из tools/fmhy.ts
-  src/data/fmhy-sources.json  каталог с fmhy.net — генерируется, руками не править
-  tools/fmhy.ts              разбор fmhy.net + обновление JSON
+  src/data/fmhy-sources.json  каталог сайтов (fmhy.net + аниме everythingmoe.com) — генерируется, руками не править
+  tools/fmhy.ts              разбор fmhy.net и everythingmoe.com + обновление JSON
   tools/pregenerate.ts       хук сборки: обновить каталог перед бандлом
   test/                       unit + e2e
   docs/                       архитектура, источники, тесты, переводы
@@ -167,10 +167,11 @@ dist/                         результаты сборки (в git не п�
   официальные платформы и базы данных (Yandex, VK Video, Kinopoisk, YouTube,
   IMDb, TMDB, TheTVDB, MyAnimeList, AniList, AniDB, MyDramaList, Shikimori).
   Пиратские стриминги, DDL и торренты в репозиторий не добавлять: они приходят
-  из fmhy.net на сборке в `src/data/fmhy-sources.json`, а файл в `.gitignore`.
+  из fmhy.net и everythingmoe.com (аниме-онлайн и торренты) на сборке в
+  `src/data/fmhy-sources.json`, а файл в `.gitignore`.
 - **Сеть — Jackett, каталоги названий (Trakt, TMDB) и проверка доступности
   сайтов.** База сайтов — статические данные, сайт открывается новой вкладкой.
-  Сборка (`build.mjs`) один раз ходит на fmhy.net через
+  Сборка (`build.mjs`) один раз ходит на fmhy.net и everythingmoe.com через
   `scripts/wna-next/tools/pregenerate.ts`; это единственный сетевой шаг
   сборки, он не должен ронять билд — нет сети, остаётся прежний JSON.
   Запросы к Trakt/TMDB идут исключительно по клику на карточку

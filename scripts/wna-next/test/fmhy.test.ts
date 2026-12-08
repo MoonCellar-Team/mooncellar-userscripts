@@ -4,6 +4,10 @@ import test from 'node:test';
 import {
   classifyContent,
   guessLang,
+  looksLikeSearch,
+  mergeEverythingMoe,
+  parseEverythingMoe,
+  parseEverythingMoeAnime,
   parseFmhy,
   searchTemplate,
   toSources
@@ -92,6 +96,46 @@ test('шаблон поиска из формы, из ссылки и из WordP
   assert.equal(searchTemplate(post, 'https://site.example/'), null);
 });
 
+test('шаблон поиска: незнакомое поле в форме поиска', () => {
+  // EZTV: поле называется q1, но форма поиска и поле в ней одно
+  const eztv = `<form action="/search/" method="GET" name="search" id="searchsearch_submit">
+    <input type="txt" name="q1" size="60" value="" />
+    <input type="checkbox" name="q_search_tv_packs_only" value="on" />
+    <input type="submit" value="Search" name="search" />
+  </form>`;
+  assert.equal(searchTemplate(eztv, 'https://site.example/'), 'https://site.example/search/?q1=%s');
+
+  // два текстовых поля без знакомого имени — не угадываем
+  const ambiguous = `<form action="/search/" method="get"><input name="q1"><input name="q2"></form>`;
+  assert.equal(searchTemplate(ambiguous, 'https://site.example/'), null);
+
+  // форма не про поиск — одно поле само по себе ничего не значит
+  const login = `<form action="/login" method="get"><input name="user"></form>`;
+  assert.equal(searchTemplate(login, 'https://site.example/'), null);
+
+  // rutracker.org: в action нет слова search, зато оно есть в id формы
+  const rutracker = `<form id="quick-search-guest" method="get" action="tracker.php">
+    <input id="search-text-guest" type="text" name="nm" value="" />
+    <input type="hidden" name="t" value="" />
+  </form>`;
+  assert.equal(
+    searchTemplate(rutracker, 'https://rutracker.org/forum/index.php'),
+    'https://rutracker.org/forum/tracker.php?nm=%s'
+  );
+});
+
+test('шаблон поиска: длинная форма с <select> не обрезается', () => {
+  // Nyaa: в форме поиска два <select> с категориями, она больше 3 КБ
+  const options = '<option value="1_0">Category</option>'.repeat(80);
+  const nyaa = `<form action="/" method="get">
+    <input type="text" name="q" placeholder="Search..." />
+    <select name="f">${options}</select>
+    <select name="c">${options}</select>
+  </form>`;
+  assert.ok(nyaa.length > 3000);
+  assert.equal(searchTemplate(nyaa, 'https://site.example/'), 'https://site.example/?q=%s');
+});
+
 test('toSources раскладывает по языкам, а не по отдельной категории', () => {
   const sites = parseFmhy(HTML).map((site, index) => ({
     ...site,
@@ -128,3 +172,138 @@ test('parseFmhy не падает на пустой разметке', () => {
   assert.deepEqual(parseFmhy(''), []);
   assert.deepEqual(toSources([]), { Russian: [], English: [] });
 });
+
+test('пункт-подборка без ссылки на имя сайтом не становится', () => {
+  // «Nyaa Tools» — список инструментов: у имени ссылки нет, а единственная
+  // неслужебная ссылка ведёт на чужую страницу (Quality Tags у SeaDex).
+  const sites = parseFmhy(`
+<h2 id="torrent-sites" tabindex="-1">Torrent</h2>
+<ul>
+  <li><strong>Nyaa Tools</strong> - <a href="https://github.com/a/b">Add Features</a>
+    / <a href="https://releases.moe/about/">Quality Tags</a></li>
+  <li><strong><a href="https://nyaa.si/">Nyaa</a></strong> - Sub / Dub</li>
+</ul>`);
+
+  assert.deepEqual(
+    sites.map((site) => [site.name, site.link]),
+    [['Nyaa', 'https://nyaa.si/']]
+  );
+});
+
+test('ссылка имени может быть началом названия с зеркалом', () => {
+  const sites = parseFmhy(`
+<h2 id="torrent-sites" tabindex="-1">Torrent</h2>
+<ul>
+  <li><strong><a href="https://cno.to/">Cno</a> / <a href="https://beta.example/">Beta</a></strong></li>
+</ul>`);
+
+  assert.deepEqual(
+    sites.map((site) => [site.name, site.link]),
+    [['Cno / Beta', 'https://cno.to/']]
+  );
+});
+
+test('приложения и клиенты площадками не считаются', () => {
+  // «Hayase - Torrent Streaming App» — программа, а не трекер: искать в ней
+  // раздачи нельзя, поэтому в каталог сайтов она не попадает.
+  const sites = parseFmhy(`
+<h2 id="torrent-sites" tabindex="-1">Torrent</h2>
+<ul>
+  <li><strong><a href="https://hayase.watch/">Hayase</a></strong> - Torrent Streaming App / Extensions / Wiki</li>
+  <li><strong><a href="https://seanime.app/">Seanime</a></strong> - Torrent Streaming App</li>
+  <li><strong><a href="https://nyaa.si/">Nyaa</a></strong> - Sub / Dub</li>
+</ul>`);
+
+  assert.deepEqual(sites.map((site) => site.name), ['Nyaa']);
+});
+
+test('выдача с общим заголовком отличается от главной', () => {
+  // nekoBT отдаёт «Search - nekoBT» без слова запроса, но содержимое другое
+  const home = `<html><head><title>Home - nekoBT</title></head><body>${'x'.repeat(1200)}</body></html>`;
+  const search = `<html><head><title>Search - nekoBT</title></head><body>${'y'.repeat(900)}</body></html>`;
+  const shell = `<html><head><title>Home - nekoBT</title></head><body>${'x'.repeat(1200)}</body></html>`;
+
+  assert.equal(looksLikeSearch(search, 200, 'test', home), true);
+  // SPA на любой запрос отдаёт ту же главную — это не поиск
+  assert.equal(looksLikeSearch(shell, 200, 'test', home), false);
+  // без главной сравнивать не с чем — остаётся прежнее правило про <title>
+  assert.equal(looksLikeSearch(search, 200, 'test'), false);
+});
+
+test('everythingmoe: только аниме-торренты, без стриминга и манги', () => {
+  const html = `
+    <div data-rank="1" data-filter="Anime, Torrent, DDL" class="section-item"><span>1.</span>
+      <a href="/s/nyaasi" data-link="https://nyaa.si/"><img src="x"> Nyaa</a></div>
+    <div data-rank="2" data-filter="Anime, Streaming" class="section-item"><span>2.</span>
+      <a href="/s/stream" data-link="https://stream.example/">Stream</a></div>
+    <div data-rank="3" data-filter="Manga, Torrent" class="section-item"><span>3.</span>
+      <a href="/s/manga" data-link="https://manga.example/">Manga Torrent</a></div>
+    <div data-rank="4" data-filter="Anime, Torrent" class="section-item"><span>4.</span>
+      <a href="/s/mirror" data-link="https://www.nyaa.si/"><img src="x"> Nyaa mirror</a></div>
+    <div data-rank="5" data-filter="Anime, Torrent" class="section-item"><span>5.</span>
+      <a href="/s/tsuki" data-link="https://tsukihime.org/">TsukiHime</a></div>`;
+
+  const sites = parseEverythingMoe(html);
+  assert.deepEqual(
+    sites.map((site) => site.name),
+    ['Nyaa', 'TsukiHime']
+  );
+  assert.equal(sites[0].link, 'https://nyaa.si/');
+  assert.equal(sites[0].section, 'Anime');
+  assert.equal(sites[0].cat, 'Torrent');
+});
+
+test('everythingmoe: дубликаты по хосту и имени не добавляются', () => {
+  const base = [
+    { section: 'Anime' as const, cat: 'Torrent', name: 'SeaDex', link: 'https://seadex.moe/', host: 'seadex.moe' },
+    { section: 'Anime' as const, cat: 'Torrent', name: 'Nyaa', link: 'https://nyaa.si/?q=%s', host: 'nyaa.si' }
+  ];
+  const extra = [
+    { section: 'Anime' as const, cat: 'Torrent', name: 'SeaDex', link: 'https://releases.moe/', host: 'releases.moe' },
+    { section: 'Anime' as const, cat: 'Torrent', name: 'Nyaa Alt', link: 'https://nyaa.si/', host: 'nyaa.si' },
+    { section: 'Anime' as const, cat: 'Torrent', name: 'TsukiHime', link: 'https://tsukihime.org/', host: 'tsukihime.org' }
+  ];
+
+  // FMHY держит AniTosho в DDL, everythingmoe тегирует его Anime+Torrent:
+  // запись остаётся одна, но переезжает в Torrent
+  base.push({
+    section: 'Anime' as const,
+    cat: 'DDL',
+    name: 'Anime Tosho',
+    link: 'https://animetosho.net/search?q=%s',
+    host: 'animetosho.net'
+  });
+  extra.push({
+    section: 'Anime' as const,
+    cat: 'Torrent',
+    name: 'AnimeTosho',
+    link: 'https://animetosho.net/',
+    host: 'animetosho.net'
+  });
+
+  const merged = mergeEverythingMoe(base, extra);
+  assert.deepEqual(
+    merged.map((site) => site.name),
+    ['SeaDex', 'Nyaa', 'Anime Tosho', 'TsukiHime']
+  );
+  assert.equal(merged.find((site) => site.host === 'animetosho.net')?.cat, 'Torrent');
+});
+
+test('everythingmoe: аниме-онлайн без лицензионных площадок', () => {
+  const html = `
+    <div class="section-item" data-filter="Self-host, Soft-sub">
+      <a href="/s/reanime" data-link="https://reanime.cz/home">Re:Anime</a></div>
+    <div class="section-item section-licensed" data-filter="Official">
+      <a href="/s/crunchy" data-link="https://www.crunchyroll.com/">Crunchyroll</a></div>
+    <div class="section-item" data-filter="Scraper">
+      <a href="/s/mirror" data-link="https://www.reanime.cz/">Re:Anime mirror</a></div>`;
+
+  const sites = parseEverythingMoeAnime(html);
+  assert.deepEqual(
+    sites.map((site) => site.name),
+    ['Re:Anime']
+  );
+  assert.equal(sites[0].cat, 'Online');
+  assert.equal(sites[0].section, 'Anime');
+});
+
