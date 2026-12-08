@@ -60,6 +60,10 @@ export default {
   'settings.playerPathPlaceholder': '/usr/bin/mpv',
   'settings.playerPathHint':
     'Полный путь к программе, которая открывает файл. Пусто — обработчик ищет mpv или VLC в PATH; заполните, если плеер лежит в другом месте.',
+  'settings.folderPath': 'Путь к папке',
+  'settings.folderPathPlaceholder': '/home/me/Media',
+  'settings.folderPathHint':
+    'Полный путь к папке с видео. Пусто — обработчик находит папку по имени; заполните, если папок с таким именем несколько.',
   'settings.playerHint':
     'Play отдаёт файл обработчику схемы wna://: программу по пути браузер запустить не может. Обработчик ставится один раз — tools/install-player.sh из репозитория.',
   'settings.traktKey': 'Ключ API Trakt',

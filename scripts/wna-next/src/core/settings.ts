@@ -37,6 +37,7 @@ interface Defaults {
   player: PlayerKind;
   defaultTab: DefaultTab;
   playerPath: string;
+  folderPath: string;
 }
 
 const DEFAULTS: Defaults = {
@@ -52,7 +53,9 @@ const DEFAULTS: Defaults = {
   // без ключа Jackett не работает — автоматически открываем «Сайты»
   defaultTab: 'auto',
   // абсолютный путь к программе-плееру; пусто — обработчик ищет её в PATH
-  playerPath: ''
+  playerPath: '',
+  // абсолютный путь к папке с видео; пусто — обработчик ищет папку по имени
+  folderPath: ''
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -67,6 +70,7 @@ export interface SettingsState {
   player: PlayerKind;
   defaultTab: DefaultTab;
   playerPath: string;
+  folderPath: string;
 }
 
 function readRaw(name: string): string | null {
@@ -168,7 +172,8 @@ export const state: SettingsState = {
   torrserver: String(read('torrserver')).trim().replace(/\/+$/, ''),
   player: readPlayer(),
   defaultTab: readDefaultTab(),
-  playerPath: readPlayerPath()
+  playerPath: readPlayerPath(),
+  folderPath: cleanPlayerPath(String(read('folderPath') || ''))
 };
 
 export function setBase(value: unknown): void {
@@ -222,6 +227,11 @@ export function setPlayer(value: unknown): void {
 export function setPlayerPath(value: unknown): void {
   state.playerPath = cleanPlayerPath(String(value || ''));
   write('playerPath', state.playerPath);
+}
+
+export function setFolderPath(value: unknown): void {
+  state.folderPath = cleanPlayerPath(String(value || ''));
+  write('folderPath', state.folderPath);
 }
 
 export function setDefaultTab(value: unknown): void {

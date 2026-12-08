@@ -16,6 +16,7 @@ import {
   setPlayer,
   setDefaultTab,
   setPlayerPath,
+  setFolderPath,
   resolveDefaultTab
 } from '../core/settings.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
@@ -31,6 +32,7 @@ import { loadIds } from '../core/aliases.ts';
 import {
   forgetLibrary,
   hasLibraryFolder,
+  playerTarget,
   librarySupported,
   loadLibrary,
   matchLibrary,
@@ -1077,7 +1079,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     value.textContent = state.playerPath || t('files.playerAuto');
     value.title = t('files.playerEdit');
     value.addEventListener('click', () => {
-      settingsTab = 'playback';
+      settingsTab = 'files';
       previousTab = 'files';
       tab = 'settings';
       render();
@@ -1092,10 +1094,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return row;
   }
 
-  /** Открыть файл системным плеером: путь к программе передаём, если задан. */
+  /**
+   * Открыть файл системным плеером. Заданный путь к папке даёт абсолютный
+   * target; без него обработчик ищет папку по имени и складывает путь сам.
+   */
   function playFile(file: LibraryFile): void {
-    const root = libraryIndex ? libraryIndex.root : '';
-    window.open(launchUrl(state.player, file.path, root, state.playerPath), '_self');
+    const target = state.folderPath ? playerTarget(state.folderPath, file.path) : '';
+    const root = target ? '' : libraryIndex ? libraryIndex.root : '';
+    window.open(launchUrl(state.player, target || file.path, root, state.playerPath), '_self');
   }
 
   /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
@@ -1219,6 +1225,38 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     status.className = 'tjx-hint';
     status.textContent = t('settings.libraryEmpty');
 
+    const folderPath = document.createElement('input');
+    folderPath.className = 'tjx-input';
+    folderPath.type = 'text';
+    folderPath.name = 'folderPath';
+    folderPath.value = state.folderPath;
+    folderPath.placeholder = t('settings.folderPathPlaceholder');
+    folderPath.spellcheck = false;
+
+    const folderCaption = document.createElement('span');
+    folderCaption.className = 'tjx-library-caption';
+    folderCaption.textContent = t('settings.folderPath');
+
+    const folderHint = document.createElement('p');
+    folderHint.className = 'tjx-hint';
+    folderHint.textContent = t('settings.folderPathHint');
+
+    const playerCaption = document.createElement('span');
+    playerCaption.className = 'tjx-library-caption';
+    playerCaption.textContent = t('settings.playerPath');
+
+    const playerPath = document.createElement('input');
+    playerPath.className = 'tjx-input';
+    playerPath.type = 'text';
+    playerPath.name = 'playerPath';
+    playerPath.value = state.playerPath;
+    playerPath.placeholder = t('settings.playerPathPlaceholder');
+    playerPath.spellcheck = false;
+
+    const playerPathHint = document.createElement('p');
+    playerPathHint.className = 'tjx-hint';
+    playerPathHint.textContent = t('settings.playerPathHint');
+
     const actions = document.createElement('div');
     actions.className = 'tjx-library-actions';
 
@@ -1319,7 +1357,17 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     actions.append(choose, rescan, forget);
-    wrap.append(caption, status, actions);
+    wrap.append(
+      caption,
+      status,
+      actions,
+      folderCaption,
+      folderPath,
+      folderHint,
+      playerCaption,
+      playerPath,
+      playerPathHint
+    );
 
     void (async () => {
       const index = await loadLibrary();
@@ -1423,21 +1471,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     playerWrap.append(playerCaption, playerPick.element);
     playback.appendChild(playerWrap);
-    playback.appendChild(
-      field(
-        t('settings.playerPath'),
-        'playerPath',
-        'text',
-        state.playerPath,
-        t('settings.playerPathPlaceholder')
-      )
-    );
-
-    const pathHint = document.createElement('p');
-    pathHint.className = 'tjx-hint';
-    pathHint.textContent = t('settings.playerPathHint');
-    playback.appendChild(pathHint);
-
     const torrHint = document.createElement('p');
     torrHint.className = 'tjx-hint';
     torrHint.textContent = t('settings.torrserverHint');
@@ -1633,6 +1666,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
       setPlayerPath(controls.playerPath.value);
+      setFolderPath(controls.folderPath ? controls.folderPath.value : state.folderPath);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();

@@ -93,3 +93,9 @@ test('setPlayerPath нормализует разделители и чисти�
   settings.setPlayerPath('/usr/bin/mpv/');
   assert.equal(settings.state.playerPath, '/usr/bin/mpv');
 });
+
+test('setFolderPath нормализует разделители и чистит хвост', () => {
+  settings.setFolderPath('/home/me/Media/');
+  assert.equal(settings.state.folderPath, '/home/me/Media');
+  assert.equal(localStorage.getItem('wna-next:folderPath'), '/home/me/Media');
+});

@@ -63,6 +63,10 @@ export default {
   'settings.playerPathPlaceholder': '/usr/bin/mpv',
   'settings.playerPathHint':
     'Full path to the program that opens the file. Empty — the handler looks for mpv or VLC in PATH; fill it in when the player lives somewhere else.',
+  'settings.folderPath': 'Folder path',
+  'settings.folderPathPlaceholder': '/home/me/Media',
+  'settings.folderPathHint':
+    'Full path to the folder with videos. Empty — the handler finds the folder by its name; fill it in when several folders share the name.',
   'settings.playerHint':
     'Play hands the file to the wna:// scheme handler: the browser cannot start a program by path. Install it once with tools/install-player.sh from the repository.',
 

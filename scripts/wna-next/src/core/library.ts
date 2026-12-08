@@ -529,3 +529,20 @@ export async function refreshLibrary(
 export async function hasLibraryFolder(): Promise<boolean> {
   return (await readHandle()) !== null;
 }
+
+/**
+ * Абсолютный путь файла: префикс задаётся в настройках «Локальная папка»,
+ * потому что браузер сообщает только имя папки, а не путь.
+ */
+export function playerTarget(prefix: string, relative: string): string {
+  const base = String(prefix || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '');
+  const rest = String(relative || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+  if (!base || !rest) return '';
+  return base + '/' + rest;
+}
