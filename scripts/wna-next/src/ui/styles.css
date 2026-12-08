@@ -857,7 +857,8 @@ button.tjx-act:disabled {
   overflow-wrap: anywhere;
 }
 
-.tjx-path-preview.is-warn {
+.tjx-path-preview.is-warn,
+.tjx-hint.is-warn {
   color: var(--wna-accent);
 }
 

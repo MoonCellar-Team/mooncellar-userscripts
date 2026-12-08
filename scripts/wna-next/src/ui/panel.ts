@@ -1086,7 +1086,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     row.append(label, value);
-    return row;
+
+    const wrap = document.createElement('div');
+    wrap.appendChild(row);
+
+    if (state.libraryPath && pathLooksLikePlayer(state.libraryPath, state.player)) {
+      const warn = document.createElement('p');
+      warn.className = 'tjx-hint is-warn';
+      warn.textContent = t('files.pathLooksLikePlayer');
+      wrap.appendChild(warn);
+    }
+
+    return wrap;
   }
 
   /** Ввод абсолютного пути к папке: браузер его не знает, его задаёт человек. */
@@ -1152,6 +1163,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     form.append(input, buttons, hint, preview);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
+      if (pathLooksLikePlayer(input.value, state.player)) {
+        toast(t('files.pathLooksLikePlayer'));
+        return;
+      }
       setLibraryPath(input.value);
       pathPromptVisible = false;
       toast(t('settings.saved'));
@@ -1728,7 +1743,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
-      setLibraryPath(controls.libraryPath ? controls.libraryPath.value : state.libraryPath);
+      const wanted = controls.libraryPath ? controls.libraryPath.value : state.libraryPath;
+      if (pathLooksLikePlayer(wanted, playerValue)) {
+        toast(t('files.pathLooksLikePlayer'));
+      } else {
+        setLibraryPath(wanted);
+      }
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
