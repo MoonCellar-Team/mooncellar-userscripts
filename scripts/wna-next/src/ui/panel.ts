@@ -36,6 +36,7 @@ import {
   matchLibrary,
   pickLibraryFolder,
   playerTarget,
+  refreshLibrary,
   rescanLibrary
 } from '../core/library.ts';
 import type { LibraryFile, LibraryIndex } from '../core/library.ts';
@@ -333,6 +334,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
   let settingsTab: 'sources' | 'playback' | 'files' | 'general' = 'sources';
+
+  // новое окно — новый проход по папке: файлы могли появиться после прошлого
+  libraryState = 'idle';
+  libraryMatches = [];
+  libraryKey = '';
 
   const rememberView = (): void => {
     if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver') return;
@@ -937,15 +943,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return [info.kind, info.slug || info.title, info.season, info.episode].join('|');
   }
 
-  /** Снимок папки читается один раз за сессию; из настроек он обновляется. */
-  async function librarySnapshot(): Promise<LibraryIndex | null> {
-    if (!libraryLoaded) {
-      libraryLoaded = true;
-      libraryIndex = await loadLibrary();
-    }
-    return libraryIndex;
-  }
-
   /** Совпадения для этой карточки: id берём у Trakt/TMDB, сверяем с индексом. */
   async function collectLibrary(): Promise<void> {
     const key = librarySignature();
@@ -953,8 +950,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     libraryState = 'reading';
     libraryMatches = [];
 
-    const index = await librarySnapshot();
+    // снимок читаем, только если свежий проход невозможен (нет разрешения)
+    const fresh = await refreshLibrary();
     if (libraryKey !== key) return;
+    const index = fresh ?? (await loadLibrary());
+    if (libraryKey !== key) return;
+    if (index) {
+      libraryIndex = index;
+      libraryLoaded = true;
+    }
     if (!index) {
       libraryState = 'ready';
       return;

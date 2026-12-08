@@ -488,6 +488,29 @@ export async function rescanLibrary(
   return index;
 }
 
+/**
+ * Свежий проход по папке без запроса разрешения: он бывает только из клика.
+ * Разрешение уже выдано — сканируем и обновляем снимок; нет (или папка
+ * забыта) — `null`, и вызывающий берёт сохранённый снимок. Нужен, чтобы окно
+ * для каждого фильма и серии показывало файлы, появившиеся после прошлого
+ * открытия, не заставляя нажимать «Пересканировать».
+ */
+export async function refreshLibrary(
+  onStep?: (count: number) => void
+): Promise<LibraryIndex | null> {
+  const handle = await readHandle();
+  if (!handle) return null;
+
+  if (handle.queryPermission) {
+    const granted = await handle.queryPermission({ mode: 'read' });
+    if (granted !== 'granted') return null;
+  }
+
+  const index = await scan(handle, onStep);
+  await saveIndex(index);
+  return index;
+}
+
 /** Есть ли уже сохранённая папка (хэндл в IndexedDB). */
 export async function hasLibraryFolder(): Promise<boolean> {
   return (await readHandle()) !== null;

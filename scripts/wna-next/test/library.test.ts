@@ -6,7 +6,8 @@ import {
   isVideoFile,
   matchLibrary,
   parseNfo,
-  playerTarget
+  playerTarget,
+  refreshLibrary
 } from '../src/core/library.ts';
 import type { LibraryIndex } from '../src/core/library.ts';
 
@@ -263,4 +264,8 @@ test('id важнее названия: совпадение не дублиру
     matchLibrary(lib, { ids: { tmdb: '438631' }, title: 'Dune', kind: 'movie' }).length,
     1
   );
+});
+
+test('refreshLibrary: без папки свежего прохода нет', async () => {
+  assert.equal(await refreshLibrary(), null);
 });
