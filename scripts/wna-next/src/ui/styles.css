@@ -1191,6 +1191,41 @@ select.tjx-input:hover {
   text-align: center;
 }
 
+/* прогон «Автопоиска»: пока идут запросы, вместо списка — спиннер */
+.tjx-presence {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 22px 0;
+  color: var(--wna-muted);
+  font-size: 13px;
+}
+
+.tjx-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 2px solid var(--wna-border);
+  border-top-color: var(--wna-accent);
+  border-radius: 50%;
+  animation: tjx-spin 0.8s linear infinite;
+}
+
+@keyframes tjx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* пометка под списком: сколько сайтов и почему не попали в найденное */
+.tjx-note {
+  padding: 4px 0 12px;
+  color: var(--wna-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 /* кнопки-иконки рядом с полем поиска: ровно 40×40, глиф по центру */
 .tjx-btn.tjx-search-btn,
 .tjx-btn.tjx-opts-btn,

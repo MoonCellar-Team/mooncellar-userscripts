@@ -61,6 +61,7 @@ import {
   siteUrl
 } from '../core/sites.ts';
 import { probeSite } from '../core/availability.ts';
+import { checkPresence } from '../core/presence.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
 import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON, UPLOAD_ICON } from './icons.ts';
@@ -83,8 +84,8 @@ interface Filters {
   go: string;
 }
 
-/** Значения фильтра «куда ведёт источник»: поиск с запросом или только главная. */
-const GO_FILTERS = ['search', 'home'] as const;
+/** Значения фильтра «куда ведёт источник»: поиск с запросом, только главная, автопоиск. */
+const GO_FILTERS = ['search', 'home', 'auto'] as const;
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
@@ -308,7 +309,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   const rememberView = (): void => {
     if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver') return;
-    saveView(viewId, { tab, filters });
+    // «Автопоиск» — действие, а не вид: при открытии окна сеть должна молчать
+    saveView(viewId, { tab, filters: { ...filters, go: filters.go === 'auto' ? 'all' : filters.go } });
   };
 
   // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
@@ -546,7 +548,21 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   input.addEventListener('input', () => {
     queryTouched = true;
     // на Sites кнопки поиска нет: ссылки сайтов идут за введённым названием
-    if (tab === 'sites') refreshSiteLinks();
+    if (tab !== 'sites') return;
+
+    refreshSiteLinks();
+
+    // «Автопоиск» привязан к запросу: дождаться конца набора и проверить заново.
+    // Короче двух букв не ищем — иначе каждый первый символ бьёт по сотне сайтов.
+    if (filters.go === 'auto') {
+      window.clearTimeout(presenceTimer);
+      presenceTimer = window.setTimeout(() => {
+        if (tab !== 'sites' || filters.go !== 'auto') return;
+        if (input.value.trim().length < 2) return;
+        presenceRun = null;
+        renderSitesBody();
+      }, 900);
+    }
   });
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') searchNow();
@@ -1922,20 +1938,192 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     for (const row of siteRows) row.button.title = siteUrl(row.site, query);
   };
 
+  interface PresenceRun {
+    signature: string;
+    token: number;
+    total: number;
+    skipped: number;
+    checked: number;
+    found: Site[];
+    /** сколько проверенных сайтов ответили отказом, без выдачи и неясно */
+    blocked: number;
+    unknown: number;
+    empty: number;
+    status: 'running' | 'done';
+  }
+
+  let presenceRun: PresenceRun | null = null;
+  let presenceToken = 0;
+  let presenceTimer = 0;
+
+  /** Во время прогона вместо списка — спиннер и счётчик проверенных сайтов. */
+  function presenceLoader(run: PresenceRun): HTMLElement {
+    const box = document.createElement('div');
+    box.className = 'tjx-presence';
+
+    const spinner = document.createElement('span');
+    spinner.className = 'tjx-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+
+    const text = document.createElement('span');
+    text.className = 'tjx-presence-text';
+    text.textContent = t('status.presenceChecking', { done: run.checked, total: run.total });
+
+    box.append(spinner, text);
+    return box;
+  }
+
+  function presenceSummary(run: PresenceRun): string {
+    return t('status.presenceDone', { found: run.found.length, checked: run.checked });
+  }
+
+  /**
+   * Пометка под списком: почему в нём нет остальных сайтов. Найденное — это
+   * ответ, а отказ, пустая выдача, SPA и сайты без шаблона поиска — разные
+   * причины, и человеку нужно видеть, каких именно и сколько.
+   */
+  function presenceNote(run: PresenceRun): string {
+    const parts: string[] = [];
+
+    if (run.blocked) parts.push(tp('presence.blocked', run.blocked));
+    if (run.unknown) parts.push(tp('presence.unknown', run.unknown));
+    if (run.empty) parts.push(tp('presence.empty', run.empty));
+    if (run.skipped) parts.push(tp('presence.noSearch', run.skipped));
+
+    return parts.join(' · ');
+  }
+
+  /**
+   * Прогон «Автопоиска»: спрашиваем страницы поиска у сайтов с шаблоном.
+   * Каждый ответ проверяет, что прогон ещё актуален — фильтры, вкладку и
+   * запрос могли поменять, пока шли запросы.
+   */
+  function startPresenceRun(
+    signature: string,
+    targets: Site[],
+    skipped: number,
+    query: string
+  ): void {
+    const token = ++presenceToken;
+    const run: PresenceRun = {
+      signature,
+      token,
+      total: targets.length,
+      skipped,
+      checked: 0,
+      found: [],
+      blocked: 0,
+      unknown: 0,
+      empty: 0,
+      status: targets.length ? 'running' : 'done'
+    };
+    presenceRun = run;
+
+    for (const site of targets) {
+      checkPresence(site, query, (checked, verdict) => {
+        if (presenceRun !== run || run.token !== token || tab !== 'sites') return;
+
+        run.checked += 1;
+        if (verdict === 'found') run.found.push(checked);
+        else run[verdict] += 1;
+
+        if (run.checked >= run.total) {
+          run.status = 'done';
+          renderSitesBody();
+          return;
+        }
+
+        const progress = t('status.presenceChecking', {
+          done: run.checked,
+          total: run.total
+        });
+        const line = body.querySelector('.tjx-presence-text');
+        if (line) line.textContent = progress;
+        setStatus(progress, 'busy');
+      });
+    }
+  }
+
+  function buildSiteRow(site: Site, query: string): HTMLButtonElement {
+    const button = document.createElement('button') as SiteButton;
+    button.type = 'button';
+    button.className = 'tjx-site';
+    button.title = siteUrl(site, query);
+
+    const head = document.createElement('span');
+    head.className = 'tjx-site-name';
+
+    if (state.checkStatus) {
+      const dot = document.createElement('span');
+      dot.className = 'tjx-dot';
+      dot.dataset.state = 'idle';
+      dot.setAttribute('aria-hidden', 'true');
+      head.appendChild(dot);
+
+      // проверяем только то, что реально попало в прокрутку: в базе бывает
+      // несколько сотен сайтов, стрелять запросами во все сразу нельзя
+      button.checkSite = () => {
+        dot.dataset.state = 'checking';
+        dot.title = t('status.checking');
+        probeSite(siteOrigin(site.link), (url, result) => {
+          dot.dataset.state = result;
+          dot.title = t(result === 'ok' ? 'status.ok' : 'status.down');
+        });
+      };
+    }
+
+    const name = document.createElement('span');
+    name.className = 'tjx-site-label';
+    name.textContent = site.name;
+    head.appendChild(name);
+
+    // куда ведёт клик: сразу страница поиска с запросом или только главная
+    const hasSearch = siteHasSearch(site);
+    const go = document.createElement('span');
+    go.className = 'tjx-site-go ' + (hasSearch ? 'is-search' : 'is-home');
+    go.textContent = t(hasSearch ? 'sites.search' : 'sites.home');
+    go.title = t(hasSearch ? 'sites.searchHint' : 'sites.homeHint');
+    head.appendChild(go);
+
+    const cat = document.createElement('span');
+    cat.className = 'tjx-site-cat';
+    cat.textContent =
+      (LANG_TITLES[site.lang] || site.lang) + ' · ' + site.section + ' · ' + site.cat;
+
+    button.append(head, cat);
+    siteRows.push({ button, site });
+
+    // как в старой версии: сайт открывается в новой вкладке, без рамки;
+    // адрес берём при клике — человек мог поправить поле после отрисовки
+    button.addEventListener('click', () => {
+      const link = siteUrl(site, input.value.trim());
+      if (!/^https?:/i.test(link)) return;
+      window.open(link, '_blank', 'noopener,noreferrer');
+    });
+
+    return button;
+  }
+
   // перерисовываем фильтры и список внутри контейнера, окно не пересоздаём
   function renderSitesBody(): void {
     const box = body.querySelector('.tjx-sitesbox');
     if (!box) return;
 
     const query = input.value.trim();
-    const visible = ALL_SITES.filter(
+    const base = ALL_SITES.filter(
       (site) =>
         !state.excluded.includes(site.name) &&
         (filters.lang === 'all' || site.lang === filters.lang) &&
         (filters.section === 'all' || site.section === filters.section) &&
-        (filters.cat === 'all' || site.cat === filters.cat) &&
-        (filters.go === 'all' || (filters.go === 'search') === siteHasSearch(site))
+        (filters.cat === 'all' || site.cat === filters.cat)
     );
+
+    const auto = filters.go === 'auto';
+    const visible = auto
+      ? []
+      : base.filter(
+          (site) => filters.go === 'all' || (filters.go === 'search') === siteHasSearch(site)
+        );
 
     // «Все» + значения фильтра; titles — подписи для языков (RU/EN/FMHY)
     const chipRow = (
@@ -1972,85 +2160,107 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const langChips = chipRow('lang', SITE_LANGS, LANG_TITLES);
     const sectionChips = chipRow('section', SITE_SECTIONS);
     const catChips = chipRow('cat', SITE_CATS);
-    const goChips = chipRow('go', GO_FILTERS, {
+
+    // «куда ведёт источник» — отдельно: «Автопоиск» не фильтр, а действие
+    const setGo = (value: string): void => {
+      filters.go = value;
+      presenceRun = null;
+      rememberView();
+      renderSitesBody();
+    };
+
+    const goTitles: Record<string, string> = {
       search: t('sites.goSearch'),
-      home: t('sites.goHome')
-    });
+      home: t('sites.goHome'),
+      auto: t('sites.goAuto')
+    };
+
+    const goChips = document.createElement('div');
+    goChips.className = 'tjx-chips';
+    goChips.appendChild(chipButton(t('common.all'), filters.go === 'all', () => setGo('all')));
+
+    for (const value of GO_FILTERS) {
+      goChips.appendChild(
+        chipButton(goTitles[value], filters.go === value, () => {
+          // повторный клик по активному чипу — снять его вместо нового прогона
+          setGo(filters.go === value ? 'all' : value);
+        })
+      );
+    }
 
     const list = document.createElement('div');
     list.className = 'tjx-sites';
     siteRows = [];
 
-    for (const site of visible) {
-      const button = document.createElement('button') as SiteButton;
-      button.type = 'button';
-      button.className = 'tjx-site';
-      const target = siteUrl(site, query);
-      button.title = target;
+    if (auto) {
+      const targets = base.filter(siteHasSearch);
+      const signature = [
+        query,
+        filters.lang,
+        filters.section,
+        filters.cat,
+        state.excluded.join(',')
+      ].join('|');
 
-      const head = document.createElement('span');
-      head.className = 'tjx-site-name';
-
-      if (state.checkStatus) {
-        const dot = document.createElement('span');
-        dot.className = 'tjx-dot';
-        dot.dataset.state = 'idle';
-        dot.setAttribute('aria-hidden', 'true');
-        head.appendChild(dot);
-
-        // проверяем только то, что реально попало в прокрутку: в базе бывает
-        // несколько сотен сайтов, стрелять запросами во все сразу нельзя
-        button.checkSite = () => {
-          dot.dataset.state = 'checking';
-          dot.title = t('status.checking');
-          probeSite(siteOrigin(site.link), (url, result) => {
-            dot.dataset.state = result;
-            dot.title = t(result === 'ok' ? 'status.ok' : 'status.down');
-          });
-        };
+      if (!presenceRun || presenceRun.signature !== signature) {
+        startPresenceRun(signature, targets, base.length - targets.length, query);
       }
 
-      const name = document.createElement('span');
-      name.className = 'tjx-site-label';
-      name.textContent = site.name;
-      head.appendChild(name);
+      const run = presenceRun as PresenceRun;
 
-      // куда ведёт клик: сразу страница поиска с запросом или только главная
-      const hasSearch = siteHasSearch(site);
-      const go = document.createElement('span');
-      go.className = 'tjx-site-go ' + (hasSearch ? 'is-search' : 'is-home');
-      go.textContent = t(hasSearch ? 'sites.search' : 'sites.home');
-      go.title = t(hasSearch ? 'sites.searchHint' : 'sites.homeHint');
-      head.appendChild(go);
+      if (run.status === 'running') {
+        list.appendChild(presenceLoader(run));
+      } else {
+        for (const site of run.found) list.appendChild(buildSiteRow(site, query));
 
-      const cat = document.createElement('span');
-      cat.className = 'tjx-site-cat';
-      cat.textContent =
-        (LANG_TITLES[site.lang] || site.lang) + ' · ' + site.section + ' · ' + site.cat;
+        if (!run.found.length) {
+          const empty = document.createElement('div');
+          empty.className = 'tjx-empty';
+          empty.textContent = run.total
+            ? t('sites.presenceEmpty', { checked: run.checked })
+            : t('sites.presenceNone');
+          list.appendChild(empty);
+        }
 
-      button.append(head, cat);
+        // почему в списке нет остальных: отказ, SPA, пустая выдача или
+        // отсутствие шаблона поиска — разные причины, и их нужно назвать
+        const note = presenceNote(run);
+        if (note) {
+          const line = document.createElement('div');
+          line.className = 'tjx-note';
+          line.textContent = note;
+          list.appendChild(line);
+        }
+      }
+    } else {
+      for (const site of visible) list.appendChild(buildSiteRow(site, query));
 
-      siteRows.push({ button, site });
-
-      // как в старой версии: сайт открывается в новой вкладке, без рамки;
-      // адрес берём при клике — человек мог поправить поле после отрисовки
-      button.addEventListener('click', () => {
-        const link = siteUrl(site, input.value.trim());
-        if (!/^https?:/i.test(link)) return;
-        window.open(link, '_blank', 'noopener,noreferrer');
-      });
-      list.appendChild(button);
-    }
-
-    if (!visible.length) {
-      const empty = document.createElement('div');
-      empty.className = 'tjx-empty';
-      empty.textContent = t('sites.empty');
-      list.appendChild(empty);
+      if (!visible.length) {
+        const empty = document.createElement('div');
+        empty.className = 'tjx-empty';
+        empty.textContent = t('sites.empty');
+        list.appendChild(empty);
+      }
     }
 
     box.replaceChildren(langChips, sectionChips, catChips, goChips, list);
-    count.textContent = tp('count.sites', visible.length);
+
+    if (auto) {
+      const run = presenceRun as PresenceRun;
+
+      if (run.status === 'running') {
+        count.textContent = '';
+        setStatus(
+          t('status.presenceChecking', { done: run.checked, total: run.total }),
+          'busy'
+        );
+      } else {
+        count.textContent = tp('count.sites', run.found.length);
+        setStatus(presenceSummary(run), 'ok');
+      }
+    } else {
+      count.textContent = tp('count.sites', visible.length);
+    }
 
     if (state.checkStatus) watchVisibleSites(list);
   }

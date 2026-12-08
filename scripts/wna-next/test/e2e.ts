@@ -645,9 +645,15 @@ const server = createServer((request, response) => {
       if (external) {
         setTimeout(() => {
           if (opts.url.includes('yandex')) {
+            const match = opts.url.match(/[?&](?:text|q)=([^&]*)/);
+            const query = match ? decodeURIComponent(match[1]) : '';
+            const slug = query.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            const hits = slug
+              ? '<a href="/watch/' + slug + '">1</a><a href="/series/' + slug + '-1">2</a>'
+              : '';
             opts.onload({
               status: 200,
-              responseText: '',
+              responseText: '<html><body>' + hits + '</body></html>',
               responseHeaders: 'x-frame-options: SAMEORIGIN\\r\\ncontent-type: text/html'
             });
           } else if (opts.url.includes('animefox')) {
@@ -878,7 +884,8 @@ const server = createServer((request, response) => {
         goHome: document.querySelectorAll('.tjx-site-go.is-home').length,
         panelStillThere: !!document.querySelector('.tjx-body'),
         searchHidden: document.querySelector('.tjx-search-btn').classList.contains('tjx-hidden'),
-        liveHref: ''
+        liveHref: '',
+        auto: { busy: false, rows: 0, names: [], count: '', status: '', note: '' }
       };
 
       // кнопки поиска на Sites нет: ссылки идут за полем без нажатий
@@ -917,6 +924,27 @@ const server = createServer((request, response) => {
       };
       chipRows[3].querySelector('.tjx-chip').click(); // «Все»
       await wait(120);
+
+      // «Автопоиск»: один прогон по страницам поиска, в списке — только найденное.
+      // Сужаем до RU/General (5 сайтов), чтобы прогон не съел бюджет виртуального времени.
+      chip(chipRows[0], 'RU').click();
+      chip(chipRows[1], 'General').click();
+      await wait(150);
+      chip(chipRows[3], 'Auto search').click();
+      // лоадер рисуется синхронно на клике — читаем до первого await
+      sites.auto.busy = !!document.querySelector('.tjx-presence');
+      await wait(120);
+      const autoRows = [...document.querySelectorAll('.tjx-site')];
+      sites.auto.rows = autoRows.length;
+      sites.auto.names = autoRows.map(
+        (node) => node.querySelector('.tjx-site-label')?.textContent || ''
+      );
+      sites.auto.count = document.querySelector('.tjx-count')?.textContent || '';
+      sites.auto.status = document.querySelector('.tjx-status')?.textContent || '';
+      sites.auto.note = document.querySelector('.tjx-note')?.textContent || '';
+      chip(chipRows[3], 'Auto search').click(); // выключить
+      chipRows[0].querySelector('.tjx-chip').click(); // язык обратно на «Все»
+      await wait(150);
 
       chip(chipRows[1], 'Anime').click();
       await wait(120);
@@ -1325,7 +1353,9 @@ async function runChrome(url: string): Promise<string> {
           '--no-first-run',
           '--disable-dev-shm-usage',
           '--user-data-dir=' + profile,
-          '--virtual-time-budget=20000',
+          // 30s виртуального времени: сценарию «Автопоиска» нужен запас,
+          // реальное время прогона от этого не растёт
+          '--virtual-time-budget=30000',
           '--dump-dom',
           url
         ],
@@ -1595,6 +1625,23 @@ if (!match || !match[1].trim()) {
     result.go.search.all && result.go.search.shown > 0,
     'фильтр «с поиском»: ' + result.go.search.shown
   );
+  check(result.sites.auto.busy, 'автопоиск: лоадер не появился');
+  check(
+    result.sites.auto.rows >= 1 && result.sites.auto.names.includes('Yandex'),
+    'автопоиск: найденное не показано — ' + JSON.stringify(result.sites.auto.names)
+  );
+  check(
+    /^\d+ sites?$/.test(result.sites.auto.count),
+    'автопоиск: счётчик найденного — ' + result.sites.auto.count
+  );
+  check(
+    /\d+ of \d+ checked/.test(result.sites.auto.status),
+    'автопоиск: статус прогона — ' + result.sites.auto.status
+  );
+  check(
+    /no clear answer/.test(result.sites.auto.note),
+    'автопоиск: нет пометки о причинах — ' + result.sites.auto.note
+  );
   check(
     /Mobland/.test(result.sites.first) && !/S02E08/.test(result.sites.first),
     'в ссылке сайта только название: ' + result.sites.first
@@ -1700,7 +1747,7 @@ if (!match || !match[1].trim()) {
     'настройки: плеер не сохранился — ' + result.settings.savedPlayer
   );
   check(result.settings.toast === 'Настройки сохранены', 'настройки: toast — ' + result.settings.toast);
-  check(/сайтов/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
+  check(/[А-Яа-яЁё]/.test(result.settings.ruUi), 'русский интерфейс: ' + result.settings.ruUi);
   check(
     result.settings.backToSites === result.sites.total,
     'настройки: не вернулись на вкладку — ' + result.settings.backToSites

@@ -90,6 +90,17 @@ export default {
   'status.parseError': 'Response parse error: {error}',
   'status.checkAddress': 'check the address: {base}',
   'status.sitesHint': 'Click a site — the search opens in a new tab',
+  'status.presenceChecking': 'Checking sites… {done} of {total}',
+  'status.presenceDone': 'Found on {found} of {checked} checked',
+
+  'presence.blocked.one': '{count} site refused (Cloudflare or access denied)',
+  'presence.blocked.other': '{count} sites refused (Cloudflare or access denied)',
+  'presence.unknown.one': '{count} site gave no clear answer (SPA, timeout or its own layout)',
+  'presence.unknown.other': '{count} sites gave no clear answer (SPA, timeout or their own layout)',
+  'presence.empty.one': '{count} site answered, but has no such title',
+  'presence.empty.other': '{count} sites answered, but have no such title',
+  'presence.noSearch.one': '{count} site has no search page',
+  'presence.noSearch.other': '{count} sites have no search page',
 
   'count.showing': 'showing {shown} of {total} (by seeders)',
   'count.releases.one': '{count} release',
@@ -133,6 +144,9 @@ export default {
   'sites.home': 'Home',
   'sites.goSearch': 'With search',
   'sites.goHome': 'Home only',
+  'sites.goAuto': 'Auto search',
+  'sites.presenceNone': 'No site in this filter has a search page',
+  'sites.presenceEmpty': 'None of the {checked} checked sites returned a result',
   'sites.searchHint': "Opens the site's search results with the query",
   'sites.homeHint': "Opens the site's home page — run the search inside",
 

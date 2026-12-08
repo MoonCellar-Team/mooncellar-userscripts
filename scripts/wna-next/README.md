@@ -108,6 +108,17 @@ looks while hovering the poster.
   in a new tab; Ctrl/Cmd+click on the card button opens that tab straight away.
   The tab and the filters are remembered per movie or show; when a title has no
   remembered tab yet, the default tab opens.
+- **Auto search.** The `Auto search` chip runs the site search pages itself: a
+  spinner with the number of checked sites while it goes, then the list shrinks
+  to the sites that actually returned a title, with a `Found on X of Y checked`
+  status. Only confident answers are shown — a hit in the HTML or an explicit
+  "nothing found"; sites behind Cloudflare or JS-only SPAs stay unknown and are
+  counted, not guessed. A note under the list names the reasons behind the
+  missing rows: refused by Cloudflare or access, no clear answer (SPA, timeout),
+  answered without the title, or no search page at all. Results are cached per
+  host and query for 30 minutes, three requests at a time, 6 s timeout; sites
+  without a search template are never checked. Entering the tab never starts a
+  run.
 - **FMHY online directory.** At build time the script parses
   [fmhy.net/video](https://fmhy.net/video) and adds sites from the Streaming,
   Specialty, Download and Torrent sections. There is no separate `FMHY` language:
