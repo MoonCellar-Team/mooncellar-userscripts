@@ -529,6 +529,13 @@ const server = createServer((request, response) => {
   </div>
   <div id="e2e-out"></div>
   <script>
+    // IndexedDB в headless-прогоне не успевает ответить при виртуальном времени:
+    // снимка папки нет — это ровно состояние «папка не выбрана».
+    try {
+      Object.defineProperty(window, 'indexedDB', { configurable: true, value: undefined });
+    } catch (error) {
+      /* старый Chrome */
+    }
     localStorage.setItem('wna-next:base', 'http://' + location.host);
     localStorage.setItem('wna-next:key', 'TESTKEY');
     // каталоги названий: Trakt и TMDB отвечают заглушками, как живые API
@@ -807,6 +814,13 @@ const server = createServer((request, response) => {
             document.querySelector('.tjx-tab-grid').getBoundingClientRect().left,
         accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).backgroundColor
       };
+      const tabButtons = [...document.querySelectorAll('.tjx-tab')];
+      const tabs = {
+        order: tabButtons.map((button) => button.dataset.tab),
+        widths: tabButtons.map((button) => Math.round(button.getBoundingClientRect().width)),
+        gearWidth: Math.round(document.querySelector('.tjx-gear').getBoundingClientRect().width),
+        blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width)
+      };
 
       // кастомный дропдаун: открываем и выбираем вариант кликом, как пользователь
       const pick = async (title) => {
@@ -877,6 +891,7 @@ const server = createServer((request, response) => {
 
       const sites = {
         ui: document.querySelector('.tjx-block').innerText,
+        blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width),
         count: document.querySelector('.tjx-count').textContent,
         first: (document.querySelector('.tjx-site') || {}).title || '',
         total: document.querySelectorAll('.tjx-site').length,
@@ -1036,12 +1051,12 @@ const server = createServer((request, response) => {
       settings.lang = localStorage.getItem('wna-next:lang');
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
 
-      // раскладка вкладок: на десктопе все четыре кнопки в одной строке
+      // раскладка вкладок: на десктопе все кнопки, включая шестерёнку, в одной строке
       const tabTops = [...document.querySelectorAll('.tjx-tab-grid > button')].map((button) =>
         Math.round(button.getBoundingClientRect().top)
       );
       settings.tabsOneRow =
-        tabTops.length === 4 && tabTops.every((top) => Math.abs(top - tabTops[0]) < 1);
+        tabTops.length === 5 && tabTops.every((top) => Math.abs(top - tabTops[0]) < 1);
 
       // кнопка «Search» рядом с полем: поиск без Enter и возврат на Jackett
       const searchInput = document.querySelector('.tjx-query');
@@ -1108,6 +1123,19 @@ const server = createServer((request, response) => {
           height: box ? Math.round(box.height) : 0
         };
       });
+
+      // вкладка «Файлы»: папка не выбрана — объяснение и дорога в настройки
+      window.__step = 'files';
+      document.querySelector('.tjx-tab[data-tab="files"]').click();
+      await wait(500);
+      const files = {
+        tab: document.querySelector('.tjx-block').dataset.tab,
+        text: (document.querySelector('.tjx-files') || {}).textContent || '',
+        button: (document.querySelector('.tjx-files .tjx-btn') || {}).textContent || '',
+        blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width)
+      };
+      document.querySelector('.tjx-tab[data-tab="sites"]').click();
+      await wait(300);
 
       // исключение сайта через мультивыбор в настройках
       window.__step = 'settings-gear';
@@ -1323,6 +1351,8 @@ const server = createServer((request, response) => {
         button,
         searchButton,
         brand,
+        tabs,
+        files,
         alias,
         sites,
         go: { home: goHome, search: goSearch },
@@ -1698,6 +1728,25 @@ if (!match || !match[1].trim()) {
   check(result.brand.href === 'https://mooncellar.space', 'логотип ведёт не на сайт: ' + result.brand.href);
   check(result.brand.target === '_blank', 'логотип открывается не в новой вкладке');
   check(result.brand.leftOfTabs, 'логотип не слева от вкладок');
+  check(
+    result.tabs.order.join(',') === 'jackett,torrserver,files,sites',
+    'порядок вкладок: ' + result.tabs.order.join(',')
+  );
+  check(
+    result.tabs.widths.every((width: number) => width === result.tabs.widths[0]),
+    'вкладки разной ширины: ' + result.tabs.widths.join(',')
+  );
+  check(result.tabs.gearWidth === 34, 'шестерёнка не 34px: ' + result.tabs.gearWidth);
+  check(
+    result.files.tab === 'files' && /No folder|Папка ещё не выбрана/.test(result.files.text),
+    'вкладка «Файлы» без папки: ' + result.files.text.slice(0, 90)
+  );
+  check(
+    result.sites.blockWidth === result.tabs.blockWidth &&
+      result.files.blockWidth === result.tabs.blockWidth,
+    'ширина окна меняется: ' +
+      [result.tabs.blockWidth, result.sites.blockWidth, result.files.blockWidth].join(',')
+  );
   check(result.alias.role === 'switch', 'переключатель Absolute не в роли switch');
   check(result.alias.checkedBefore === 'false', 'Absolute по умолчанию включён');
   check(result.alias.openState && result.alias.ariaExpanded === 'false',

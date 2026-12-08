@@ -10,6 +10,7 @@
  */
 export default {
   'tabs.torrserver': 'TorrServer',
+  'tabs.files': 'Local files',
   'tabs.sites': 'Sites',
 
   'common.all': 'All',
@@ -102,9 +103,16 @@ export default {
   'presence.noSearch.one': '{count} site has no search page',
   'presence.noSearch.other': '{count} sites have no search page',
 
-  'sites.libraryTitle': 'In your folder:',
-  'sites.libraryCopy': 'Click to copy the path',
-  'sites.libraryCopyDone': 'Path copied',
+  'files.reading': 'Reading the folder…',
+  'files.noFolder': 'No folder yet: choose one in the settings, then rescan after adding files.',
+  'files.openSettings': 'Open settings',
+  'files.noIds': 'Could not get the title ids — add a Trakt or TMDB key in the settings.',
+  'files.none': 'Nothing for "{title}" in this folder.',
+  'files.movie': 'movie',
+  'files.episode': 'S{season}E{episode}',
+  'files.byIds': 'matched by ids from the NFO files',
+  'files.copy': 'Click to copy the path',
+  'files.copied': 'Path copied',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
   'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',
@@ -124,6 +132,8 @@ export default {
   'count.releases.other': '{count} releases',
   'count.sites.one': '{count} site',
   'count.sites.other': '{count} sites',
+  'count.files.one': '{count} file',
+  'count.files.other': '{count} files',
 
   'torrserver.loading': 'Loading torrents…',
   'torrserver.noMatches': 'No torrents match this title',

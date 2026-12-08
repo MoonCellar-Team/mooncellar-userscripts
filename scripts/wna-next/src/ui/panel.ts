@@ -82,7 +82,7 @@ import brandLogo from './logo-icon.png';
 
 const PANEL_ID = 'tjx-panel';
 
-type Tab = 'jackett' | 'torrserver' | 'sites' | 'settings';
+type Tab = 'jackett' | 'torrserver' | 'files' | 'sites' | 'settings';
 
 interface SiteButton extends HTMLButtonElement {
   checkSite?: () => void;
@@ -101,11 +101,11 @@ const GO_FILTERS = ['search', 'home', 'auto'] as const;
 /** Снимок локальной папки: читается один раз за сессию, обновляется из настроек. */
 let libraryIndex: LibraryIndex | null = null;
 let libraryLoaded = false;
-/** Совпадение для открытой карточки и ключ, под который оно посчитано. */
-let libraryHit: LibraryFile[] = [];
+/** Совпадения для открытой карточки и ключ, под который они посчитаны. */
+let libraryMatches: LibraryFile[] = [];
 let libraryKey = '';
-/** Строка «в вашей папке» в текущей отрисовке Sites. */
-let libraryBox: HTMLElement | null = null;
+/** Что показывает вкладка «Файлы»: ждём данные, готово или id не получить. */
+let libraryState: 'idle' | 'reading' | 'ready' | 'no-ids' = 'idle';
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
@@ -162,6 +162,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '      <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
     '      <button class="tjx-tab" type="button" data-tab="torrserver">' +
       t('tabs.torrserver') + '</button>',
+    '      <button class="tjx-tab" type="button" data-tab="files">' + t('tabs.files') + '</button>',
     '      <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
     '      <button class="tjx-gear" type="button" title="' + t('common.settings') +
       '" aria-label="' + t('common.settings') + '">⚙</button>',
@@ -497,10 +498,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
    * поиск; на Sites кнопка поиска не нужна — ссылки сайтов совпадают с полем.
    */
   const applyChrome = (): void => {
-    const tools = tab !== 'torrserver';
+    const tools = tab !== 'torrserver' && tab !== 'files';
     copyButton.classList.toggle('tjx-hidden', !tools);
     optsButton.classList.toggle('tjx-hidden', !tools);
-    searchButton.classList.toggle('tjx-hidden', tab === 'sites');
+    searchButton.classList.toggle('tjx-hidden', tab === 'sites' || tab === 'files');
     if (!tools) closeOpts();
   };
 
@@ -740,6 +741,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
     if (tab === 'jackett') renderJackett();
     else if (tab === 'torrserver') renderTorrserver();
+    else if (tab === 'files') renderFiles();
     else if (tab === 'sites') renderSites();
     else renderSettings();
   }
@@ -929,57 +931,26 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     return [info.kind, info.slug || info.title, info.season, info.episode].join('|');
   }
 
-  /** Строка над списком: файлы, найденные в выбранной папке. */
-  function paintLibrary(box: HTMLElement | null): void {
-    if (!box) return;
-
-    if (!libraryHit.length) {
-      box.replaceChildren();
-      return;
-    }
-
-    box.replaceChildren();
-
-    const title = document.createElement('span');
-    title.className = 'tjx-library-title';
-    title.textContent = t('sites.libraryTitle');
-
-    const paths = document.createElement('span');
-    paths.className = 'tjx-library-paths';
-
-    for (const file of libraryHit) {
-      const line = document.createElement('button');
-      line.type = 'button';
-      line.className = 'tjx-library-path';
-      line.textContent = file.path;
-      line.title = t('sites.libraryCopy');
-      line.addEventListener('click', () => {
-        const write = navigator.clipboard && navigator.clipboard.writeText
-          ? navigator.clipboard.writeText(file.path)
-          : Promise.reject(new Error('clipboard'));
-        void write.then(
-          () => toast(t('sites.libraryCopyDone')),
-          () => toast(t('status.libraryCopyFailed'))
-        );
-      });
-      paths.appendChild(line);
-    }
-
-    box.append(title, paths);
-  }
-
-  /** Спрашиваем id карточки и сверяем с индексом. Тихо, если папки нет. */
-  async function refreshLibraryMatch(signature: string): Promise<void> {
+  /** Снимок папки читается один раз за сессию; из настроек он обновляется. */
+  async function librarySnapshot(): Promise<LibraryIndex | null> {
     if (!libraryLoaded) {
       libraryLoaded = true;
       libraryIndex = await loadLibrary();
     }
+    return libraryIndex;
+  }
 
-    if (librarySignature() !== signature) return;
+  /** Совпадения для этой карточки: id берём у Trakt/TMDB, сверяем с индексом. */
+  async function collectLibrary(): Promise<void> {
+    const key = librarySignature();
+    libraryKey = key;
+    libraryState = 'reading';
+    libraryMatches = [];
 
-    if (!libraryIndex) {
-      libraryHit = [];
-      paintLibrary(libraryBox);
+    const index = await librarySnapshot();
+    if (libraryKey !== key) return;
+    if (!index) {
+      libraryState = 'ready';
       return;
     }
 
@@ -991,31 +962,152 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         season: info.season,
         episode: info.episode
       });
-      libraryHit = matchLibrary(libraryIndex, {
-        ids: { trakt: ids.trakt, tmdb: ids.tmdb, imdb: ids.imdb },
-        kind: info.kind,
-        season: info.season,
-        episode: info.episode
-      });
+      if (libraryKey !== key) return;
+      libraryMatches = matchLibrary(
+        index,
+        {
+          ids: { trakt: ids.trakt, tmdb: ids.tmdb, imdb: ids.imdb },
+          kind: info.kind,
+          season: info.season,
+          episode: info.episode
+        },
+        200
+      );
+      libraryState = 'ready';
     } catch {
-      libraryHit = [];
+      if (libraryKey !== key) return;
+      libraryState = 'no-ids';
     }
-
-    if (librarySignature() !== signature) return;
-    paintLibrary(libraryBox);
   }
 
-  /** Запуск на отрисовку Sites: один раз на карточку, пока фильтры не сменили. */
-  function scheduleLibraryMatch(): void {
-    const signature = librarySignature();
-    if (libraryKey === signature) {
-      paintLibrary(libraryBox);
+  /** Загрузчик вкладки: пока читается IndexedDB и идут id, окно не пустует. */
+  function libraryLoader(): HTMLElement {
+    const loader = document.createElement('div');
+    loader.className = 'tjx-presence';
+
+    const spinner = document.createElement('span');
+    spinner.className = 'tjx-spinner';
+
+    const label = document.createElement('span');
+    label.className = 'tjx-presence-text';
+    label.textContent = t('files.reading');
+
+    loader.append(spinner, label);
+    return loader;
+  }
+
+  /** Строка файла: путь копируется, открыть его из браузера нельзя. */
+  function fileRow(file: LibraryFile): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'tjx-file';
+
+    const head = document.createElement('div');
+    head.className = 'tjx-file-head';
+
+    const name = document.createElement('span');
+    name.className = 'tjx-file-name';
+    name.textContent = file.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'tjx-file-meta';
+    meta.textContent =
+      file.kind === 'episode'
+        ? t('files.episode', { season: file.season ?? 0, episode: file.episode ?? 0 })
+        : t('files.movie');
+
+    head.append(name, meta);
+
+    const path = document.createElement('button');
+    path.type = 'button';
+    path.className = 'tjx-file-path';
+    path.textContent = file.path;
+    path.title = t('files.copy');
+    path.addEventListener('click', () => {
+      void copyText(file.path).then((copied) => {
+        toast(copied ? t('files.copied') : t('status.libraryCopyFailed'));
+      });
+    });
+
+    row.append(head, path);
+    return row;
+  }
+
+  /** Вкладка «Файлы»: что нашлось в выбранной папке под эту карточку. */
+  function renderFiles(): void {
+    setStatus('', '');
+    count.textContent = '';
+    body.innerHTML = '';
+
+    const box = document.createElement('div');
+    box.className = 'tjx-files';
+    body.appendChild(box);
+
+    if (!librarySupported()) {
+      const hint = document.createElement('p');
+      hint.className = 'tjx-hint';
+      hint.textContent = t('status.libraryUnsupported');
+      box.appendChild(hint);
       return;
     }
-    libraryKey = signature;
-    libraryHit = [];
-    paintLibrary(libraryBox);
-    void refreshLibraryMatch(signature);
+
+    if (libraryState === 'idle' || libraryState === 'reading') {
+      box.appendChild(libraryLoader());
+      if (libraryState === 'idle') {
+        libraryState = 'reading';
+        void collectLibrary().then(() => {
+          if (tab === 'files' && document.body.contains(shell)) renderFiles();
+        });
+      }
+      return;
+    }
+
+    if (!libraryIndex) {
+      const hint = document.createElement('p');
+      hint.className = 'tjx-hint';
+      hint.textContent = t('files.noFolder');
+
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'tjx-btn tjx-btn-primary';
+      open.textContent = t('files.openSettings');
+      open.addEventListener('click', () => {
+        previousTab = 'files';
+        tab = 'settings';
+        render();
+      });
+
+      box.append(hint, open);
+      return;
+    }
+
+    const folder = document.createElement('p');
+    folder.className = 'tjx-files-folder';
+    folder.textContent = tp('count.files', libraryIndex.files.length) + ' · ' + libraryIndex.root;
+    box.appendChild(folder);
+
+    if (libraryState === 'no-ids') {
+      const hint = document.createElement('p');
+      hint.className = 'tjx-hint';
+      hint.textContent = t('files.noIds');
+      box.appendChild(hint);
+      return;
+    }
+
+    if (!libraryMatches.length) {
+      const empty = document.createElement('p');
+      empty.className = 'tjx-hint';
+      empty.textContent = t('files.none', { title: info.title });
+      box.appendChild(empty);
+      return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'tjx-file-list';
+    for (const file of libraryMatches) list.appendChild(fileRow(file));
+    box.appendChild(list);
+
+    count.textContent = tp('count.files', libraryMatches.length);
+    setStatus(t('files.byIds'), 'ok');
   }
 
   /** Блок настроек: папка, статус индекса и кнопки. */
@@ -1077,9 +1169,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const adopt = (index: LibraryIndex): void => {
       libraryIndex = index;
       libraryLoaded = true;
-      // ключ сбрасываем: совпадение для открытой карточки пересчитается
+      // ключ и состояние сбрасываем: совпадение пересчитается на вкладке «Файлы»
       libraryKey = '';
+      libraryState = 'idle';
+      libraryMatches = [];
       paint(index);
+      if (tab === 'files') render();
     };
 
     const runScan = (pick: boolean): void => {
@@ -1118,10 +1213,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       void forgetLibrary().then(() => {
         libraryIndex = null;
         libraryLoaded = true;
-        libraryHit = [];
+        libraryMatches = [];
         libraryKey = '';
+        libraryState = 'idle';
         paint(null);
         toast(t('settings.libraryForgotten'));
+        if (tab === 'files') render();
       });
     });
 
@@ -2434,11 +2531,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     list.className = 'tjx-sites';
     siteRows = [];
 
-    // над строками сайтов: что нашлось в локальной папке
-    libraryBox = document.createElement('div');
-    libraryBox.className = 'tjx-library';
-    list.appendChild(libraryBox);
-
     if (auto) {
       const targets = base.filter(siteHasSearch);
       const signature = [
@@ -2508,8 +2600,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     } else {
       count.textContent = tp('count.sites', visible.length);
     }
-
-    scheduleLibraryMatch();
 
     if (state.checkStatus) watchVisibleSites(list);
   }

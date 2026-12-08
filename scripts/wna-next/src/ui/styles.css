@@ -200,6 +200,7 @@ a:hover > .tj-btn,
   display: flex;
   color-scheme: dark;
   flex-direction: column;
+  /* ширина одна на все вкладки: окно не прыгает при переключении */
   width: min(760px, 94vw);
   height: min(84vh, 720px);
   max-height: min(84vh, 720px);
@@ -208,15 +209,9 @@ a:hover > .tj-btn,
   border: 1px solid var(--wna-border);
   border-radius: var(--wna-radius-lg);
   overflow: hidden;
-  transition: width 0.25s ease;
 }
 
-.tjx-block[data-tab='sites'],
-.tjx-block[data-tab='settings'] {
-  width: min(460px, 94vw);
-}
-
-/* в настройках полей больше — окно той же высоты, содержимое скроллится */
+/* в настройках полей больше — окно той же ширины, содержимое скроллится */
 .tjx-block[data-tab='settings'] {
   height: min(92vh, 860px);
   max-height: min(92vh, 860px);
@@ -258,7 +253,8 @@ a:hover > .tj-btn,
 .tjx-tab-grid {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: 1fr 1fr auto auto;
+  /* четыре вкладки делят ширину поровну, шестерёнка — фиксированные 34px */
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 34px;
   gap: 4px;
   min-width: 0;
 }
@@ -334,13 +330,17 @@ a:hover > .tj-btn,
     order: 2;
   }
 
-  .tjx-tab[data-tab='sites'] {
+  .tjx-tab[data-tab='files'] {
     order: 3;
+  }
+
+  .tjx-tab[data-tab='sites'] {
+    order: 4;
     flex: 1 1 auto;
   }
 
   .tjx-gear {
-    order: 4;
+    order: 5;
     flex: 0 0 34px;
   }
 }
@@ -491,7 +491,8 @@ a:hover > .tj-btn,
   color: #fff;
 }
 
-.tjx-block[data-tab='settings'] .tjx-search {
+.tjx-block[data-tab='settings'] .tjx-search,
+.tjx-block[data-tab='files'] .tjx-search {
   display: none;
 }
 
@@ -1226,12 +1227,31 @@ select.tjx-input:hover {
   line-height: 1.55;
 }
 
-/* найденное в локальной папке: плашка над списком сайтов */
-.tjx-library {
+/* вкладка найденных в локальной папке файлов */
+.tjx-files {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  margin-bottom: 10px;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.tjx-files-folder {
+  margin: 0;
+  color: var(--wna-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tjx-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tjx-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   padding: 9px 12px;
   border: 1px solid var(--wna-border);
   border-left: 3px solid var(--wna-accent);
@@ -1239,34 +1259,38 @@ select.tjx-input:hover {
   background: var(--wna-bg);
 }
 
-.tjx-library:empty {
-  display: none;
+.tjx-file-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.tjx-library-title {
+.tjx-file-name {
+  color: var(--wna-text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.tjx-file-meta {
+  flex: 0 0 auto;
   color: var(--wna-muted);
   font-size: 12px;
 }
 
-.tjx-library-paths {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.tjx-library-path {
+.tjx-file-path {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--wna-text);
+  color: var(--wna-text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   text-align: left;
   overflow-wrap: anywhere;
   cursor: pointer;
 }
 
-.tjx-library-path:hover {
+.tjx-file-path:hover {
   color: var(--wna-accent);
   text-decoration: underline;
 }

@@ -8,6 +8,7 @@
  */
 export default {
   'tabs.torrserver': 'TorrServer',
+  'tabs.files': 'Файлы',
   'tabs.sites': 'Сайты',
 
   'common.all': 'Все',
@@ -108,9 +109,16 @@ export default {
   'presence.noSearch.many': '{count} сайтов без страницы поиска',
   'presence.noSearch.other': '{count} сайтов без страницы поиска',
 
-  'sites.libraryTitle': 'В вашей папке:',
-  'sites.libraryCopy': 'Клик — скопировать путь',
-  'sites.libraryCopyDone': 'Путь скопирован',
+  'files.reading': 'Читаю папку…',
+  'files.noFolder': 'Папка ещё не выбрана: выберите её в настройках, а после новых файлов — пересканируйте.',
+  'files.openSettings': 'Открыть настройки',
+  'files.noIds': 'Не удалось получить id тайтла — добавьте ключ Trakt или TMDB в настройках.',
+  'files.none': 'Для «{title}» в этой папке ничего нет.',
+  'files.movie': 'фильм',
+  'files.episode': 'S{season}E{episode}',
+  'files.byIds': 'совпадение по id из NFO',
+  'files.copy': 'Клик — скопировать путь',
+  'files.copied': 'Путь скопирован',
   'status.libraryCopyFailed': 'Не удалось скопировать путь',
   'status.libraryDenied': 'Браузер не дал доступ к папке',
   'status.libraryUnsupported': 'Браузер не умеет читать папки — нужен Chrome или Edge на компьютере',
@@ -132,6 +140,10 @@ export default {
   'count.sites.one': '{count} сайт',
   'count.sites.few': '{count} сайта',
   'count.sites.many': '{count} сайтов',
+  'count.files.one': '{count} файл',
+  'count.files.few': '{count} файла',
+  'count.files.many': '{count} файлов',
+  'count.files.other': '{count} файлов',
 
   'torrserver.loading': 'Загружаю торренты…',
   'torrserver.noMatches': 'Нет торрентов с таким названием',

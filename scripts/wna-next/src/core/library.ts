@@ -256,9 +256,15 @@ function matchIds(ids: Record<string, string>, wanted: Record<string, string>): 
 /**
  * Есть ли в индексе этот фильм или эта серия. Сопоставление только по id из
  * NFO: название в файле может быть каким угодно, а id — единственный точный
- * признак. У серии сезон и серия сравниваются числом.
+ * признак. У серии сезон и серия сравниваются числом. `limit` — сколько
+ * совпадений максимум вернуть: вкладке «Файлы» нужны все, строке над
+ * списком сайтов хватало пяти.
  */
-export function matchLibrary(index: LibraryIndex, wanted: LibraryWanted): LibraryFile[] {
+export function matchLibrary(
+  index: LibraryIndex,
+  wanted: LibraryWanted,
+  limit = 5
+): LibraryFile[] {
   const hits: LibraryFile[] = [];
 
   for (const file of index.files) {
@@ -273,10 +279,10 @@ export function matchLibrary(index: LibraryIndex, wanted: LibraryWanted): Librar
     if (file.season !== wanted.season || file.episode !== wanted.episode) continue;
     if (matchIds(file.series, wanted.ids) || matchIds(file.ids, wanted.ids)) hits.push(file);
 
-    if (hits.length >= 5) break;
+    if (hits.length >= limit) break;
   }
 
-  return hits.slice(0, 5);
+  return hits.slice(0, limit);
 }
 
 /* ---------- Хранилище ---------- */
