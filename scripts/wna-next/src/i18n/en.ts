@@ -60,7 +60,7 @@ export default {
     'TorrServer stores torrents and serves them over HTTP. The default is a local server; an empty field turns its features off.',
   'settings.player': 'Player for Play',
   'settings.playerHint':
-    'Play opens an mpv:// or vlc:// link. The browser cannot start a program by path — bind the player to that scheme in the operating system.',
+    'Play hands the file to the wna:// scheme handler: the browser cannot start a program by path. Install it once with tools/install-player.sh from the repository.',
 
   'settings.traktKey': 'Trakt API key',
   'settings.tmdbKey': 'TMDB API key',

@@ -86,7 +86,8 @@ looks while hovering the poster.
 - **TorrServer tab.** The search field holds only the title (it is editable): the
   list shows torrents that contain every word of the title, and the search button
   filters by what you typed. ▶ opens the stream in mpv or VLC through the
-  `mpv://` / `vlc://` scheme (the player is chosen in the settings; the player
+  `wna://` handler (see Setup: it installs once; the player is chosen in the
+  settings; the player
   window shows the title from the search field — it goes into the `/stream`
   address, which is encoded so the browser cannot break the link), "copy" puts
   the link into the clipboard, "↓" saves the file through the download manager
@@ -125,9 +126,11 @@ looks while hovering the poster.
   with their paths, and a click copies the path. The play button opens the file
   in mpv or VLC: the browser never learns the folder path, so the "Player path"
   line above the file list asks for it once — the folder and the path stay
-  remembered between sessions. Matching is by id only — tmdb, trakt, imdb or
-  tvdb from `<uniqueid>`, with the show id taken from `tvshow.nfo`; the file name
-  is just a fallback for the season and episode. The index is a snapshot in
+  remembered between sessions. Matching goes by id first — tmdb, trakt, imdb or
+  tvdb from `<uniqueid>`, with the show id taken from `tvshow.nfo`; when a file
+  has no NFO with ids, the words of the card title are looked up in the file
+  name (release noise like `1080p` or `x265` ignored; an episode still needs the
+  same season and episode number). The index is a snapshot in
   IndexedDB: rescan after adding files, and pick the folder again on another
   origin. Chrome or Edge on desktop is required — other browsers cannot read
   folders.
@@ -190,8 +193,14 @@ English and Russian are translated so far; how to add your own language —
    (Jackett → Settings → API Key). The Trakt and TMDB keys are already set by
    default — change them only if you need your own. For TorrServer enter the
    server address (`http://127.0.0.1:8090` by default); an empty field disables
-   it. The player for the Play button is chosen in the same place; for `mpv://`
-   and `vlc://` to work the scheme has to be registered in the system once.
+   it. The player for the Play button is chosen in the same place. Play hands
+   the file to the `wna://` scheme handler: the browser cannot start a program
+   by path. Install the handler once on Linux —
+   `scripts/wna-next/tools/install-player.sh` (copies `wna-player` to
+   `~/.local/bin`, registers the scheme and points it at the chosen player) —
+   and allow the `wna-player` dialog the first time. Without it the browser
+   opens nothing; a scheme like `mpv://` is not enough, because the player
+   receives the URL itself and shows an empty window.
 4. The manager will ask for access to "all sites" (`@connect *` in the header) —
    that is needed for the availability check: the directory sites live on
    different domains, and without `@connect *` Tampermonkey would ask for each one

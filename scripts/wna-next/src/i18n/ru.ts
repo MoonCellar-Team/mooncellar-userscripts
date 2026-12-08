@@ -57,7 +57,7 @@ export default {
     'TorrServer хранит торренты и раздаёт их по HTTP. По умолчанию — локальный сервер; пустое поле выключает его функции.',
   'settings.player': 'Плеер для Play',
   'settings.playerHint':
-    'Play открывает ссылку mpv:// или vlc://. Программу по пути браузер запустить не может — привяжите плеер к схеме в системе.',
+    'Play отдаёт файл обработчику схемы wna://: программу по пути браузер запустить не может. Обработчик ставится один раз — tools/install-player.sh из репозитория.',
   'settings.traktKey': 'Ключ API Trakt',
   'settings.tmdbKey': 'Ключ API TMDB',
   'settings.keysHint':

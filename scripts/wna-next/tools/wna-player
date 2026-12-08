@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# wna-player — обработчик схемы wna:// для WNA-Next.
+#
+# Браузер не может запустить программу по пути, но умеет отдавать ссылку
+# системному обработчику схемы. Обработчик получает
+#
+#     wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2FFilm.mkv
+#
+# декодирует target и запускает выбранный плеер с этим путём или адресом.
+# Устанавливается через tools/install-player.sh; пустой запуск mpv без файла
+# означает, что обработчик не зарегистрирован или путь не декодировался.
+set -u
+
+log() {
+  local dir=${XDG_STATE_HOME:-$HOME/.local/state}
+  mkdir -p "$dir" 2>/dev/null || return 0
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$dir/wna-player.log" 2>/dev/null || true
+}
+
+fail() {
+  log "error: $*"
+  printf 'wna-player: %s\n' "$*" >&2
+  exit 2
+}
+
+# %XX и + обратно в байты; bash-printf знает \xHH
+decode() {
+  local value=${1//+/ }
+  printf '%b' "${value//%/\\x}"
+}
+
+resolve() {
+  local name=$1 override=""
+  case $name in
+    mpv) override=${WNA_MPV:-} ;;
+    vlc) override=${WNA_VLC:-} ;;
+  esac
+  if [ -n "$override" ] && [ -x "$override" ]; then printf '%s' "$override"; return 0; fi
+  if command -v "$name" >/dev/null 2>&1; then command -v "$name"; return 0; fi
+  local candidate
+  for candidate in "$HOME/.local/bin/$name" "/usr/local/bin/$name" "/usr/bin/$name" "/opt/homebrew/bin/$name"; do
+    if [ -x "$candidate" ]; then printf '%s' "$candidate"; return 0; fi
+  done
+  return 1
+}
+
+url=${1:-}
+case $url in
+  wna://open\?*) query=${url#wna://open?} ;;
+  '') fail 'нет ссылки: обработчик схемы вызывается с одним аргументом wna://open?...' ;;
+  *) fail "не та схема: $url" ;;
+esac
+
+player=mpv
+target=
+old_ifs=$IFS
+IFS='&'
+for pair in $query; do
+  key=${pair%%=*}
+  value=${pair#*=}
+  [ "$key" = "$pair" ] && continue
+  case $key in
+    player) player=$(decode "$value") ;;
+    target) target=$(decode "$value") ;;
+  esac
+done
+IFS=$old_ifs
+
+[ -n "$target" ] || fail 'в ссылке нет target'
+case $player in
+  mpv | vlc) ;;
+  *) fail "неизвестный плеер: $player" ;;
+esac
+
+bin=$(resolve "$player") || fail "плеер $player не найден в PATH, ~/.local/bin, /usr/local/bin, /usr/bin"
+
+if [ "${WNA_PLAYER_DRY:-0}" = 1 ]; then
+  printf '%s\n' "$bin -- $target"
+  exit 0
+fi
+
+log "exec $bin -- $target"
+if [ "$player" = mpv ]; then
+  exec "$bin" -- "$target"
+fi
+exec "$bin" "$target"

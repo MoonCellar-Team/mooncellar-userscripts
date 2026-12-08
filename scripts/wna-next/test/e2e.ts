@@ -1894,7 +1894,7 @@ if (!match || !match[1].trim()) {
   // подписывают окно, у /play/{hash}/{id} виден только номер файла
   check(
     result.torrents.played ===
-      'vlc://' +
+      'wna://open?player=vlc&target=' +
         encodeURIComponent('http://torr:9000/stream/Mobland?link=aaa111&index=2&play=1'),
     'Play открыл: ' + result.torrents.played
   );

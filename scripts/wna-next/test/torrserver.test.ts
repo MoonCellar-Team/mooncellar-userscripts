@@ -288,18 +288,24 @@ test('videoFile: самый крупный видеофайл, без видео
   assert.equal(torr.videoFile([]), null);
 });
 
-test('launchUrl: адрес плеера percent-encoded, схема из настроек', () => {
+test('launchUrl: ссылка обработчика wna:// с плеером и target', () => {
   assert.equal(
     torr.launchUrl('mpv', 'http://h/play/a/1'),
-    'mpv://http%3A%2F%2Fh%2Fplay%2Fa%2F1'
+    'wna://open?player=mpv&target=http%3A%2F%2Fh%2Fplay%2Fa%2F1'
   );
   assert.equal(
-    torr.launchUrl('vlc', 'http://h/play/a/1'),
-    'vlc://http%3A%2F%2Fh%2Fplay%2Fa%2F1'
+    torr.launchUrl('vlc', '/home/me/Films/a.mkv'),
+    'wna://open?player=vlc&target=%2Fhome%2Fme%2FFilms%2Fa.mkv'
   );
-  assert.equal(torr.launchUrl('unknown', 'http://h'), 'mpv://http%3A%2F%2Fh');
-  // mpv и vlc декодируют остаток сами: должен получиться исходный адрес
-  assert.equal(decodeURIComponent('mpv://http%3A%2F%2Fh%2Fplay%2Fa%2F1'.slice(6)), 'http://h/play/a/1');
+  assert.equal(
+    torr.launchUrl('unknown', 'http://h'),
+    'wna://open?player=mpv&target=http%3A%2F%2Fh'
+  );
+  // обработчик декодирует target: должен получиться исходный путь или адрес
+  assert.equal(
+    decodeURIComponent('wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2Fa.mkv'.split('target=')[1]),
+    '/home/me/Films/a.mkv'
+  );
 });
 
 test('parseTorrents: кэш, скорость и пиры работающего торрента', () => {

@@ -209,15 +209,18 @@ export function saveFile(
 }
 
 /**
- * Ссылка для системного обработчика схемы: `mpv://…` или `vlc://…`.
+ * Ссылка для обработчика схемы `wna://` (tools/wna-player).
  *
- * Адрес обязан быть percent-encoded: Chromium иначе принимает `mpv://http://…`
- * за схему `mpv:` с путём и съедает двоеточие после `http`, и плеер получает
- * `mpv://http//127.0.0.1:8090/play/…` (ничего не открывается). mpv и vlc
- * декодируют остаток сами.
+ * Браузер не запускает программу по пути: он умеет только отдать ссылку
+ * системному обработчику. Схема `mpv://` для этого не годится — на Linux она
+ * обычно ни за кем не закреплена, а если закреплена, плеер получает URL целиком
+ * и открывает пустое окно. Обработчик разбирает `player` и `target` и сам зовёт
+ * `mpv`/`vlc` с путём или адресом, поэтому target percent-encoded: иначе
+ * `http://…` разрежется по `&` и `#`.
  */
 export function launchUrl(player: string, target: string): string {
-  return (player === 'vlc' ? 'vlc' : 'mpv') + '://' + encodeURIComponent(target);
+  const kind = player === 'vlc' ? 'vlc' : 'mpv';
+  return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
