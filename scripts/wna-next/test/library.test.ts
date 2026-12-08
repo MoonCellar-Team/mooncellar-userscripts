@@ -6,6 +6,7 @@ import {
   isVideoFile,
   matchLibrary,
   parseNfo,
+  pathLooksLikePlayer,
   playerTarget,
   refreshLibrary
 } from '../src/core/library.ts';
@@ -283,4 +284,13 @@ test('NFO: обложка из fanart, постера или thumb', () => {
   assert.equal(parseNfo('<movie><title>Dune</title></movie>').art, '');
   // не http — не обложка: в <img src> такое попасть не должно
   assert.equal(parseNfo('<movie><thumb>javascript:alert(1)</thumb></movie>').art, '');
+});
+
+test('pathLooksLikePlayer: путь к программе вместо папки', () => {
+  assert.equal(pathLooksLikePlayer('/home/deck/.local/bin/mpv', 'mpv'), true);
+  assert.equal(pathLooksLikePlayer('C:\\Tools\\mpv.exe', 'mpv'), true);
+  assert.equal(pathLooksLikePlayer('/usr/bin/vlc', 'vlc'), true);
+  assert.equal(pathLooksLikePlayer('/usr/bin/vlc', 'mpv'), false);
+  assert.equal(pathLooksLikePlayer('/home/deck/Media', 'mpv'), false);
+  assert.equal(pathLooksLikePlayer('/home/deck/Media/', 'vlc'), false);
 });

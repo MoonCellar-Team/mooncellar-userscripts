@@ -34,6 +34,7 @@ import {
   librarySupported,
   loadLibrary,
   matchLibrary,
+  pathLooksLikePlayer,
   pickLibraryFolder,
   playerTarget,
   refreshLibrary,
@@ -1119,14 +1120,36 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const hint = document.createElement('p');
     hint.className = 'tjx-hint';
     hint.textContent = t('files.pathHint', {
-      player: state.player === 'vlc' ? 'VLC' : 'mpv'
+      player: state.player === 'vlc' ? 'VLC' : 'mpv',
+      folder: libraryIndex ? libraryIndex.root : ''
     });
+
+    // предпросмотр полного пути: по нему видно, что префикс вписан не тот
+    const preview = document.createElement('p');
+    preview.className = 'tjx-hint tjx-path-preview';
+    const paintPreview = (): void => {
+      const value = input.value.trim();
+      if (!value) {
+        preview.textContent = '';
+        return;
+      }
+      if (pathLooksLikePlayer(value, state.player)) {
+        preview.textContent = t('files.pathLooksLikePlayer');
+        preview.classList.add('is-warn');
+        return;
+      }
+      preview.classList.remove('is-warn');
+      const sample = libraryMatches.length ? libraryMatches[0].path : '…';
+      preview.textContent = playerTarget(value, sample);
+    };
+    paintPreview();
+    input.addEventListener('input', paintPreview);
 
     const buttons = document.createElement('div');
     buttons.className = 'tjx-path-prompt-actions';
     buttons.append(save, cancel);
 
-    form.append(input, buttons, hint);
+    form.append(input, buttons, hint, preview);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       setLibraryPath(input.value);
@@ -1144,6 +1167,13 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   /** Открыть файл системным плеером; без пути спрашиваем его один раз. */
   function playFile(file: LibraryFile): void {
+    if (pathLooksLikePlayer(state.libraryPath, state.player)) {
+      pendingPlay = file;
+      pathPromptVisible = true;
+      renderFiles();
+      return;
+    }
+
     const target = playerTarget(state.libraryPath, file.path);
     if (!target) {
       pendingPlay = file;

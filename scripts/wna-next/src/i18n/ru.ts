@@ -120,11 +120,13 @@ export default {
   'files.copy': 'Клик — скопировать путь',
   'files.copied': 'Путь скопирован',
   'files.playIn': 'Смотреть в {player}',
-  'files.path': 'Путь для плеера',
+  'files.path': 'Путь к папке',
   'files.pathUnset': 'не задан',
-  'files.pathPlaceholder': 'D:/Films или /home/me/Films',
+  'files.pathPlaceholder': '/home/me/Media',
   'files.pathHint':
-    'Браузер не знает, где лежит папка: укажите её полный путь один раз — {player} получит его вместе с путём внутри папки.',
+    'Браузер знает папку только по имени ({folder}): укажите, где она лежит на диске, — {player} получит этот путь вместе с путём внутри папки.',
+  'files.pathLooksLikePlayer':
+    'Похоже, это путь к самой программе. Плееру нужна папка, в которой лежат ваши видео.',
   'status.libraryCopyFailed': 'Не удалось скопировать путь',
   'status.libraryDenied': 'Браузер не дал доступ к папке',
   'status.libraryUnsupported': 'Браузер не умеет читать папки — нужен Chrome или Edge на компьютере',

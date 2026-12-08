@@ -114,11 +114,13 @@ export default {
   'files.copy': 'Click to copy the path',
   'files.copied': 'Path copied',
   'files.playIn': 'Play in {player}',
-  'files.path': 'Player path',
+  'files.path': 'Folder path',
   'files.pathUnset': 'not set',
-  'files.pathPlaceholder': 'D:/Films or /home/me/Films',
+  'files.pathPlaceholder': '/home/me/Media',
   'files.pathHint':
-    'The browser never learns where the folder is: type its absolute path once — {player} gets yours plus the path inside the folder.',
+    'The browser knows the folder only by name ({folder}): type where it lives on disk — {player} gets that path plus the path inside the folder.',
+  'files.pathLooksLikePlayer':
+    'This looks like the player program itself. The player needs the folder that holds your videos.',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
   'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',
