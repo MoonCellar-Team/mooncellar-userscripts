@@ -15,6 +15,7 @@ import {
   setTorrserver,
   setPlayer,
   setDefaultTab,
+  setLibraryPath,
   resolveDefaultTab
 } from '../core/settings.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
@@ -34,6 +35,7 @@ import {
   loadLibrary,
   matchLibrary,
   pickLibraryFolder,
+  playerTarget,
   rescanLibrary
 } from '../core/library.ts';
 import type { LibraryFile, LibraryIndex } from '../core/library.ts';
@@ -1028,7 +1030,28 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       });
     });
 
-    row.append(head, path);
+    const play = document.createElement('button');
+    play.type = 'button';
+    play.className = 'tjx-file-play';
+    play.innerHTML = PLAY_ICON;
+    play.title = t('files.playIn', { player: state.player === 'vlc' ? 'VLC' : 'mpv' });
+    play.setAttribute('aria-label', play.title);
+    play.addEventListener('click', () => {
+      const target = playerTarget(state.libraryPath, file.path);
+      if (!target) {
+        toast(t('files.needPath'));
+        previousTab = 'files';
+        tab = 'settings';
+        render();
+        return;
+      }
+      window.open(launchUrl(state.player, target), '_self');
+    });
+
+    const inner = document.createElement('div');
+    inner.className = 'tjx-file-inner';
+    inner.append(path, play);
+    row.append(head, inner);
     return row;
   }
 
@@ -1222,8 +1245,30 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       });
     });
 
+    const pathCaption = document.createElement('span');
+    pathCaption.className = 'tjx-library-caption';
+    pathCaption.textContent = t('settings.libraryPath');
+
+    const pathInput = document.createElement('input');
+    pathInput.className = 'tjx-input';
+    pathInput.name = 'libraryPath';
+    pathInput.type = 'text';
+    pathInput.value = state.libraryPath;
+    pathInput.placeholder = t('settings.libraryPathPlaceholder');
+    pathInput.spellcheck = false;
+
+    const pathHint = document.createElement('p');
+    pathHint.className = 'tjx-hint';
+    pathHint.textContent = t('settings.libraryPathHint', {
+      player: state.player === 'vlc' ? 'VLC' : 'mpv'
+    });
+
     actions.append(choose, rescan, forget);
     wrap.append(caption, status, actions);
+    const pathField = document.createElement('div');
+    pathField.className = 'tjx-field tjx-library-path-field';
+    pathField.append(pathCaption, pathInput, pathHint);
+    wrap.appendChild(pathField);
 
     void (async () => {
       const index = await loadLibrary();
@@ -1461,6 +1506,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
+      setLibraryPath(controls.libraryPath.value);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();

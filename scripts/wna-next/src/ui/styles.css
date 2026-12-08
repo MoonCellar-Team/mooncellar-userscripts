@@ -1278,6 +1278,38 @@ select.tjx-input:hover {
   font-size: 12px;
 }
 
+.tjx-file-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tjx-file-play {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--wna-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--wna-text-secondary);
+  cursor: pointer;
+}
+
+.tjx-file-play:hover {
+  border-color: var(--wna-accent);
+  color: var(--wna-accent);
+}
+
+.tjx-file-play svg {
+  width: 12px;
+  height: 12px;
+}
+
 .tjx-file-path {
   padding: 0;
   border: 0;

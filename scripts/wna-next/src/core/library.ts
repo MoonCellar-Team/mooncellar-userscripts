@@ -240,6 +240,28 @@ async function scan(root: DirHandle, onStep?: (count: number) => void): Promise<
   return { root: root.name, scannedAt: Date.now(), files, truncated: state.truncated };
 }
 
+/* ---------- Запуск в плеере ---------- */
+
+/**
+ * Абсолютный путь файла для плеера.
+ *
+ * Браузер никогда не сообщает путь выбранной папки — только её имя, поэтому
+ * префикс задаёт человек в настройках. Пусто (нет префикса или файла) — пустая
+ * строка, вызывающая сторона просит заполнить настройку.
+ */
+export function playerTarget(prefix: string, relative: string): string {
+  const base = String(prefix || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/\/+$/, '');
+  const rest = String(relative || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+  if (!base || !rest) return '';
+  return base + '/' + rest;
+}
+
 /* ---------- Совпадение ---------- */
 
 const ID_KEYS = ['tmdb', 'trakt', 'imdb', 'tvdb'];

@@ -1025,7 +1025,8 @@ const server = createServer((request, response) => {
           (node) => (node.textContent || '').trim()
         ),
         libraryStatus:
-          document.querySelector('.tjx-library-field .tjx-hint')?.textContent || ''
+          document.querySelector('.tjx-library-field .tjx-hint')?.textContent || '',
+        libraryPath: form.elements.libraryPath ? form.elements.libraryPath.value : 'missing'
       };
 
       // переключаем язык на русский (через дропдаун, как пользователь) и сохраняем
@@ -1036,6 +1037,7 @@ const server = createServer((request, response) => {
       form.elements.torrserver.value = 'http://torr:9000';
       form.elements.traktKey.value = 'TRAKT2';
       form.elements.tmdbKey.value = '';
+      form.elements.libraryPath.value = 'D:\\\\Films\\\\';
       form.dispatchEvent(new Event('submit', { cancelable: true }));
       await wait(250);
 
@@ -1046,6 +1048,7 @@ const server = createServer((request, response) => {
       settings.savedTorrserver = localStorage.getItem('wna-next:torrserver');
       settings.savedPlayer = localStorage.getItem('wna-next:player');
       settings.savedDefaultTab = localStorage.getItem('wna-next:defaultTab');
+      settings.savedLibraryPath = localStorage.getItem('wna-next:libraryPath');
       settings.toast = (document.querySelector('.tj-toast') || {}).textContent || '';
       settings.ruUi = document.querySelector('.tjx-block').innerText;
       settings.lang = localStorage.getItem('wna-next:lang');
@@ -1717,6 +1720,14 @@ if (!match || !match[1].trim()) {
   check(
     result.settings.libraryCaption === 'Local folder',
     'настройки: нет блока локальной папки — ' + result.settings.libraryCaption
+  );
+  check(
+    result.settings.libraryPath === '',
+    'настройки: путь для плеера пуст — ' + result.settings.libraryPath
+  );
+  check(
+    result.settings.savedLibraryPath === 'D:/Films',
+    'настройки: путь для плеера нормализован — ' + result.settings.savedLibraryPath
   );
   check(
     result.settings.libraryButtons.join('|') === 'Choose folder|Rescan|Forget',

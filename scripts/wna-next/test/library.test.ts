@@ -5,7 +5,8 @@ import {
   episodeFromName,
   isVideoFile,
   matchLibrary,
-  parseNfo
+  parseNfo,
+  playerTarget
 } from '../src/core/library.ts';
 import type { LibraryIndex } from '../src/core/library.ts';
 
@@ -147,4 +148,15 @@ test('без сезона и серии сериал не сопоставляе
   ]);
 
   assert.equal(matchLibrary(lib, { ids: { tmdb: '1399' }, kind: 'show', season: null, episode: null }).length, 0);
+});
+
+test('playerTarget: префикс и относительный путь, оба разделителя', () => {
+  assert.equal(playerTarget('/home/me/Films', 'Show/ep.mkv'), '/home/me/Films/Show/ep.mkv');
+  assert.equal(playerTarget('D:\\Films\\', 'Show\\ep.mkv'), 'D:/Films/Show/ep.mkv');
+  assert.equal(playerTarget(' /srv/media/ ', '/Show/ep.mkv'), '/srv/media/Show/ep.mkv');
+});
+
+test('playerTarget: без префикса или файла — пустая строка', () => {
+  assert.equal(playerTarget('', 'Show/ep.mkv'), '');
+  assert.equal(playerTarget('/home/me/Films', ''), '');
 });
