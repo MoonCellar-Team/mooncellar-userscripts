@@ -108,6 +108,9 @@ let libraryMatches: LibraryFile[] = [];
 let libraryKey = '';
 /** Что показывает вкладка «Файлы»: ждём данные, готово или id не получить. */
 let libraryState: 'idle' | 'reading' | 'ready' | 'no-ids' = 'idle';
+// путь для плеера спрашивается прямо во вкладке «Файлы», а не в настройках
+let pathPromptVisible = false;
+let pendingPlay: LibraryFile | null = null;
 
 let escHandler: ((event: KeyboardEvent) => void) | null = null;
 
@@ -329,6 +332,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       ? initialTab
       : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
+  let settingsTab: 'sources' | 'playback' | 'files' | 'general' = 'sources';
 
   const rememberView = (): void => {
     if (tab !== 'jackett' && tab !== 'sites' && tab !== 'torrserver') return;
@@ -1036,17 +1040,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     play.innerHTML = PLAY_ICON;
     play.title = t('files.playIn', { player: state.player === 'vlc' ? 'VLC' : 'mpv' });
     play.setAttribute('aria-label', play.title);
-    play.addEventListener('click', () => {
-      const target = playerTarget(state.libraryPath, file.path);
-      if (!target) {
-        toast(t('files.needPath'));
-        previousTab = 'files';
-        tab = 'settings';
-        render();
-        return;
-      }
-      window.open(launchUrl(state.player, target), '_self');
-    });
+    play.addEventListener('click', () => playFile(file));
 
     const inner = document.createElement('div');
     inner.className = 'tjx-file-inner';
@@ -1056,6 +1050,94 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   }
 
   /** Вкладка «Файлы»: что нашлось в выбранной папке под эту карточку. */
+  /** Строка «Путь для плеера»: значение, которое нужно один раз. */
+  function playerLine(): HTMLElement {
+    const row = document.createElement('p');
+    row.className = 'tjx-files-player';
+
+    const label = document.createElement('span');
+    label.textContent = t('files.path');
+
+    const value = document.createElement('button');
+    value.type = 'button';
+    value.className = 'tjx-link';
+    value.textContent = state.libraryPath || t('files.pathUnset');
+    value.addEventListener('click', () => {
+      pathPromptVisible = !pathPromptVisible;
+      pendingPlay = null;
+      renderFiles();
+    });
+
+    row.append(label, value);
+    return row;
+  }
+
+  /** Ввод абсолютного пути к папке: браузер его не знает, его задаёт человек. */
+  function pathPrompt(): HTMLElement {
+    const form = document.createElement('form');
+    form.className = 'tjx-path-prompt';
+
+    const input = document.createElement('input');
+    input.className = 'tjx-input';
+    input.type = 'text';
+    input.name = 'playerPath';
+    input.value = state.libraryPath;
+    input.placeholder = t('files.pathPlaceholder');
+    input.spellcheck = false;
+
+    const save = document.createElement('button');
+    save.type = 'submit';
+    save.className = 'tjx-btn tjx-btn-primary';
+    save.textContent = t('common.save');
+
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'tjx-btn';
+    cancel.textContent = t('common.cancel');
+    cancel.addEventListener('click', () => {
+      pathPromptVisible = false;
+      pendingPlay = null;
+      renderFiles();
+    });
+
+    const hint = document.createElement('p');
+    hint.className = 'tjx-hint';
+    hint.textContent = t('files.pathHint', {
+      player: state.player === 'vlc' ? 'VLC' : 'mpv'
+    });
+
+    const buttons = document.createElement('div');
+    buttons.className = 'tjx-path-prompt-actions';
+    buttons.append(save, cancel);
+
+    form.append(input, buttons, hint);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      setLibraryPath(input.value);
+      pathPromptVisible = false;
+      toast(t('settings.saved'));
+      const file = pendingPlay;
+      pendingPlay = null;
+      renderFiles();
+      if (file) playFile(file);
+    });
+
+    setTimeout(() => input.focus(), 0);
+    return form;
+  }
+
+  /** Открыть файл системным плеером; без пути спрашиваем его один раз. */
+  function playFile(file: LibraryFile): void {
+    const target = playerTarget(state.libraryPath, file.path);
+    if (!target) {
+      pendingPlay = file;
+      pathPromptVisible = true;
+      renderFiles();
+      return;
+    }
+    window.open(launchUrl(state.player, target), '_self');
+  }
+
   function renderFiles(): void {
     setStatus('', '');
     count.textContent = '';
@@ -1107,6 +1189,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     folder.className = 'tjx-files-folder';
     folder.textContent = tp('count.files', libraryIndex.files.length) + ' · ' + libraryIndex.root;
     box.appendChild(folder);
+    box.appendChild(playerLine());
+    if (pathPromptVisible) box.appendChild(pathPrompt());
 
     if (libraryState === 'no-ids') {
       const hint = document.createElement('p');
@@ -1245,30 +1329,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       });
     });
 
-    const pathCaption = document.createElement('span');
-    pathCaption.className = 'tjx-library-caption';
-    pathCaption.textContent = t('settings.libraryPath');
-
-    const pathInput = document.createElement('input');
-    pathInput.className = 'tjx-input';
-    pathInput.name = 'libraryPath';
-    pathInput.type = 'text';
-    pathInput.value = state.libraryPath;
-    pathInput.placeholder = t('settings.libraryPathPlaceholder');
-    pathInput.spellcheck = false;
-
-    const pathHint = document.createElement('p');
-    pathHint.className = 'tjx-hint';
-    pathHint.textContent = t('settings.libraryPathHint', {
-      player: state.player === 'vlc' ? 'VLC' : 'mpv'
-    });
-
     actions.append(choose, rescan, forget);
     wrap.append(caption, status, actions);
-    const pathField = document.createElement('div');
-    pathField.className = 'tjx-field tjx-library-path-field';
-    pathField.append(pathCaption, pathInput, pathHint);
-    wrap.appendChild(pathField);
 
     void (async () => {
       const index = await loadLibrary();
@@ -1315,120 +1377,32 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       return wrap;
     };
 
-    // выбор языка — тем же дропдауном, что и остальные списки
-    let langValue = getLang();
-    const langWrap = document.createElement('div');
-    langWrap.className = 'tjx-field';
-    const langCaption = document.createElement('span');
-    langCaption.textContent = t('settings.language');
-    const langPick = createDropdown({
-      name: 'lang',
-      ariaLabel: t('settings.language'),
-      options: availableLangs().map((item) => ({ value: item.code, label: item.name })),
-      value: langValue,
-      onChange: (code) => {
-        langValue = code;
-      }
-    });
-    langWrap.append(langCaption, langPick.element);
-    form.appendChild(langWrap);
+    // ---- источники: Jackett и ключи каталогов ----
+    const sources = document.createElement('div');
+    sources.className = 'tjx-settings-pane';
+    sources.dataset.pane = 'sources';
 
-    // вкладка, с которой открывается название без сохранённого вида
-    let defaultTabValue = state.defaultTab;
-    const defaultWrap = document.createElement('div');
-    defaultWrap.className = 'tjx-field';
-    const defaultCaption = document.createElement('span');
-    defaultCaption.textContent = t('settings.defaultTab');
-    const defaultPick = createDropdown({
-      name: 'defaultTab',
-      ariaLabel: t('settings.defaultTab'),
-      options: [
-        { value: 'auto', label: t('settings.defaultTabAuto') },
-        { value: 'jackett', label: 'Jackett' },
-        { value: 'sites', label: t('tabs.sites') },
-        { value: 'torrserver', label: t('tabs.torrserver') }
-      ],
-      value: defaultTabValue,
-      onChange: (value) => {
-        defaultTabValue =
-          value === 'jackett' || value === 'sites' || value === 'torrserver'
-            ? value
-            : 'auto';
-      }
-    });
-    defaultWrap.append(defaultCaption, defaultPick.element);
-    form.appendChild(defaultWrap);
-
-    const defaultHint = document.createElement('p');
-    defaultHint.className = 'tjx-hint';
-    defaultHint.textContent = t('settings.defaultTabHint');
-    form.appendChild(defaultHint);
-
-    // тугл «проверять доступность» — тем же компонентом, что и Absolute
-    const checkWrap = document.createElement('div');
-    checkWrap.className = 'tjx-field tjx-field-toggle';
-
-    const checkLabel = document.createElement('span');
-    checkLabel.textContent = t('settings.checkStatus');
-
-    const checkToggle = document.createElement('button');
-    checkToggle.type = 'button';
-    checkToggle.className = 'tj-toggle';
-    checkToggle.setAttribute('role', 'switch');
-    checkToggle.setAttribute('aria-label', t('settings.checkStatus'));
-    checkToggle.innerHTML =
-      '<span class="tj-toggle__label">' + t('common.off') + '</span>' +
-      '<span class="tj-toggle__knob"></span>' +
-      '<span class="tj-toggle__label">' + t('common.on') + '</span>';
-
-    let checkOn = state.checkStatus;
-    const paintCheck = (): void => {
-      checkToggle.setAttribute('aria-checked', checkOn ? 'true' : 'false');
-      checkToggle.classList.toggle('is-on', checkOn);
-    };
-    paintCheck();
-
-    checkToggle.addEventListener('click', () => {
-      checkOn = !checkOn;
-      paintCheck();
-    });
-
-    checkWrap.append(checkLabel, checkToggle);
-    form.appendChild(checkWrap);
-
-    const checkHint = document.createElement('p');
-    checkHint.className = 'tjx-hint';
-    checkHint.textContent = t('settings.checkStatusHint');
-    form.appendChild(checkHint);
-
-    // исключённые сайты — мультивыбор в дропдауне как в UI-ките
-    form.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
-    form.appendChild(
+    sources.appendChild(
       field(t('settings.address'), 'base', 'text', state.base, 'http://127.0.0.1:9117')
     );
-    form.appendChild(
+    sources.appendChild(
       field(t('settings.key'), 'key', 'password', state.key, t('settings.keyPlaceholder'))
     );
 
     const keysHint = document.createElement('p');
     keysHint.className = 'tjx-hint';
     keysHint.textContent = t('settings.keysHint');
-    form.appendChild(keysHint);
+    sources.appendChild(keysHint);
 
-    form.appendChild(field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''));
-    form.appendChild(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''));
+    sources.appendChild(field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''));
+    sources.appendChild(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''));
 
-    // локальная папка: выбор, повторный проход и «забыть»
-    form.appendChild(librarySection());
+    // ---- воспроизведение: TorrServer и плеер ----
+    const playback = document.createElement('div');
+    playback.className = 'tjx-settings-pane';
+    playback.dataset.pane = 'playback';
 
-    const hint = document.createElement('p');
-    hint.className = 'tjx-hint';
-    hint.textContent = t('settings.hint');
-    form.appendChild(hint);
-
-    // TorrServer: адрес сервера и плеер для кнопки Play.
-    // Плеер выбирается здесь, а программу по схеме запускает ОС.
-    form.appendChild(
+    playback.appendChild(
       field(
         t('settings.torrserver'),
         'torrserver',
@@ -1459,17 +1433,165 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     playerWrap.append(playerCaption, playerPick.element);
-    form.appendChild(playerWrap);
+    playback.appendChild(playerWrap);
 
     const torrHint = document.createElement('p');
     torrHint.className = 'tjx-hint';
     torrHint.textContent = t('settings.torrserverHint');
-    form.appendChild(torrHint);
+    playback.appendChild(torrHint);
 
     const playerHint = document.createElement('p');
     playerHint.className = 'tjx-hint';
     playerHint.textContent = t('settings.playerHint');
-    form.appendChild(playerHint);
+    playback.appendChild(playerHint);
+
+    // ---- локальная папка ----
+    const files = document.createElement('div');
+    files.className = 'tjx-settings-pane';
+    files.dataset.pane = 'files';
+    files.appendChild(librarySection());
+
+    // ---- общее: язык, стартовая вкладка, доступность, скрытые сайты ----
+    const general = document.createElement('div');
+    general.className = 'tjx-settings-pane';
+    general.dataset.pane = 'general';
+
+    let langValue = getLang();
+    const langWrap = document.createElement('div');
+    langWrap.className = 'tjx-field';
+    const langCaption = document.createElement('span');
+    langCaption.textContent = t('settings.language');
+    const langPick = createDropdown({
+      name: 'lang',
+      ariaLabel: t('settings.language'),
+      options: availableLangs().map((item) => ({ value: item.code, label: item.name })),
+      value: langValue,
+      onChange: (code) => {
+        langValue = code;
+      }
+    });
+    langWrap.append(langCaption, langPick.element);
+    general.appendChild(langWrap);
+
+    let defaultTabValue = state.defaultTab;
+    const defaultWrap = document.createElement('div');
+    defaultWrap.className = 'tjx-field';
+    const defaultCaption = document.createElement('span');
+    defaultCaption.textContent = t('settings.defaultTab');
+    const defaultPick = createDropdown({
+      name: 'defaultTab',
+      ariaLabel: t('settings.defaultTab'),
+      options: [
+        { value: 'auto', label: t('settings.defaultTabAuto') },
+        { value: 'jackett', label: 'Jackett' },
+        { value: 'sites', label: t('tabs.sites') },
+        { value: 'torrserver', label: t('tabs.torrserver') }
+      ],
+      value: defaultTabValue,
+      onChange: (value) => {
+        defaultTabValue =
+          value === 'jackett' || value === 'sites' || value === 'torrserver'
+            ? value
+            : 'auto';
+      }
+    });
+    defaultWrap.append(defaultCaption, defaultPick.element);
+    general.appendChild(defaultWrap);
+
+    const defaultHint = document.createElement('p');
+    defaultHint.className = 'tjx-hint';
+    defaultHint.textContent = t('settings.defaultTabHint');
+    general.appendChild(defaultHint);
+
+    const checkWrap = document.createElement('div');
+    checkWrap.className = 'tjx-field tjx-field-toggle';
+
+    const checkLabel = document.createElement('span');
+    checkLabel.textContent = t('settings.checkStatus');
+
+    const checkToggle = document.createElement('button');
+    checkToggle.type = 'button';
+    checkToggle.className = 'tj-toggle';
+    checkToggle.setAttribute('role', 'switch');
+    checkToggle.setAttribute('aria-label', t('settings.checkStatus'));
+    checkToggle.innerHTML =
+      '<span class="tj-toggle__label">' + t('common.off') + '</span>' +
+      '<span class="tj-toggle__knob"></span>' +
+      '<span class="tj-toggle__label">' + t('common.on') + '</span>';
+
+    let checkOn = state.checkStatus;
+    const paintCheck = (): void => {
+      checkToggle.setAttribute('aria-checked', checkOn ? 'true' : 'false');
+      checkToggle.classList.toggle('is-on', checkOn);
+    };
+    paintCheck();
+
+    checkToggle.addEventListener('click', () => {
+      checkOn = !checkOn;
+      paintCheck();
+    });
+
+    checkWrap.append(checkLabel, checkToggle);
+    general.appendChild(checkWrap);
+
+    const checkHint = document.createElement('p');
+    checkHint.className = 'tjx-hint';
+    checkHint.textContent = t('settings.checkStatusHint');
+    general.appendChild(checkHint);
+
+    general.appendChild(multiSelectField(t('settings.excluded'), t('settings.excludedHint')));
+
+    const hint = document.createElement('p');
+    hint.className = 'tjx-hint';
+    hint.textContent = t('settings.hint');
+    general.appendChild(hint);
+
+    // ---- панель вкладок настроек ----
+    const panes: Array<[typeof settingsTab, HTMLElement]> = [
+      ['sources', sources],
+      ['playback', playback],
+      ['files', files],
+      ['general', general]
+    ];
+    const titles: Record<typeof settingsTab, string> = {
+      sources: t('settings.tabSources'),
+      playback: t('settings.tabPlayback'),
+      files: t('settings.tabFiles'),
+      general: t('settings.tabGeneral')
+    };
+
+    const tabBar = document.createElement('div');
+    tabBar.className = 'tjx-settings-tabs';
+    tabBar.setAttribute('role', 'tablist');
+
+    const paintPanes = (): void => {
+      for (const [name, pane] of panes) pane.hidden = name !== settingsTab;
+      for (const button of Array.from(tabBar.children)) {
+        const active = (button as HTMLElement).dataset.settings === settingsTab;
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+      }
+    };
+
+    for (const [name] of panes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tjx-settings-tab';
+      button.dataset.settings = name;
+      button.textContent = titles[name];
+      button.setAttribute('role', 'tab');
+      button.addEventListener('click', () => {
+        settingsTab = name;
+        paintPanes();
+        const first = panes.find(([key]) => key === name);
+        first?.[1].querySelector('input')?.focus();
+      });
+      tabBar.appendChild(button);
+    }
+
+    const panesWrap = document.createElement('div');
+    panesWrap.className = 'tjx-settings-panes';
+    for (const [, pane] of panes) panesWrap.appendChild(pane);
 
     const actions = document.createElement('div');
     actions.className = 'tjx-settings-actions';
@@ -1489,7 +1611,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
 
     actions.append(save, cancel);
-    form.appendChild(actions);
+
+    form.append(tabBar, panesWrap, actions);
 
     form.addEventListener('submit', (event) => {
       event.preventDefault();
@@ -1506,7 +1629,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setTorrserver(controls.torrserver.value);
       setPlayer(playerValue);
       setDefaultTab(defaultTabValue);
-      setLibraryPath(controls.libraryPath.value);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
@@ -1520,11 +1642,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     body.appendChild(form);
     count.textContent = 'localStorage';
 
-    // фокус в первое незаполненное поле
-    const controls = form.elements as unknown as Record<string, HTMLInputElement>;
-    const target = controls[state.key ? 'base' : 'key'];
-    target.focus();
-    target.select();
+    paintPanes();
+
+    // фокус в первое незаполненное поле текущей вкладки
+    const activePane = panes.find(([name]) => name === settingsTab)?.[1];
+    activePane?.querySelector('input')?.focus();
   }
 
   // ---------- вкладка Jackett ----------

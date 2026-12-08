@@ -123,9 +123,9 @@ looks while hovering the poster.
   script indexes it once: file paths, ids from the NFO files and season/episode
   numbers. The "Local files" tab (left of "Sites") then lists the matching files
   with their paths, and a click copies the path. The play button opens the file
-  in mpv or VLC: the browser never learns the folder path, so type it once under
-  "Path for the player" in the settings — the folder and the path stay remembered
-  between sessions. Matching is by id only — tmdb, trakt, imdb or
+  in mpv or VLC: the browser never learns the folder path, so the "Player path"
+  line above the file list asks for it once — the folder and the path stay
+  remembered between sessions. Matching is by id only — tmdb, trakt, imdb or
   tvdb from `<uniqueid>`, with the show id taken from `tvshow.nfo`; the file name
   is just a fallback for the season and episode. The index is a snapshot in
   IndexedDB: rescan after adding files, and pick the folder again on another
