@@ -815,6 +815,58 @@ button.tjx-act:disabled {
   overflow-y: auto;
 }
 
+.tjx-files-player {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--wna-muted);
+  font-size: 12px;
+}
+
+.tjx-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--wna-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.tjx-link:hover {
+  color: var(--wna-accent);
+  text-decoration: underline;
+}
+
+.tjx-path-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius);
+  background: var(--wna-bg);
+}
+
+.tjx-path-preview {
+  margin: 0;
+  color: var(--wna-text-secondary);
+  font-family: var(--wna-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+.tjx-path-preview.is-warn,
+.tjx-hint.is-warn {
+  color: var(--wna-accent);
+}
+
+.tjx-path-prompt-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .tjx-alias {
   display: flex;
   gap: 8px;
