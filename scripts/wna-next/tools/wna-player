@@ -8,6 +8,9 @@
 #     wna://open?player=mpv&root=Films&target=2024%2FFilm.mkv
 #
 # декодирует target и запускает выбранный плеер с этим путём или адресом.
+# Для mpv открывается IPC-сокет, для VLC — локальный HTTP-интерфейс со
+# случайным паролем: рядом живёт wna-scrobbler, который отдаёт позицию
+# странице скрипта. Нет помощника — плеер запускается без него.
 # Если задан `root` — это имя выбранной в браузере папки, а `target` — путь
 # внутри неё: абсолютный путь к папке браузер не сообщает, поэтому обработчик
 # сам ищет её в обычных местах (`~`, `~/Videos`, `/mnt/*`, `/media/*` …).
@@ -136,7 +139,54 @@ if [ "${WNA_PLAYER_DRY:-0}" = 1 ]; then
 fi
 
 log "exec $bin -- $target"
+
+# скробблер — необязательный помощник рядом с плеером: он отдаёт состояние
+# странице, которая сама шлёт start/stop в Trakt. Нет скробблера — плеер
+# всё равно работает, просто без скробблинга.
+scrobbler=${WNA_SCROBBLER:-}
+if [ -z "$scrobbler" ]; then
+  scrobbler=$(command -v wna-scrobbler 2>/dev/null || true)
+fi
+if [ -z "$scrobbler" ] && [ -x "$HOME/.local/bin/wna-scrobbler" ]; then
+  scrobbler=$HOME/.local/bin/wna-scrobbler
+fi
+
 if [ "$player" = mpv ]; then
-  exec "$bin" -- "$target"
+  socket=${XDG_RUNTIME_DIR:-/tmp}/wna-player-ipc.sock
+  rm -f "$socket" 2>/dev/null || true
+
+  if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
+    ( setsid "$scrobbler" --socket "$socket" </dev/null >/dev/null 2>&1 & ) || true
+  fi
+
+  exec "$bin" --input-ipc-server="$socket" -- "$target"
+fi
+
+# VLC не умеет сокет: его состояние доступно по HTTP-интерфейсу, поэтому
+# VLC запускается с `--extraintf=http`, случайным паролем и портом. Пароль
+# живёт только в памяти процесса, наружу и в лог не пишется.
+pick_port() {
+  local i port
+  for i in 1 2 3 4 5; do
+    port=$(( 18080 + RANDOM % 900 ))
+    if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+      printf '%s' "$port"
+      return 0
+    fi
+  done
+  printf '18080'
+}
+
+if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
+  port=$(pick_port)
+  password=$(head -c 24 /dev/urandom 2>/dev/null | base64 2>/dev/null | tr -dc 'A-Za-z0-9' | head -c 24)
+  [ -n "$password" ] || password="wna$RANDOM$RANDOM$RANDOM"
+
+  ( WNA_VLC_URL="http://127.0.0.1:$port/requests/status.json" \
+    WNA_VLC_PASSWORD="$password" \
+    setsid "$scrobbler" </dev/null >/dev/null 2>&1 & ) || true
+
+  exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \
+    --http-password="$password" "$target"
 fi
 exec "$bin" "$target"

@@ -7,8 +7,10 @@
  *
  * Ключи Trakt и TMDB нужны только для альтернативных названий. По умолчанию
  * подставлены публичные ключи старого проекта (sergeyhist) — они читают
- * только каталоги названий; свой ключ можно вписать вместо них, пустое поле
- * отключает источник.
+ * только каталоги названий. Ключ TMDB правится в форме, пустое поле отключает
+ * источник. Ключ Trakt вшит: отдельного API-ключа Trakt новым пользователям
+ * больше не выдаёт (приложение даёт только Client ID), поэтому поля нет — уже
+ * сохранённое значение по-прежнему используется, когда оно есть.
  */
 const PREFIX = 'wna-next:';
 
@@ -38,6 +40,10 @@ interface Defaults {
   defaultTab: DefaultTab;
   playerPath: string;
   folderPath: string;
+  /** client_id своего приложения Trakt — только для авторизации скробблинга. */
+  scrobbleClientId: string;
+  /** Отправлять ли start/stop в Trakt, когда играет плеер. */
+  scrobbleEnabled: boolean;
 }
 
 const DEFAULTS: Defaults = {
@@ -55,7 +61,11 @@ const DEFAULTS: Defaults = {
   // абсолютный путь к программе-плееру; пусто — обработчик ищет её в PATH
   playerPath: '',
   // абсолютный путь к папке с видео; пусто — обработчик ищет папку по имени
-  folderPath: ''
+  folderPath: '',
+  // публичный ключ каталога авторизацию не поддерживает — нужен свой client_id
+  scrobbleClientId: '',
+  // скробблинг включён: без токена он всё равно молчит
+  scrobbleEnabled: true
 };
 
 /** Настройки, которые читаются из localStorage и правятся формой. */
@@ -71,6 +81,8 @@ export interface SettingsState {
   defaultTab: DefaultTab;
   playerPath: string;
   folderPath: string;
+  scrobbleClientId: string;
+  scrobbleEnabled: boolean;
 }
 
 function readRaw(name: string): string | null {
@@ -81,7 +93,7 @@ function readRaw(name: string): string | null {
   }
 }
 
-function readBool(name: 'checkStatus'): boolean {
+function readBool(name: 'checkStatus' | 'scrobbleEnabled'): boolean {
   const value = readRaw(name);
   return value === null ? DEFAULTS[name] : value === '1';
 }
@@ -176,7 +188,9 @@ export const state: SettingsState = {
   player: readPlayer(),
   defaultTab: readDefaultTab(),
   playerPath: readPlayerPath(),
-  folderPath: cleanPlayerPath(String(read('folderPath') || ''))
+  folderPath: cleanPlayerPath(String(read('folderPath') || '')),
+  scrobbleClientId: String(read('scrobbleClientId') || '').trim(),
+  scrobbleEnabled: readBool('scrobbleEnabled')
 };
 
 export function setBase(value: unknown): void {
@@ -230,6 +244,16 @@ export function setPlayer(value: unknown): void {
 export function setPlayerPath(value: unknown): void {
   state.playerPath = cleanPlayerPath(String(value || ''));
   write('playerPath', state.playerPath);
+}
+
+export function setScrobbleClientId(value: unknown): void {
+  state.scrobbleClientId = String(value || '').trim();
+  write('scrobbleClientId', state.scrobbleClientId);
+}
+
+export function setScrobbleEnabled(value: unknown): void {
+  state.scrobbleEnabled = value === true || value === '1' || value === 1;
+  write('scrobbleEnabled', state.scrobbleEnabled ? '1' : '0');
 }
 
 export function setFolderPath(value: unknown): void {

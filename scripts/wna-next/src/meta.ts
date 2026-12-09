@@ -36,7 +36,8 @@ export const META = {
   // Jackett, каталоги названий (Trakt, TMDB) и проверка доступности сайтов
   // из базы — домены заранее не известны, поэтому «*»
   connects: ['*'],
-  runAt: 'document-idle',
+  // на странице возврата PKCE-входа скрипт маскирует 404 до первой отрисовки
+  runAt: 'document-start',
   noframes: true
 } as const;
 

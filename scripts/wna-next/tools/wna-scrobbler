@@ -1,0 +1,247 @@
+#!/usr/bin/env python3
+"""wna-scrobbler — состояние плеера для скробблинга WNA-Next.
+
+Живёт рядом с плеером: обработчик wna:// запускает mpv с `--input-ipc-server`
+или VLC с `--extraintf=http`, а этот помощник читает оттуда позицию и отдаёт её
+странице скрипта:
+
+    GET http://127.0.0.1:47654/state
+    {"path": "...", "position": 123.4, "duration": 2700.0, "paused": false}
+
+Токенов и сети у помощника нет: запросы в Trakt шлёт страница со своим
+токеном из localStorage. Слушает только 127.0.0.1; завершается вместе с
+плеером. Зависимостей нет — только стандартная библиотека Python 3.
+"""
+import argparse
+import base64
+import json
+import os
+import socket
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+DEFAULT_PORT = 47654
+STATE = {"path": "", "position": 0.0, "duration": 0.0, "paused": False, "alive": True}
+LOCK = threading.Lock()
+
+
+def log(message):
+    directory = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    try:
+        os.makedirs(directory, exist_ok=True)
+        with open(os.path.join(directory, "wna-player.log"), "a", encoding="utf-8") as file:
+            file.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), message))
+    except OSError:
+        pass
+
+
+class Mpv:
+    """Минимальный клиент mpv IPC: одна команда — один JSON-ответ."""
+
+    def __init__(self, path):
+        self.path = path
+        self.sock = None
+
+    def connect(self, timeout=25.0):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            try:
+                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                sock.settimeout(3.0)
+                sock.connect(self.path)
+                self.sock = sock
+                return True
+            except OSError:
+                time.sleep(0.2)
+        return False
+
+    def close(self):
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+
+    def command(self, *args):
+        if self.sock is None:
+            return None
+
+        request_id = 1
+        payload = json.dumps({"command": list(args), "request_id": request_id}) + "\n"
+        try:
+            self.sock.sendall(payload.encode("utf-8"))
+        except OSError:
+            return None
+
+        buffer = b""
+        try:
+            while True:
+                chunk = self.sock.recv(65536)
+                if not chunk:
+                    return None
+                buffer += chunk
+                while b"\n" in buffer:
+                    line, buffer = buffer.split(b"\n", 1)
+                    if not line.strip():
+                        continue
+                    message = json.loads(line.decode("utf-8", "replace"))
+                    if message.get("request_id") == request_id:
+                        return message.get("data")
+        except (OSError, ValueError):
+            return None
+
+
+class Vlc:
+    """HTTP-интерфейс VLC (`--extraintf=http --http-password=…`)."""
+
+    def __init__(self, url, password):
+        self.url = url
+        self.password = password or ""
+        self.misses = 0
+
+    def read(self):
+        request = urllib.request.Request(self.url)
+        token = base64.b64encode((":" + self.password).encode("utf-8")).decode("ascii")
+        request.add_header("Authorization", "Basic " + token)
+        try:
+            with urllib.request.urlopen(request, timeout=2.0) as response:
+                return json.loads(response.read().decode("utf-8", "replace"))
+        except (OSError, ValueError, urllib.error.URLError):
+            return None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.split("?", 1)[0] != "/state":
+            self.send_error(404)
+            return
+
+        with LOCK:
+            body = json.dumps(dict(STATE)).encode("utf-8")
+
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        return
+
+
+def poll_mpv(mpv, stop):
+    """Опрос mpv раз в секунду; сокет закрылся — mpv вышел, гасим помощник."""
+    while not stop.is_set():
+        position = mpv.command("get_property", "time-pos")
+        duration = mpv.command("get_property", "duration")
+        paused = mpv.command("get_property", "pause")
+        if position is None and duration is None and paused is None:
+            return False
+
+        with LOCK:
+            STATE["position"] = float(position or 0)
+            STATE["duration"] = float(duration or 0)
+            STATE["paused"] = bool(paused)
+            STATE["alive"] = True
+        time.sleep(1.0)
+    return True
+
+
+def poll_vlc(vlc, stop):
+    """Опрос HTTP-интерфейса VLC; пять промахов подряд — плеер закрыт."""
+    while not stop.is_set():
+        data = vlc.read()
+        if data is None:
+            vlc.misses += 1
+            if vlc.misses >= 5:
+                return False
+            time.sleep(1.0)
+            continue
+
+        vlc.misses = 0
+        meta = (data.get("information") or {}).get("category") or {}
+        meta = meta.get("meta") or {}
+        with LOCK:
+            STATE["path"] = meta.get("filename") or STATE["path"]
+            STATE["position"] = float(data.get("time") or 0)
+            STATE["duration"] = float(data.get("length") or 0)
+            STATE["paused"] = data.get("state") != "playing"
+            STATE["alive"] = True
+        time.sleep(1.0)
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="player state for WNA-Next scrobbling")
+    parser.add_argument("--socket", help="путь к IPC-сокету mpv")
+    parser.add_argument(
+        "--vlc-url",
+        default=os.environ.get("WNA_VLC_URL") or "",
+        help="адрес HTTP-интерфейса VLC (/requests/status.json)",
+    )
+    parser.add_argument(
+        "--vlc-password",
+        default=os.environ.get("WNA_VLC_PASSWORD") or "",
+        help="пароль HTTP-интерфейса VLC",
+    )
+    parser.add_argument("--port", type=int, default=int(os.environ.get("WNA_SCROBBLER_PORT", DEFAULT_PORT)))
+    args = parser.parse_args()
+
+    if not args.socket and not args.vlc_url:
+        log("error: нужен --socket (mpv) или --vlc-url (VLC)")
+        return 1
+    if args.socket and args.vlc_url:
+        log("error: --socket и --vlc-url взаимоисключающие")
+        return 1
+
+    if args.socket:
+        player = Mpv(args.socket)
+        ok = player.connect()
+        source = "ipc %s" % args.socket
+    else:
+        player = Vlc(args.vlc_url, args.vlc_password)
+        ok = bool(args.vlc_url)
+        source = "vlc %s" % args.vlc_url
+
+    if not ok:
+        log("error: плеер %s не отвечает — скробблинг выключен" % source)
+        return 1
+
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    except OSError as error:
+        log("error: порт %s занят (%s)" % (args.port, error))
+        if args.socket:
+            player.close()
+        return 1
+
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    log("scrobbler: state on 127.0.0.1:%s, %s" % (args.port, source))
+
+    stop = threading.Event()
+    try:
+        if args.socket:
+            poll_mpv(player, stop)
+        else:
+            poll_vlc(player, stop)
+    finally:
+        stop.set()
+        server.shutdown()
+        server.server_close()
+        if args.socket:
+            player.close()
+
+    with LOCK:
+        STATE["alive"] = False
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
