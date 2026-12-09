@@ -8,7 +8,6 @@ import {
   state,
   setBase,
   setKey,
-  setTraktKey,
   setTmdbKey,
   setExcluded,
   setCheckStatus,
@@ -1696,11 +1695,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     keysHint.textContent = t('settings.keysHint');
 
     sources.appendChild(
-      group(
-        field(t('settings.traktKey'), 'traktKey', 'password', state.traktKey, ''),
-        field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''),
-        keysHint
-      )
+      group(field(t('settings.tmdbKey'), 'tmdbKey', 'password', state.tmdbKey, ''), keysHint)
     );
 
     // ---- воспроизведение: TorrServer и плеер ----
@@ -2233,7 +2228,6 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setLang(langValue);
       setBase(controls.base.value);
       setKey(controls.key.value);
-      setTraktKey(controls.traktKey.value);
       setTmdbKey(controls.tmdbKey.value);
       setExcluded(multiSelection());
       setCheckStatus(checkOn);

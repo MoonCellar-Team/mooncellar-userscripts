@@ -1077,8 +1077,7 @@ const server = createServer((request, response) => {
         base: form.elements.base.value,
         key: form.elements.key.value,
         keyType: form.elements.key.type,
-        traktKey: form.elements.traktKey.value,
-        traktKeyType: form.elements.traktKey.type,
+        traktKeyGone: form.elements.traktKey === undefined,
         tmdbKey: form.elements.tmdbKey.value,
         tmdbKeyType: form.elements.tmdbKey.type,
         torrserver: form.elements.torrserver.value,
@@ -1115,7 +1114,6 @@ const server = createServer((request, response) => {
       await pickIn(document.querySelector('.tjx-dd[data-name="player"]'), 'VLC');
       form.elements.key.value = 'NEWKEY2';
       form.elements.torrserver.value = 'http://torr:9000';
-      form.elements.traktKey.value = 'TRAKT2';
       form.elements.tmdbKey.value = '';
       form.dispatchEvent(new Event('submit', { cancelable: true }));
       await wait(250);
@@ -1847,8 +1845,7 @@ if (!match || !match[1].trim()) {
   );
   check(result.siteOpen.tabs === 1, 'клик по сайту открыл вкладок: ' + result.siteOpen.tabs);
   check(!result.siteOpen.frame, 'рамка iframe осталась в окне');
-  check(result.settings.traktKey.length > 0 && result.settings.traktKeyType === 'password',
-    'поле ключа Trakt не предзаполнено или не скрыто');
+  check(result.settings.traktKeyGone, 'в настройках осталось поле ключа Trakt');
   check(result.settings.tmdbKeyType === 'password', 'поле ключа TMDB не password');
   check(
     result.settings.libraryCaption === 'Local folder',

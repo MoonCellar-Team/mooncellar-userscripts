@@ -73,7 +73,6 @@ export default {
   'settings.playerHint':
     'Play hands the file to the wna:// scheme handler: the browser cannot start a program by path. Install it once with tools/install-player.sh from the repository.',
 
-  'settings.traktKey': 'Trakt API key',
   'settings.tmdbKey': 'TMDB API key',
   'settings.keysHint':
     'TMDB original titles feed the title list above the search field. Clear the field to turn the source off.',

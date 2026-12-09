@@ -70,8 +70,8 @@ headless Chrome с `--dump-dom`:
    плеером (`mpv` по умолчанию);
    после выбора «Русский», вкладки `Sites` и `VLC`, смены адреса TorrServer
    и сохранения панель перерисовывается по-русски (`85 сайтов`), пишет
-   `wna-next:lang`, `wna-next:defaultTab`, `wna-next:traktKey`,
-   `wna-next:tmdbKey`, `wna-next:torrserver`,
+   `wna-next:lang`, `wna-next:defaultTab`, `wna-next:tmdbKey`,
+   `wna-next:torrserver`,
    `wna-next:player`, toast `Настройки сохранены` и возвращает на прежнюю
    вкладку; тугл `Absolute` в роли `switch` переключает `aria-checked` и запрос;
    название без сохранённого вида открывается на выбранной вкладке «Сайты».

@@ -203,11 +203,6 @@ export function setKey(value: unknown): void {
   write('key', state.key);
 }
 
-export function setTraktKey(value: unknown): void {
-  state.traktKey = String(value || '').trim();
-  write('traktKey', state.traktKey);
-}
-
 export function setTmdbKey(value: unknown): void {
   state.tmdbKey = String(value || '').trim();
   write('tmdbKey', state.tmdbKey);
