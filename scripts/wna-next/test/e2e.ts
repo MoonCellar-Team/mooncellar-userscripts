@@ -457,6 +457,51 @@ ${OG_BOOT}
 </script>
 </body></html>`;
 
+/** Страница поиска Trakt: строки выдачи, на которых кнопки быть не должно. */
+const SEARCH_PAGE = `<!doctype html>
+<html><head><meta charset="utf-8"><title>search</title>${OG_STYLE}</head><body>
+<main><div role="search" class="trakt-search-container">
+  <input class="spotlight-input" type="text" value="the hunger games">
+</div>
+<div class="trakt-search-results-container">
+  <h2>MOST SEARCHED</h2>
+  <div class="trakt-search-results-grid">
+    <trakt-search-result-list>
+      <a class="search-result-link" href="/movies/the-hunger-games-sunrise-on-the-reaping-2026">
+        <img alt="The Hunger Games: Sunrise on the Reaping" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      </a>
+      <span>The Hunger Games: Sunrise on the Reaping 2026</span>
+    </trakt-search-result-list>
+  </div>
+  <div class="trakt-search-results-grid">
+    <trakt-search-result-list>
+      <a class="search-result-link" href="/shows/the-body">
+        <img alt="The Body" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      </a>
+      <span>The Body 2026</span>
+    </trakt-search-result-list>
+  </div>
+</div></main>
+${OG_BOOT}
+<script src="/wna-next.user.js"></script>
+<div id="search-out"></div>
+<script>
+(async () => {
+  ${OG_WAIT}
+  const out = { step: 'search-page' };
+  try {
+    await wait(1200);
+    out.rows = document.querySelectorAll('trakt-search-result-list').length;
+    out.buttons = document.querySelectorAll('.tj-btn').length;
+    out.overlays = document.querySelectorAll('.tj-page-btn').length;
+  } catch (error) {
+    out.error = String((error && error.stack) || error);
+  }
+  document.getElementById('search-out').textContent = JSON.stringify(out);
+})();
+</script>
+</body></html>`;
+
 const server = createServer((request, response) => {
   const url = new URL(request.url || '/', 'http://localhost');
 
@@ -493,7 +538,9 @@ const server = createServer((request, response) => {
               ? OG_SCHEDULE
           : url.pathname === '/app/shows/tulsa-king'
             ? APP_TITLE
-            : '';
+            : url.pathname === '/search'
+              ? SEARCH_PAGE
+              : '';
 
   if (ogPage) {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -526,6 +573,66 @@ const server = createServer((request, response) => {
       <img alt="The Matrix" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
       <h2>The Matrix</h2>
     </a>
+  </div>
+  <!-- поиск Trakt: выдача страницы /search — строки, а не карточки -->
+  <div class="trakt-search-results-container">
+    <div class="trakt-search-results-grid">
+      <!-- так рендерится каждый результат: тег-обёртка, внутри постер-ссылка -->
+      <trakt-search-result-list>
+        <a class="search-result-link" href="/shows/special-forces-worlds-toughest-test">
+          <img alt="Special Forces: World's Toughest Test" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        </a>
+        <span>Special Forces: World's Toughest Test</span>
+      </trakt-search-result-list>
+    </div>
+  </div>
+  <!-- палитра «Spotlight»: панель поверх страницы, тоже строки выдачи -->
+  <div class="trakt-spotlight-palette">
+    <div class="spotlight-results-inner">
+      <div class="spotlight-media-card">
+        <a class="spotlight-media-link" href="/movies/the-matrix-1999">
+          <img alt="The Matrix" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        </a>
+      </div>
+    </div>
+  </div>
+  <!-- поиск в шапке: панель выдачи внутри <search class="header-search"> -->
+  <header class="top-nav">
+    <search class="header-search active">
+      <form>
+        <div class="panel">
+          <ul>
+            <li class="result selected">
+              <a href="/movies/the-hunger-games-sunrise-on-the-reaping-2026">
+                <img alt="The Hunger Games: Sunrise on the Reaping" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+              </a>
+            </li>
+          </ul>
+        </div>
+      </form>
+    </search>
+  </header>
+  <!-- поиск открыт диалогом: тоже поверх страницы и с полем trakt-search -->
+  <div role="dialog" aria-modal="true">
+    <div class="trakt-search"><input class="trakt-search-input" type="search"></div>
+    <trakt-search-result-list>
+      <a class="search-result-link" href="/shows/the-body-2026">
+        <img alt="The Body" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+      </a>
+    </trakt-search-result-list>
+  </div>
+  <!-- поиск открыт панелью поверх страницы: адрес не меняется, поле trakt-search -->
+  <div class="trakt-drawer" data-size="large">
+    <div class="trakt-drawer-content">
+      <div class="trakt-search">
+        <input class="trakt-search-input" type="search" value="the hunger games">
+      </div>
+      <trakt-search-result-list>
+        <a class="search-result-link" href="/movies/the-hunger-games-sunrise-on-the-reaping-2026">
+          <img alt="The Hunger Games: Sunrise on the Reaping" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=">
+        </a>
+      </trakt-search-result-list>
+    </div>
   </div>
   <div id="e2e-out"></div>
   <script>
@@ -708,6 +815,18 @@ const server = createServer((request, response) => {
         count: document.querySelectorAll('.tj-btn').length,
         radius: firstButton ? firstButton.style.borderRadius : '',
         iconWidth: buttonIcon ? Number(buttonIcon.getAttribute('width')) : 0
+      };
+      // поиск Trakt: палитра, выдача страницы и панель поиска — не карточки
+      const search = {
+        palette: document.querySelectorAll('.trakt-spotlight-palette').length,
+        results: document.querySelectorAll('.trakt-search-results-container').length,
+        drawer: document.querySelectorAll('.trakt-drawer .trakt-search-input').length,
+        dialog: document.querySelectorAll('[role="dialog"] .trakt-search-input').length,
+        header: document.querySelectorAll('.header-search').length,
+        buttons: document.querySelectorAll(
+          '.trakt-spotlight-palette .tj-btn, .trakt-search-results-container .tj-btn,' +
+            ' .trakt-drawer .tj-btn, [role="dialog"] .tj-btn, .header-search .tj-btn'
+        ).length
       };
       // кнопки строки не должны сжиматься от длинного названия
       const rows = [...document.querySelectorAll('.tjx-row')];
@@ -1462,6 +1581,7 @@ const server = createServer((request, response) => {
         copy,
         modal,
         button,
+        search,
         searchButton,
         brand,
         tabs,
@@ -1536,6 +1656,7 @@ const ogEpisodeDump = await runChrome(
 const ogCalendarDump = await runChrome(`http://127.0.0.1:${port}/og/calendars/premieres`);
 const ogScheduleDump = await runChrome(`http://127.0.0.1:${port}/og/dashboard`);
 const appTitleDump = await runChrome(`http://127.0.0.1:${port}/app/shows/tulsa-king`);
+const searchDump = await runChrome(`http://127.0.0.1:${port}/search`);
 
 server.close();
 
@@ -1599,6 +1720,13 @@ interface AppTitle {
   canHover?: boolean;
   panel?: boolean;
   query?: string;
+}
+
+interface SearchPage {
+  error?: string;
+  rows?: number;
+  buttons?: number;
+  overlays?: number;
 }
 
 interface OgCalendar {
@@ -1731,6 +1859,15 @@ if (!match || !match[1].trim()) {
       result.modal.y
   );
   check(result.button.count === 3, 'кнопок на карточках: ' + result.button.count);
+  check(result.search.palette === 1, 'фикстура палитры поиска не найдена');
+  check(result.search.results === 1, 'фикстура выдачи страницы поиска не найдена');
+  check(result.search.drawer === 1, 'фикстура панели поиска не найдена');
+  check(result.search.dialog === 1, 'фикстура диалога поиска не найдена');
+  check(result.search.header === 1, 'фикстура поиска в шапке не найдена');
+  check(
+    result.search.buttons === 0,
+    'кнопка попала в поиск: ' + result.search.buttons
+  );
   check(result.dots.length > 400, 'точек статуса: ' + result.dots.length);
   const badDot = result.dots.find(
     (dot: { name: string; state: string; width: number; height: number }) =>
@@ -2339,6 +2476,18 @@ if (!appTitle) {
     (appTitle.query || '').includes('Tulsa King'),
     'app-страница тайтла: запрос — ' + appTitle.query
   );
+}
+
+const searchPage = readOut<SearchPage>(searchDump, 'search-out');
+if (!searchPage) {
+  failures.push('страница поиска: сценарий не дошёл до проверки (нет search-out)');
+  console.log(searchDump.slice(-1500));
+} else if (searchPage.error) {
+  failures.push('страница поиска: ошибка в сценарии: ' + searchPage.error);
+} else {
+  checkOg(searchPage.rows === 2, 'страница поиска: строк выдачи ' + searchPage.rows + ' вместо двух');
+  checkOg(searchPage.buttons === 0, 'страница поиска: кнопок ' + searchPage.buttons + ' вместо нуля');
+  checkOg(searchPage.overlays === 0, 'страница поиска: оверлеев ' + searchPage.overlays + ' вместо нуля');
 }
 
 if (failures.length) {

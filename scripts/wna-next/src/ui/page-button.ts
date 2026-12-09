@@ -19,6 +19,7 @@
 import { buildQuery, cleanTitle, normalizeTitle } from '../core/query.ts';
 import { openPanel } from './panel.ts';
 import { ogPoster } from './og.ts';
+import { inSearchUI } from './trakt-selectors.ts';
 import { t } from '../i18n/index.ts';
 import { PLAY_ICON } from './icons.ts';
 import type { QueryInfo } from '../types.ts';
@@ -48,7 +49,7 @@ function appPoster(title: string): HTMLElement | null {
 
   for (let i = 0; i < images.length; i++) {
     const image = images[i];
-    if (!image.alt || image.closest('.tjx-modal')) continue;
+    if (!image.alt || image.closest('.tjx-modal') || inSearchUI(image)) continue;
     if (normalizeTitle(cleanTitle(image.alt)) !== normalizeTitle(title)) continue;
 
     const box = image.getBoundingClientRect();

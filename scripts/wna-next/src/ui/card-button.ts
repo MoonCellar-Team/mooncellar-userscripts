@@ -9,6 +9,7 @@ import { buildQueryFromCard } from '../core/query.ts';
 import { openPanel } from './panel.ts';
 import { syncPageButton } from './page-button.ts';
 import { ogButtonBox, ogCard, ogSchedulePoster, ogTitle } from './og.ts';
+import { inSearchUI } from './trakt-selectors.ts';
 import { t } from '../i18n/index.ts';
 import type { QueryInfo } from '../types.ts';
 
@@ -166,6 +167,9 @@ function attachSchedule(anchor: HTMLAnchorElement, card: HTMLElement): boolean {
 }
 
 function attach(anchor: HTMLAnchorElement): boolean {
+  // поиск Trakt (страница, палитра, панель): строки выдачи — не карточки
+  if (inSearchUI(anchor)) return false;
+
   const card = ogCard(anchor);
   if (card) return attachPoster(anchor, card);
 
