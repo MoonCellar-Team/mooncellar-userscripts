@@ -97,3 +97,53 @@ test('вкладка TorrServer тоже запоминается', () => {
   });
   assert.equal(views.loadView('show:fil')?.tab, 'files');
 });
+
+test('настройки поиска сохраняются и переживают смену вкладки', () => {
+  const options = {
+    order: 'size' as const,
+    scope: 'season' as const,
+    normalize: true,
+    absolute: true
+  };
+  views.saveView('show:opts', { ...view, options });
+
+  assert.deepEqual(views.loadView('show:opts')?.options, options);
+
+  // вкладка и фильтры переписываются без options — выбор человека остаётся
+  views.saveView('show:opts', {
+    tab: 'jackett',
+    filters: { lang: 'all', section: 'all', cat: 'all', go: 'all' }
+  });
+
+  assert.equal(views.loadView('show:opts')?.tab, 'jackett');
+  assert.deepEqual(views.loadView('show:opts')?.options, options);
+});
+
+test('старые записи без настроек поиска не получают их сами', () => {
+  localStorage.setItem(
+    'wna-next:views',
+    JSON.stringify({ 'show:legacy': { tab: 'sites', filters: view.filters } })
+  );
+
+  assert.equal(views.loadView('show:legacy')?.options, undefined);
+});
+
+test('неизвестные настройки поиска читаются как значения по умолчанию', () => {
+  localStorage.setItem(
+    'wna-next:views',
+    JSON.stringify({
+      'show:badopts': {
+        tab: 'jackett',
+        filters: view.filters,
+        options: { order: 'oops', scope: 'oops', normalize: 'yes', absolute: 1 }
+      }
+    })
+  );
+
+  assert.deepEqual(views.loadView('show:badopts')?.options, {
+    order: 'seeds',
+    scope: 'full',
+    normalize: false,
+    absolute: false
+  });
+});

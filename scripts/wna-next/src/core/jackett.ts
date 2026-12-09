@@ -165,6 +165,31 @@ export function parseResponse(xml: string): JackettRelease[] {
   });
 }
 
+/** Сколько раздач дал каждый источник: по убыванию, затем по имени. */
+export function countIndexers(
+  items: JackettRelease[]
+): Array<{ name: string; count: number }> {
+  const counts = new Map<string, number>();
+
+  for (const item of items) {
+    if (!item.indexer) continue;
+    counts.set(item.indexer, (counts.get(item.indexer) || 0) + 1);
+  }
+
+  return Array.from(counts, ([name, count]) => ({ name, count })).sort(
+    (a, b) => b.count - a.count || a.name.localeCompare(b.name)
+  );
+}
+
+/** Оставить раздачи выбранных источников; пустой выбор — вся выдача. */
+export function filterByIndexers(
+  items: JackettRelease[],
+  selected: Iterable<string>
+): JackettRelease[] {
+  const names = new Set(selected);
+  return names.size ? items.filter((item) => names.has(item.indexer)) : items;
+}
+
 export function formatSize(bytes: number): string {
   if (!bytes) return '—';
 

@@ -77,12 +77,18 @@ looks while hovering the poster.
   `Spider-Man` → `spider man`; off by default, so the query keeps punctuation)
   and the release order — by seeds, peers, size, date or name (re-sorting works
   without a new request). The search status lives in the window footer now, no
-  longer under the search field.
+  longer under the search field. The chosen order, `Absolute`, the no-episode /
+  title-only scope and `Normalize title` are remembered per title next to the
+  tab and filters (`wna-next:views`), so reopening the card restores the search
+  the way it was left; only an explicit click is stored, not the automatic
+  title-only switch on the Sites tab.
 - **Jackett tab.** A Torznab search across every configured indexer in parallel:
   rows appear as soon as a tracker answers and are already sorted in the chosen
   order (seeds by default), instead of waiting for all of them. Each row has a
   magnet and a `.torrent`, the size, the indexer name and an up-arrow button that
-  sends the release to TorrServer.
+  sends the release to TorrServer. Source chips above the list show every tracker
+  with its release count; click one or several to narrow the rows (All restores
+  them) without another request.
 - **TorrServer tab.** The search field holds only the title (it is editable): the
   list shows torrents that contain every word of the title, and the search button
   filters by what you typed. ▶ opens the stream in mpv or VLC through the
@@ -160,12 +166,24 @@ looks while hovering the poster.
   TorrServer, and on Sites it also refreshes the links without a click.
 - **Settings inside the panel.** The ⚙ gear to the right of the tabs: language,
   default tab (auto — Jackett when its API key is set, Sites otherwise), Jackett
-  address and API key, Trakt and TMDB keys for alternative titles, the TorrServer
+  address and API key, the TMDB key for alternative titles, the TorrServer
   address and the player for the Play button (mpv or VLC, mpv by default). All of
   it lives in the browser's localStorage (prefix `wna-next:`); the GM menu and GM
   storage are not used. The Trakt/TMDB keys come prefilled with the public keys of
   the old project — you can replace them with your own, and an empty field
   disables the source.
+
+- **Scrobble tab.** Connect your Trakt account with your own Trakt API app:
+  every user creates one at app.trakt.tv/settings/apps/api/new, adds the redirect
+  URI `https://app.trakt.tv/oauth/callback` and pastes its Client ID. A
+  Development app signs in only its owner and the people added to it, so one
+  Client ID cannot serve every user. The window opens Trakt's consent popup,
+  keeps the tokens in `wna-next:traktToken`, and the note about the player
+  handler links to [the install guide](docs/install-player.md). While the
+  window stays open, Play also scrobbles: the player helper reports the
+  position of mpv or VLC and the window posts start/stop to Trakt (`Scrobble
+  playback` toggle). Close the window, or close the player, and the session
+  closes; the token never leaves the browser.
 
 ## Look and feel
 
@@ -191,17 +209,14 @@ English and Russian are translated so far; how to add your own language —
    `releases/latest/download/wna-next.user.js`, so the manager updates the script
    on its own afterwards.
 3. Open the card button → gear ⚙ → enter the Jackett address and API key
-   (Jackett → Settings → API Key). The Trakt and TMDB keys are already set by
-   default — change them only if you need your own. For TorrServer enter the
+   (Jackett → Settings → API Key). The TMDB key is already set by default —
+   change it only if you need your own; the Trakt catalog key is built in. For TorrServer enter the
    server address (`http://127.0.0.1:8090` by default); an empty field disables
    it. The player for the Play button is chosen in the same place. Play hands
-   the file to the `wna://` scheme handler: the browser cannot start a program
-   by path. Install the handler once on Linux —
-   `scripts/wna-next/tools/install-player.sh` (copies `wna-player` to
-   `~/.local/bin`, registers the scheme and points it at the chosen player) —
-   and allow the `wna-player` dialog the first time. Without it the browser
-   opens nothing; a scheme like `mpv://` is not enough, because the player
-   receives the URL itself and shows an empty window.
+   the file to the `wna://` scheme handler, because a web page cannot start a
+   program by path: install it once (Linux, mpv or VLC) — see the
+   [player install guide](docs/install-player.md). Without the handler Play
+   opens nothing.
 4. The manager will ask for access to "all sites" (`@connect *` in the header) —
    that is needed for the availability check: the directory sites live on
    different domains, and without `@connect *` Tampermonkey would ask for each one

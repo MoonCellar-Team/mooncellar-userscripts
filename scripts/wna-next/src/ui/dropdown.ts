@@ -26,6 +26,12 @@ export interface DropdownConfig {
   ariaLabel?: string;
   /** попадает в data-name (для тестов и стилей) */
   name?: string;
+  /**
+   * От чего считать позицию и ширину списка (по умолчанию — кнопка).
+   * Нужен, когда кнопка вложена в узкий лоток: список должен встать по его
+   * краю, а не по краю значения внутри.
+   */
+  anchor?: HTMLElement;
 }
 
 export interface DropdownApi {
@@ -51,7 +57,8 @@ export function createDropdown({
   value = '',
   onChange,
   ariaLabel = '',
-  name = ''
+  name = '',
+  anchor
 }: DropdownConfig = {}): DropdownApi {
   const element = document.createElement('div');
   element.className = 'tjx-dd';
@@ -116,7 +123,9 @@ export function createDropdown({
     button.setAttribute('aria-expanded', 'true');
 
     // список прижат к кнопке: зазор читается как «разрыв» между кнопкой и меню
-    floating = floatList(list, button, { overlap: 4 });
+    // у лотка список — отдельная панель под ним, а не продолжение поля:
+    // 4 px зазора читаются как поповер, а не как «слиплось»
+    floating = floatList(list, anchor || button, { overlap: anchor ? 0 : 4 });
 
     const selected = list.querySelector<HTMLElement>('.tjx-dd__option.is-selected');
     if (selected) selected.focus({ preventScroll: true });

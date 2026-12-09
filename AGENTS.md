@@ -62,6 +62,9 @@ scripts/wna-next/             скрипт: package.json, src/, test/, docs/, RE
   src/core/sites.ts           база сайтов: импорт JSON, плоский список, URL поиска
   src/core/availability.ts    проверка хостов сайтов (GM-запрос, кэш 30 мин)
   src/core/library.ts         локальная папка: File System Access, NFO, сопоставление по id
+  src/core/trakt-auth.ts      PKCE-авторизация Trakt: попап, токен, refresh
+  src/core/trakt-callback.ts  страница возврата Trakt: обмен кода на токен
+  src/core/scrobble.ts        скробблинг: состояние mpv/VLC у помощника, start/stop в Trakt
   src/i18n/                   каталоги строк (en — исходный, ru — перевод)
   src/ui/panel.ts             окно с вкладками Jackett / Сайты / настройки
   src/ui/dropdown.ts          универсальный дропдаун (портал, клавиатура)

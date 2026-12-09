@@ -17,8 +17,33 @@ import {
   setDefaultTab,
   setPlayerPath,
   setFolderPath,
+  setScrobbleClientId,
+  setScrobbleEnabled,
   resolveDefaultTab
 } from '../core/settings.ts';
+import {
+  AUTH_ORIGIN,
+  AUTH_SOURCE,
+  REDIRECT_URI,
+  buildAuthorizeUrl,
+  challengeFor,
+  clearToken,
+  fetchUserName,
+  loadToken,
+  randomString,
+  refreshToken,
+  revokeToken,
+  saveToken
+} from '../core/trakt-auth.ts';
+import type { PendingAuth, TraktToken } from '../core/trakt-auth.ts';
+import {
+  readPlayerState,
+  scrobblePayload,
+  sendScrobble,
+  shouldFinish,
+  shouldStart,
+  watchPercent
+} from '../core/scrobble.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
 import { closeAllDropdowns, createDropdown } from './dropdown.ts';
 import type { DropdownApi } from './dropdown.ts';
@@ -47,6 +72,8 @@ import {
   parseIndexers,
   httpGet,
   parseResponse,
+  countIndexers,
+  filterByIndexers,
   formatSize,
   openDashboard
 } from '../core/jackett.ts';
@@ -80,7 +107,7 @@ import { checkPresence } from '../core/presence.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
 import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON, UPLOAD_ICON } from './icons.ts';
-import type { QueryInfo, Site, SortOrder } from '../types.ts';
+import type { QueryInfo, QueryScope, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo-icon.png';
 
@@ -140,9 +167,21 @@ export function isPanelOpen(): boolean {
   return !!document.getElementById(PANEL_ID);
 }
 
+/** Уборка за конкретным окном: снимается при закрытии панели. */
+let panelDispose: (() => void) | null = null;
+
+/** Остановка наблюдения за плеером: живёт, пока открыто окно. */
+let scrobbleStop: (() => void) | null = null;
+
 export function closePanel(): void {
   closeAllDropdowns();
   stopTorrentTimer();
+
+  scrobbleStop?.();
+  scrobbleStop = null;
+
+  panelDispose?.();
+  panelDispose = null;
 
   const element = document.getElementById(PANEL_ID);
   if (element) element.remove();
@@ -169,8 +208,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       t('tabs.torrserver') + '</button>',
     '      <button class="tjx-tab" type="button" data-tab="files">' + t('tabs.files') + '</button>',
     '      <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
-    '      <button class="tjx-gear" type="button" title="' + t('common.settings') +
+    '    </div>',
+    '    <button class="tjx-gear" type="button" title="' + t('common.settings') +
       '" aria-label="' + t('common.settings') + '">⚙</button>',
+    '  </div>',
+    // индикатор скробблинга — сразу под навигацией, а не в шапке поиска
+    '  <div class="tjx-scrobble" hidden>',
+    '    <span class="tjx-scrobble-dot" aria-hidden="true"></span>',
+    '    <span class="tjx-scrobble-text"></span>',
+    '    <span class="tjx-scrobble-hint"></span>',
+    '    <div class="tjx-scrobble-track" role="progressbar" aria-label="' +
+      t('settings.scrobbleToggle') + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">',
+    '      <div class="tjx-scrobble-fill"></div>',
     '    </div>',
     '  </div>',
     '  <div class="tjx-header">',
@@ -240,6 +289,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       t('opts.normalize') + '</button>',
     '    </div>',
     '  </div>',
+    '  <div class="tjx-sources" hidden></div>',
     '  <div class="tjx-body"></div>',
     '  <div class="tjx-footer">',
     '    <span class="tjx-count"></span>',
@@ -257,12 +307,40 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   const status = pick<HTMLSpanElement>(shell, '.tjx-status');
   const body = pick<HTMLDivElement>(shell, '.tjx-body');
   const count = pick<HTMLSpanElement>(shell, '.tjx-count');
+  const sourcesRow = pick<HTMLDivElement>(shell, '.tjx-sources');
   const external = pick<HTMLButtonElement>(shell, '.tjx-ext');
+
+  // индикатор скробблинга под навигацией: виден, пока сеанс открыт
+  const scrobbleBar = pick<HTMLDivElement>(shell, '.tjx-scrobble');
+  const scrobbleText = pick<HTMLSpanElement>(shell, '.tjx-scrobble-text');
+  const scrobbleHint = pick<HTMLSpanElement>(shell, '.tjx-scrobble-hint');
+  const scrobbleTrack = pick<HTMLDivElement>(shell, '.tjx-scrobble-track');
+  const scrobbleFill = pick<HTMLDivElement>(shell, '.tjx-scrobble-fill');
+  scrobbleHint.textContent = t('scrobble.headerHint');
+  scrobbleBar.title = t('scrobble.headerHint');
+
+  const setScrobbleBar = (percent: number | null, paused = false): void => {
+    if (percent === null) {
+      scrobbleBar.hidden = true;
+      scrobbleFill.style.width = '0%';
+      scrobbleTrack.setAttribute('aria-valuenow', '0');
+      return;
+    }
+    const value = Math.min(100, Math.max(0, Math.round(percent)));
+    scrobbleBar.hidden = false;
+    scrobbleText.textContent = paused
+      ? t('scrobble.progressPaused', { percent: String(value) })
+      : t('scrobble.progress', { percent: String(value) });
+    scrobbleFill.style.width = value + '%';
+    scrobbleTrack.setAttribute('aria-valuenow', String(value));
+    scrobbleTrack.setAttribute('aria-valuetext', scrobbleText.textContent);
+  };
 
   let queryTouched = false;
 
-  // ключ карточки: по нему помним название и выбранную вкладку
+  // ключ карточки: по нему помним название, вкладку и настройки поиска
   const viewId = viewKey(info);
+  const savedView = loadView(viewId);
 
   const aliasSelect: DropdownApi = createDropdown({
     value: info.title,
@@ -296,7 +374,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       { value: 'date', label: t('order.date') },
       { value: 'title', label: t('order.title') }
     ],
-    value: 'seeds',
+    value: savedView?.options?.order ?? 'seeds',
     name: 'order',
     ariaLabel: t('opts.order'),
     onChange: (next) => {
@@ -306,14 +384,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       // счётчик ответивших индексаторов, а финальный порядок всё равно
       // выставит paintResults в конце.
       if (lastItems && tab === 'jackett') paintResults(lastItems, !searchRunning);
+      rememberOptions();
     }
   });
 
   pick(shell, '.tjx-order-holder').appendChild(orderSelect.element);
   orderSelect.element.classList.add('tjx-order');
 
-  // вкладка и фильтры запоминаются для каждого названия (slug страницы Trakt)
-  const savedView = loadView(viewId);
+  // фильтры и вкладка сайтов запоминаются для каждого названия (slug страницы Trakt)
   const filters: Filters = savedView
     ? {
         lang: knownFilter(savedView.filters.lang, SITE_LANGS),
@@ -335,7 +413,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       ? initialTab
       : rememberedTab;
   let previousTab: Tab = tab; // куда вернуться из настроек
-  let settingsTab: 'sources' | 'playback' | 'files' | 'general' = 'sources';
+  let settingsTab: 'sources' | 'playback' | 'scrobble' | 'files' | 'general' = 'sources';
 
   // новое окно — новый проход по папке: файлы могли появиться после прошлого
   libraryState = 'idle';
@@ -350,15 +428,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
   let absoluteNumber = 0;
-  let useAbsolute = false;
+  let useAbsolute = !!info.episode && savedView?.options?.absolute === true;
   // сколько серии оставлять в запросе: full | season | title
-  let scope: 'full' | 'season' | 'title' = 'full';
-  let normalizeOn = false;
-  // трогал ли человек туглы «только название»/«без серии» в этом окне
-  let scopeTouched = false;
+  let scope: QueryScope = savedView?.options?.scope ?? 'full';
+  let normalizeOn = savedView?.options?.normalize === true;
+  // трогал ли человек настройки поиска в этом окне; сохранённые — уже выбор
+  let scopeTouched = !!savedView?.options;
   // «только название» включили мы сами, заходя на Sites; уходя с неё — вернуть
   let autoTitleScope = false;
-  let order: SortOrder = 'seeds';
+  let order: SortOrder = savedView?.options?.order ?? 'seeds';
   let lastItems: JackettRelease[] | null = null;
   let searchRunning = false;
   let lastQuery = '';
@@ -450,9 +528,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     absoluteToggle.classList.toggle('is-on', !!value);
   };
 
+  setAbsolute(useAbsolute);
+
   absoluteToggle.addEventListener('click', () => {
     setAbsolute(!isAbsolute());
     rebuild();
+    rememberOptions();
   });
 
   // «без номера серии» и «только название» — взаимоисключающие
@@ -469,8 +550,31 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     }
   };
 
-  // окно открылось сразу на Sites (вкладка запомнилась) — по умолчанию только название
-  if (tab === 'sites' && !scopeTouched) {
+  setScope(scope);
+
+  /**
+   * Настройки поиска пишутся в вид названия только явным выбором человека:
+   * автоподстановка «только название» на Sites остаётся видом вкладки.
+   */
+  function rememberOptions(): void {
+    if (tab === 'settings') return;
+
+    saveView(viewId, {
+      tab,
+      filters: { ...filters, go: filters.go === 'auto' ? 'all' : filters.go },
+      options: {
+        order,
+        scope: scopeTouched ? scope : 'full',
+        normalize: normalizeOn,
+        absolute: useAbsolute
+      }
+    });
+  }
+
+  // окно открылось сразу на Sites (вкладка запомнилась) — по умолчанию только
+  // название; явно сохранённые «без серии»/«только название» главнее
+  const savedScope = savedView?.options?.scope;
+  if (tab === 'sites' && savedScope !== 'season' && savedScope !== 'title') {
     setScope('title');
     autoTitleScope = true;
   }
@@ -480,6 +584,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     autoTitleScope = false;
     setScope(scope === 'season' ? 'full' : 'season');
     rebuild();
+    rememberOptions();
   });
 
   scopeTitleToggle.addEventListener('click', () => {
@@ -487,13 +592,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     autoTitleScope = false;
     setScope(scope === 'title' ? 'full' : 'title');
     rebuild();
+    rememberOptions();
   });
+
+  normalizeButton.setAttribute('aria-pressed', normalizeOn ? 'true' : 'false');
+  normalizeButton.classList.toggle('is-active', normalizeOn);
 
   normalizeButton.addEventListener('click', () => {
     normalizeOn = !normalizeOn;
     normalizeButton.setAttribute('aria-pressed', normalizeOn ? 'true' : 'false');
     normalizeButton.classList.toggle('is-active', normalizeOn);
     rebuild();
+    rememberOptions();
   });
 
   const closeOpts = (): void => {
@@ -745,6 +855,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     });
     pick<HTMLElement>(shell, '.tjx-gear').classList.toggle('is-active', next === 'settings');
     external.style.display = next === 'jackett' ? '' : 'none';
+    sourcesRow.hidden = true;
     count.textContent = '';
     setStatus('');
     body.innerHTML = '';
@@ -1105,6 +1216,142 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const target = state.folderPath ? playerTarget(state.folderPath, file.path) : '';
     const root = target ? '' : libraryIndex ? libraryIndex.root : '';
     window.open(launchUrl(state.player, target || file.path, root, state.playerPath), '_self');
+    startScrobbling();
+  }
+
+  /** Токен скробблинга; обновляет протухший и молчит, если не подключено. */
+  async function scrobbleAuth(): Promise<{ clientId: string; access: string } | null> {
+    const clientId = state.scrobbleClientId.trim();
+    let token = loadToken();
+    if (!clientId || !token) return null;
+
+    if (token.expiresAt > 0 && token.expiresAt - Date.now() < 90_000) {
+      const next = await refreshToken(clientId, token);
+      if (!next) {
+        clearToken();
+        toast(t('settings.traktExpired'));
+        return null;
+      }
+      saveToken(next);
+      token = next;
+    }
+
+    return { clientId, access: token.access };
+  }
+
+  /**
+   * Скробблинг варианта 2: помощник wna-scrobbler отдаёт состояние mpv, окно
+   * опрашивает его, пока открыто, и само шлёт start/stop в Trakt — токен
+   * остаётся в браузере. Пока окно закрыто, скробблинга нет.
+   */
+  function startScrobbling(): void {
+    scrobbleStop?.();
+    scrobbleStop = null;
+    if (!state.scrobbleEnabled) return;
+
+    const payloadOf = (progress: number) => scrobblePayload(info, progress);
+    if (!payloadOf(1)) return;
+    setScrobbleBar(null);
+
+    let stopped = false;
+    let started = false;
+    let lastPercent = 0;
+    let lastPaused = false;
+    let misses = 0;
+    let timer: number | null = null;
+
+    const finish = async (auth: { clientId: string; access: string }): Promise<void> => {
+      stopped = true;
+      if (timer !== null) window.clearTimeout(timer);
+      scrobbleStop = null;
+      setScrobbleBar(null);
+      if (!started || lastPercent <= 0) return;
+
+      const body = payloadOf(lastPercent);
+      if (body) await sendScrobble(auth.clientId, auth.access, 'stop', body);
+    };
+
+    const tick = async (): Promise<void> => {
+      if (stopped) return;
+
+      const auth = await scrobbleAuth();
+      if (!auth) {
+        stopped = true;
+        scrobbleStop = null;
+        setScrobbleBar(null);
+        return;
+      }
+
+      const ps = await readPlayerState();
+      if (!ps) {
+        misses += 1;
+        // mpv закрыт — помощник исчез вместе с ним; сеанс закрываем по
+        // последней известной позиции
+        if (started && misses >= 2) {
+          await finish(auth);
+          return;
+        }
+        if (misses >= 5) {
+          stopped = true;
+          scrobbleStop = null;
+          setScrobbleBar(null);
+          return;
+        }
+        timer = window.setTimeout(() => void tick(), 5000);
+        return;
+      }
+
+      misses = 0;
+      if (ps.duration <= 0) {
+        timer = window.setTimeout(() => void tick(), 5000);
+        return;
+      }
+
+      const percent = watchPercent(ps.position, ps.duration);
+      if (percent > lastPercent) lastPercent = percent;
+
+      if (!started && shouldStart(ps)) {
+        const body = payloadOf(percent);
+        if (body) started = await sendScrobble(auth.clientId, auth.access, 'start', body);
+      }
+
+      // пауза и продолжение — тоже события Trakt: stop оставляет недосмотр
+      if (started && ps.paused !== lastPaused) {
+        const body = payloadOf(percent);
+        if (body) {
+          await sendScrobble(auth.clientId, auth.access, ps.paused ? 'pause' : 'start', body);
+        }
+        lastPaused = ps.paused;
+      }
+
+      if (started) setScrobbleBar(percent, ps.paused);
+
+      if (started && shouldFinish(ps)) {
+        await finish(auth);
+        return;
+      }
+
+      timer = window.setTimeout(() => void tick(), 5000);
+    };
+
+    scrobbleStop = (): void => {
+      stopped = true;
+      if (timer !== null) window.clearTimeout(timer);
+      scrobbleStop = null;
+      setScrobbleBar(null);
+      if (!started) return;
+
+      // панель закрывают раньше плеера: закрываем сеанс сами
+      if (lastPercent > 0) {
+        void scrobbleAuth().then((auth) => {
+          if (!auth) return;
+          const body = payloadOf(lastPercent);
+          if (body) void sendScrobble(auth.clientId, auth.access, 'stop', body);
+        });
+      }
+    };
+
+    timer = window.setTimeout(() => void tick(), 3000);
   }
 
   /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
@@ -1260,6 +1507,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     playerPathHint.className = 'tjx-hint';
     playerPathHint.textContent = t('settings.playerPathHint');
 
+    const playerPathNote = document.createElement('p');
+    playerPathNote.className = 'tjx-hint';
+    playerPathNote.textContent = t('settings.playerPathNote');
+
     const actions = document.createElement('div');
     actions.className = 'tjx-library-actions';
 
@@ -1372,7 +1623,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       status,
       actions,
       group(folderCaption, folderPath, folderHint),
-      group(playerCaption, playerPath, playerPathHint)
+      group(playerCaption, playerPath, playerPathHint, playerPathNote)
     );
 
     void (async () => {
@@ -1605,16 +1856,317 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       hint
     );
 
+    // ---- скробблинг: авторизация Trakt и помощник плеера ----
+    const scrobble = document.createElement('div');
+    scrobble.className = 'tjx-settings-pane';
+    scrobble.dataset.pane = 'scrobble';
+
+    const GUIDE_URL =
+      'https://github.com/MoonCellar-Team/mooncellar-userscripts/blob/main/scripts/wna-next/docs/install-player.md';
+
+    const accountCaption = document.createElement('span');
+    accountCaption.className = 'tjx-library-caption';
+    accountCaption.textContent = t('settings.traktAccount');
+
+    const accountStatus = document.createElement('p');
+    accountStatus.className = 'tjx-hint';
+
+    const clientField = field(
+      t('settings.traktClientId'),
+      'scrobbleClientId',
+      'text',
+      state.scrobbleClientId,
+      ''
+    );
+    const clientInput = clientField.querySelector('input') as HTMLInputElement;
+    clientInput.spellcheck = false;
+
+    const clientHint = document.createElement('p');
+    clientHint.className = 'tjx-hint';
+    clientHint.textContent = t('settings.traktClientIdHint');
+
+    const accountActions = document.createElement('div');
+    accountActions.className = 'tjx-settings-actions-row';
+
+    const createApp = document.createElement('button');
+    createApp.type = 'button';
+    createApp.className = 'tjx-btn';
+    createApp.textContent = t('settings.traktCreateApp');
+
+    const connect = document.createElement('button');
+    connect.type = 'button';
+    connect.className = 'tjx-btn tjx-btn-primary';
+    connect.textContent = t('settings.traktConnect');
+
+    const disconnect = document.createElement('button');
+    disconnect.type = 'button';
+    disconnect.className = 'tjx-btn';
+    disconnect.textContent = t('settings.traktDisconnect');
+
+    accountActions.append(createApp, connect, disconnect);
+
+    const waitingBox = document.createElement('div');
+    waitingBox.className = 'tjx-settings-group';
+    waitingBox.hidden = true;
+
+    const waiting = document.createElement('p');
+    waiting.className = 'tjx-hint';
+
+    const activation = document.createElement('button');
+    activation.type = 'button';
+    activation.className = 'tjx-btn';
+    activation.textContent = t('settings.traktOpenActivation');
+    activation.hidden = true;
+
+    waitingBox.append(waiting, activation);
+
+    let scrobbleToken = loadToken();
+    let pending: PendingAuth | null = null;
+    let authPopup: Window | null = null;
+    let authTimer: number | null = null;
+    let activationUrl = '';
+
+    const paintAccount = (): void => {
+      const expired =
+        !!scrobbleToken && scrobbleToken.expiresAt > 0 && scrobbleToken.expiresAt < Date.now();
+
+      if (scrobbleToken && !expired) {
+        accountStatus.textContent = scrobbleToken.user
+          ? t('settings.traktConnected', { user: scrobbleToken.user })
+          : t('settings.traktConnectedPlain');
+        connect.hidden = true;
+        disconnect.hidden = false;
+      } else {
+        accountStatus.textContent = expired
+          ? t('settings.traktExpired')
+          : t('settings.traktNotConnected');
+        connect.hidden = false;
+        disconnect.hidden = !scrobbleToken;
+      }
+    };
+
+    const closePopup = (): void => {
+      authPopup?.close();
+      authPopup = null;
+    };
+
+    const adoptToken = (token: TraktToken, clientId: string): void => {
+      void fetchUserName(clientId, token.access).then((user) => {
+        const next: TraktToken = { ...token, user: user || token.user };
+        scrobbleToken = next;
+        saveToken(next);
+        stopWaiting();
+        closePopup();
+        paintAccount();
+        toast(t('settings.traktConnectedToast'));
+      });
+    };
+
+    const onAuthMessage = (event: MessageEvent): void => {
+      if (!pending || event.origin !== AUTH_ORIGIN) return;
+
+      const data = event.data as {
+        source?: string;
+        type?: string;
+        state?: string;
+        message?: string;
+        token?: TraktToken;
+      };
+      if (!data || data.source !== AUTH_SOURCE || data.state !== pending.state) return;
+
+      if (data.type === 'ready') {
+        const { verifier, clientId, state: authState } = pending;
+        const source = event.source as Window | null;
+        source?.postMessage(
+          {
+            source: AUTH_SOURCE,
+            type: 'authorize',
+            state: authState,
+            verifier,
+            clientId,
+            redirectUri: REDIRECT_URI
+          },
+          event.origin
+        );
+        return;
+      }
+
+      if (data.type === 'token' && data.token) {
+        adoptToken(data.token, pending.clientId);
+        return;
+      }
+
+      if (data.type === 'error') {
+        waiting.textContent = t('settings.traktFailed', { error: data.message ?? '' });
+        stopWaiting();
+        closePopup();
+      }
+    };
+
+    const clearAuth = (): void => {
+      if (authTimer !== null) {
+        window.clearTimeout(authTimer);
+        authTimer = null;
+      }
+      pending = null;
+      window.removeEventListener('message', onAuthMessage);
+    };
+
+    const stopWaiting = (): void => {
+      clearAuth();
+      waitingBox.hidden = true;
+      connect.disabled = false;
+    };
+
+    createApp.addEventListener('click', () => {
+      window.open('https://app.trakt.tv/settings/apps/api/new', '_blank', 'noopener');
+    });
+
+    connect.addEventListener('click', () => {
+      const clientId = clientInput.value.trim();
+      if (!clientId) {
+        toast(t('settings.traktClientMissing'));
+        clientInput.focus();
+        return;
+      }
+
+      // client_id запоминаем сразу: токен привязывается к нему, и отзыв
+      // должен пережить отмену формы
+      setScrobbleClientId(clientId);
+
+      // попап открывается синхронно в обработчике клика, иначе браузер
+      // заблокирует окно; адрес подставляем, когда посчитан challenge
+      const popup = window.open('about:blank', 'wna-trakt-auth');
+      if (!popup) {
+        toast(t('settings.traktPopupBlocked'));
+        return;
+      }
+
+      clearAuth();
+      window.addEventListener('message', onAuthMessage);
+      authPopup = popup;
+      connect.disabled = true;
+      waitingBox.hidden = false;
+      activation.hidden = true;
+      waiting.textContent = t('settings.traktWaitingApproval');
+
+      void (async () => {
+        const verifier = randomString(64);
+        const state = randomString(16);
+        const challenge = await challengeFor(verifier);
+
+        pending = { state, verifier, clientId };
+        activationUrl = buildAuthorizeUrl(clientId, challenge, state);
+        activation.hidden = false;
+        popup.location.href = activationUrl;
+
+        authTimer = window.setTimeout(() => {
+          if (!pending) return;
+          stopWaiting();
+          closePopup();
+          toast(t('settings.traktFlowExpired'));
+        }, 5 * 60 * 1000);
+      })().catch((error: unknown) => {
+        stopWaiting();
+        closePopup();
+        toast(
+          t('settings.traktFailed', {
+            error: error instanceof Error ? error.message : String(error)
+          })
+        );
+      });
+    });
+
+    activation.addEventListener('click', () => {
+      if (activationUrl) authPopup = window.open(activationUrl, 'wna-trakt-auth');
+    });
+
+    disconnect.addEventListener('click', () => {
+      const token = scrobbleToken;
+      const clientId = clientInput.value.trim() || state.scrobbleClientId;
+
+      scrobbleToken = null;
+      clearToken();
+      stopWaiting();
+      closePopup();
+      paintAccount();
+      toast(t('settings.traktDisconnected'));
+
+      if (token && clientId) void revokeToken(clientId, token.access);
+    });
+
+    panelDispose = (): void => {
+      stopWaiting();
+      closePopup();
+    };
+
+    const helperCaption = document.createElement('span');
+    helperCaption.className = 'tjx-library-caption';
+    helperCaption.textContent = t('settings.playerHelper');
+
+    const helperHint = document.createElement('p');
+    helperHint.className = 'tjx-hint';
+    helperHint.textContent = t('settings.playerHelperHint');
+
+    const guide = document.createElement('button');
+    guide.type = 'button';
+    guide.className = 'tjx-btn';
+    guide.textContent = t('settings.playerHelperGuide');
+    guide.addEventListener('click', () => window.open(GUIDE_URL, '_blank', 'noopener'));
+
+    const scrobbleCaption = document.createElement('span');
+    scrobbleCaption.className = 'tjx-library-caption';
+    scrobbleCaption.textContent = t('settings.scrobbleToggle');
+
+    const scrobbleToggle = document.createElement('button');
+    scrobbleToggle.type = 'button';
+    scrobbleToggle.className = 'tj-toggle';
+    scrobbleToggle.setAttribute('role', 'switch');
+    scrobbleToggle.setAttribute('aria-label', t('settings.scrobbleToggle'));
+    scrobbleToggle.innerHTML =
+      '<span class="tj-toggle__label">' + t('common.off') + '</span>' +
+      '<span class="tj-toggle__knob"></span>' +
+      '<span class="tj-toggle__label">' + t('common.on') + '</span>';
+
+    const paintScrobbleToggle = (): void => {
+      scrobbleToggle.setAttribute('aria-checked', state.scrobbleEnabled ? 'true' : 'false');
+      scrobbleToggle.classList.toggle('is-on', state.scrobbleEnabled);
+    };
+    paintScrobbleToggle();
+
+    scrobbleToggle.addEventListener('click', () => {
+      setScrobbleEnabled(!state.scrobbleEnabled);
+      paintScrobbleToggle();
+      if (!state.scrobbleEnabled) scrobbleStop?.();
+    });
+
+    const scrobbleHint = document.createElement('p');
+    scrobbleHint.className = 'tjx-hint';
+    scrobbleHint.textContent = t('settings.scrobbleHint');
+
+    scrobble.append(
+      group(scrobbleCaption, scrobbleToggle, scrobbleHint),
+      group(accountCaption, accountStatus),
+      group(clientField, clientHint),
+      accountActions,
+      waitingBox,
+      group(helperCaption, helperHint, guide)
+    );
+
+    paintAccount();
+
     // ---- панель вкладок настроек ----
     const panes: Array<[typeof settingsTab, HTMLElement]> = [
       ['sources', sources],
       ['playback', playback],
+      ['scrobble', scrobble],
       ['files', files],
       ['general', general]
     ];
     const titles: Record<typeof settingsTab, string> = {
       sources: t('settings.tabSources'),
       playback: t('settings.tabPlayback'),
+      scrobble: t('settings.tabScrobble'),
       files: t('settings.tabFiles'),
       general: t('settings.tabGeneral')
     };
@@ -1690,6 +2242,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       setDefaultTab(defaultTabValue);
       setPlayerPath(controls.playerPath.value);
       setFolderPath(controls.folderPath ? controls.folderPath.value : state.folderPath);
+      setScrobbleClientId(controls.scrobbleClientId.value);
 
       // ключи каталогов поменялись — старый список названий больше не годится
       clearAliasCache();
@@ -1728,6 +2281,102 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   let indexerCache: { at: number; base: string; ids: string[] } | null = null;
   /** Номер поиска: ответы прошлого запроса не должны попасть в новый список. */
   let searchSeq = 0;
+
+  /** Выбранные источники выдачи; пусто — показываем все. */
+  let sourceFilter = new Set<string>();
+  /** Подпись набора источников: чипы пересобираются, только когда он меняется. */
+  let sourcesSignature = '';
+  let sourceButtons = new Map<string, HTMLButtonElement>();
+  let allSourceButton: HTMLButtonElement | null = null;
+
+  /** Активность чипов по текущему выбору — без пересборки строки. */
+  function paintSourceChips(): void {
+    for (const [name, button] of sourceButtons) {
+      const active = sourceFilter.has(name);
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+
+    if (allSourceButton) {
+      const active = sourceFilter.size === 0;
+      allSourceButton.classList.toggle('is-active', active);
+      allSourceButton.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
+  }
+
+  /**
+   * Строка источников над результатами: «Все» плюс каждый трекер с числом
+   * раздач. Чипы живут отдельно от списка, поэтому выбор не сбрасывается,
+   * пока параллельный поиск дописывает строки.
+   */
+  function paintSources(items: JackettRelease[]): void {
+    const counts = countIndexers(items);
+
+    // выбранный источник, которого больше нет в выдаче, не должен держать пустоту
+    for (const name of Array.from(sourceFilter)) {
+      if (!counts.some((item) => item.name === name)) sourceFilter.delete(name);
+    }
+
+    if (counts.length < 2) {
+      resetSources();
+      return;
+    }
+
+    const signature = counts.map((item) => item.name + ':' + item.count).join('|');
+
+    if (signature === sourcesSignature) {
+      paintSourceChips();
+      sourcesRow.hidden = false;
+      return;
+    }
+
+    sourcesSignature = signature;
+    sourceButtons = new Map();
+    allSourceButton = null;
+
+    const total = counts.reduce((sum, item) => sum + item.count, 0);
+    const fragment = document.createDocumentFragment();
+
+    const label = document.createElement('span');
+    label.className = 'tjx-sources__label';
+    label.textContent = t('sources.title');
+    fragment.append(label);
+
+    allSourceButton = chipButton(t('common.all') + ' · ' + total, sourceFilter.size === 0, () => {
+      sourceFilter.clear();
+      paintSourceChips();
+      paintResults(lastItems || [], !searchRunning);
+    });
+    allSourceButton.setAttribute('aria-pressed', sourceFilter.size === 0 ? 'true' : 'false');
+    fragment.append(allSourceButton);
+
+    for (const { name, count } of counts) {
+      const chip = chipButton(name + ' · ' + count, sourceFilter.has(name), () => {
+        if (sourceFilter.has(name)) sourceFilter.delete(name);
+        else sourceFilter.add(name);
+        paintSourceChips();
+        paintResults(lastItems || [], !searchRunning);
+      });
+      chip.setAttribute('aria-pressed', sourceFilter.has(name) ? 'true' : 'false');
+      sourceButtons.set(name, chip);
+      fragment.append(chip);
+    }
+
+    sourcesRow.setAttribute('role', 'group');
+    sourcesRow.setAttribute('aria-label', t('sources.title'));
+    sourcesRow.replaceChildren(fragment);
+    sourcesRow.hidden = false;
+  }
+
+  /** Новый поиск — новая выдача: прежний выбор источников к ней не относится. */
+  function resetSources(): void {
+    sourceFilter.clear();
+    sourceButtons = new Map();
+    allSourceButton = null;
+    sourcesSignature = '';
+    sourcesRow.replaceChildren();
+    sourcesRow.hidden = true;
+  }
 
   /** Поиск актуален: тот же номер, окно открыто, вкладка Jackett. */
   function searchAlive(seq: number): boolean {
@@ -1884,6 +2533,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     const seq = ++searchSeq;
     searchRunning = true;
     lastItems = null;
+    resetSources();
     body.replaceChildren();
     count.textContent = '';
     setStatus(t('status.searching'), 'busy');
@@ -2011,8 +2661,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
    * ответ, чтобы порядок был верным до конца поиска.
    */
   function paintResults(items: JackettRelease[], finished = true): void {
+    paintSources(items);
+
     const compare = ORDERS[order] || ORDERS.seeds;
-    const sorted = items.slice().sort(compare);
+    const sorted = filterByIndexers(items, sourceFilter).slice().sort(compare);
     const shown = sorted.slice(0, 150);
     const fragment = document.createDocumentFragment();
 
@@ -2191,6 +2843,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       paintPlay(play, true);
       const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
       window.open(launchUrl(state.player, target, '', state.playerPath), '_self');
+      startScrobbling();
     });
 
     const copy = document.createElement('button');
@@ -2699,68 +3352,79 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
           (site) => filters.go === 'all' || (filters.go === 'search') === siteHasSearch(site)
         );
 
-    // «Все» + значения фильтра; titles — подписи для языков (RU/EN/FMHY)
-    const chipRow = (
-      key: keyof Filters,
-      values: readonly string[],
-      titles?: Record<string, string>
-    ): HTMLElement => {
-      const row = document.createElement('div');
-      row.className = 'tjx-chips';
+    // Панель фильтров — одна строка: язык переключается чипами, остальные
+    // три фильтра — дропдауны с подписью группы (см. docs/architecture.md).
+    const filtersRow = document.createElement('div');
+    filtersRow.className = 'tjx-filters';
 
-      row.appendChild(
-        chipButton(t('common.all'), filters[key] === 'all', () => {
-          filters[key] = 'all';
+    const langChips = document.createElement('div');
+    langChips.className = 'tjx-seg';
+    langChips.setAttribute('role', 'group');
+    langChips.setAttribute('aria-label', t('sites.filter.lang'));
+
+    for (const value of ['all', ...SITE_LANGS]) {
+      const label = value === 'all' ? t('common.all') : LANG_TITLES[value] || value;
+
+      langChips.appendChild(
+        chipButton(label, filters.lang === value, () => {
+          filters.lang = value;
           rememberView();
           renderSitesBody();
         })
       );
+    }
 
-      values.forEach((value) => {
-        const label = titles ? titles[value] || value : value;
-
-        row.appendChild(
-          chipButton(label, filters[key] === value, () => {
-            filters[key] = value;
-            rememberView();
-            renderSitesBody();
-          })
-        );
-      });
-
-      return row;
-    };
-
-    const langChips = chipRow('lang', SITE_LANGS, LANG_TITLES);
-    const sectionChips = chipRow('section', SITE_SECTIONS);
-    const catChips = chipRow('cat', SITE_CATS);
-
-    // «куда ведёт источник» — отдельно: «Автопоиск» не фильтр, а действие
-    const setGo = (value: string): void => {
-      filters.go = value;
-      presenceRun = null;
-      rememberView();
-      renderSitesBody();
-    };
-
+    // «куда ведёт источник» — подписи для значений свои: «Автопоиск»
+    // не фильтр, а действие, и в дропдауне он подписан отдельно
     const goTitles: Record<string, string> = {
       search: t('sites.goSearch'),
       home: t('sites.goHome'),
       auto: t('sites.goAuto')
     };
 
-    const goChips = document.createElement('div');
-    goChips.className = 'tjx-chips';
-    goChips.appendChild(chipButton(t('common.all'), filters.go === 'all', () => setGo('all')));
+    const filterSelect = (
+      key: keyof Filters,
+      values: readonly string[],
+      label: string,
+      titles?: Record<string, string>
+    ): HTMLElement => {
+      const wrap = document.createElement('div');
+      wrap.className = 'tjx-fsel';
 
-    for (const value of GO_FILTERS) {
-      goChips.appendChild(
-        chipButton(goTitles[value], filters.go === value, () => {
-          // повторный клик по активному чипу — снять его вместо нового прогона
-          setGo(filters.go === value ? 'all' : value);
-        })
-      );
-    }
+      const keyLabel = document.createElement('span');
+      keyLabel.className = 'tjx-fsel__key';
+      keyLabel.textContent = label;
+      wrap.append(keyLabel);
+
+      const select = createDropdown({
+        name: 'site-' + key,
+        ariaLabel: label,
+        // список встаёт по краю лотка, а не по узкой кнопке внутри него
+        anchor: wrap,
+        value: filters[key],
+        options: [
+          { value: 'all', label: t('common.all') },
+          ...values.map((value) => ({ value, label: titles?.[value] || value }))
+        ],
+        onChange: (next) => {
+          filters[key] = next;
+          // новый фильтр — новый прогон: прошлый результат к нему не относится
+          presenceRun = null;
+          rememberView();
+          renderSitesBody();
+        }
+      });
+
+      wrap.append(select.element);
+      return wrap;
+    };
+
+    filtersRow.append(
+      langChips,
+      filterSelect('section', SITE_SECTIONS, t('sites.filter.section')),
+      filterSelect('cat', SITE_CATS, t('sites.filter.type')),
+      filterSelect('go', GO_FILTERS, t('sites.filter.open'), goTitles)
+    );
 
     const list = document.createElement('div');
     list.className = 'tjx-sites';
@@ -2817,7 +3481,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       }
     }
 
-    box.replaceChildren(langChips, sectionChips, catChips, goChips, list);
+    box.replaceChildren(filtersRow, list);
 
     if (auto) {
       const run = presenceRun as PresenceRun;

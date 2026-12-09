@@ -64,8 +64,8 @@ headless Chrome с `--dump-dom`:
    (`Mobland`, `Mobland Original`, `Mobland City`, `Mobland Town`), выбор
    чужого названия даёт `Mobland Town S02E08`, флажок `Absolute` —
    `Mobland Town 18`;
-8. шестерёнка открывает настройки с адресом, ключом, ключами Trakt/TMDB
-   (оба `password`, предзаполнены), языком, вкладкой по умолчанию
+8. шестерёнка открывает настройки с адресом, ключом Jackett и ключом TMDB
+   (`password`, предзаполнен), языком, вкладкой по умолчанию
    (`auto`), адресом TorrServer (`http://127.0.0.1:8090` по умолчанию) и
    плеером (`mpv` по умолчанию);
    после выбора «Русский», вкладки `Sites` и `VLC`, смены адреса TorrServer

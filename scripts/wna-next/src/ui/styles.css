@@ -221,7 +221,7 @@ a:hover > .tj-btn,
   display: flex;
   align-items: stretch;
   gap: 8px;
-  padding: 6px;
+  padding: 0 8px 0 6px;
   background: var(--wna-bg);
   border-bottom: 1px solid var(--wna-border);
 }
@@ -229,9 +229,11 @@ a:hover > .tj-btn,
 .tjx-logo {
   display: flex;
   flex: 0 0 auto;
+  align-self: center;
   align-items: center;
   justify-content: center;
   width: 38px;
+  height: 34px;
   border-radius: var(--wna-radius-lg);
   transition: background 0.16s;
 }
@@ -249,41 +251,53 @@ a:hover > .tj-btn,
 .tjx-tab-grid {
   display: grid;
   flex: 1 1 auto;
-  /* четыре вкладки делят ширину поровну, шестерёнка — фиксированные 34px */
-  grid-template-columns: repeat(4, minmax(0, 1fr)) 34px;
-  gap: 4px;
+  /* четыре вкладки делят ширину поровну; шестерёнка — отдельный столбец строки */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
   min-width: 0;
 }
 
+/* Вкладки окна — как Tabs в MoonCellar (Button.fancy): общая линия снизу,
+ * активная подчёркнута акцентом и подсвечена. Прежние плашки были четырьмя
+ * одинаковыми прямоугольниками: в настройках ни одна не выделялась, и полоса
+ * читалась как набор кнопок, а не вкладок. Шестерёнка вынесена из полосы,
+ * чтобы на узком экране прокручивались только названия. */
 .tjx-tab {
-  height: 34px;
+  height: 46px;
+  padding: 0 10px;
   border: 0;
-  border-radius: var(--wna-radius-lg);
-  background: var(--wna-raise);
+  border-bottom: 1px solid var(--wna-hover);
+  border-radius: 0;
+  background: none;
   color: var(--wna-muted);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
-  transition: background 0.16s, color 0.16s;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
 }
 
 .tjx-tab:hover {
-  background: var(--wna-hover);
+  background: color-mix(in srgb, var(--wna-hover) 45%, transparent);
   color: var(--wna-text);
 }
 
 .tjx-tab.is-active {
-  background: var(--wna-accent);
+  /* два пикселя акцента: 1px рамки + внутренняя тень, высота не прыгает */
+  border-bottom-color: var(--wna-accent);
+  box-shadow: inset 0 -1px 0 var(--wna-accent);
+  background: color-mix(in srgb, var(--wna-accent) 14%, transparent);
   color: var(--wna-text);
 }
 
 .tjx-gear {
+  flex: 0 0 34px;
+  align-self: center;
   width: 34px;
   height: 34px;
   padding: 0;
   border: 0;
   border-radius: var(--wna-radius-lg);
-  background: var(--wna-raise);
+  background: none;
   color: var(--wna-muted);
   font: 15px/1 system-ui, sans-serif;
   cursor: pointer;
@@ -300,44 +314,44 @@ a:hover > .tj-btn,
   color: var(--wna-text);
 }
 
-/* Узкий экран: TorrServer и Jackett сверху, Sites во всю ширину и шестерёнка
-   справа — снизу. Порядок задан явно: DOM-порядок оставлен десктопным. */
+/* Узкий экран: вкладки остаются одной строкой и не переносятся.
+   Шестерёнка вынесена из полосы вкладок, поэтому при нехватке ширины
+   прокручиваются только названия, а настройки всегда на месте. */
 @media (max-width: 640px) {
   .tjx-tabs {
     gap: 6px;
+    padding: 0 6px;
   }
 
-  /* Первая строка — TorrServer и Jackett пополам, вторая — Sites тянется
-     до шестерёнки, сама шестерёнка прижата вправо. */
   .tjx-tab-grid {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    gap: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .tjx-tab-grid::-webkit-scrollbar {
+    display: none;
   }
 
   .tjx-tab {
-    flex: 1 1 calc(50% - 2px);
+    flex: 0 0 auto;
+    padding: 0 9px;
+  }
+}
+
+/* Совсем узкий экран: четыре подписи в строку уже не влезают, поэтому
+   вкладки встают сеткой 2×2 — все названия видны без прокрутки. */
+@media (max-width: 400px) {
+  .tjx-tab-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
   }
 
-  .tjx-tab[data-tab='torrserver'] {
-    order: 1;
-  }
-
-  .tjx-tab[data-tab='jackett'] {
-    order: 2;
-  }
-
-  .tjx-tab[data-tab='files'] {
-    order: 3;
-  }
-
-  .tjx-tab[data-tab='sites'] {
-    order: 4;
-    flex: 1 1 auto;
-  }
-
-  .tjx-gear {
-    order: 5;
-    flex: 0 0 34px;
+  .tjx-tab {
+    padding: 0 6px;
   }
 }
 
@@ -512,13 +526,80 @@ a:hover > .tj-btn,
   border-color: var(--wna-accent);
 }
 
+/* шкала скроббинга под навигацией: точка, процент, памятка и полоса прогресса */
+.tjx-scrobble {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px 8px;
+  padding: 8px 16px 10px;
+  background: var(--wna-bg);
+  border-bottom: 1px solid var(--wna-border);
+  font-size: 11.5px;
+  color: var(--wna-muted);
+}
+
+.tjx-scrobble[hidden] {
+  display: none;
+}
+
+.tjx-scrobble-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--wna-positive);
+  animation: tjx-scrobble-pulse 2s ease-in-out infinite;
+}
+
+.tjx-scrobble-text {
+  color: var(--wna-positive);
+  font-weight: 600;
+}
+
+.tjx-scrobble-hint {
+  grid-column: 3;
+  min-width: 0;
+  justify-self: end;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tjx-scrobble-track {
+  grid-column: 1 / -1;
+  height: 6px;
+  background: var(--wna-hover);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.tjx-scrobble-fill {
+  width: 0;
+  height: 100%;
+  background: var(--wna-positive);
+  border-radius: inherit;
+  transition: width 0.3s ease-out;
+}
+
+@keyframes tjx-scrobble-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tjx-scrobble-dot {
+    animation: none;
+  }
+}
+
 .tjx-status {
   flex: 1;
   min-width: 0;
   font-size: 11.5px;
   color: var(--wna-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow: hidden;  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -544,6 +625,28 @@ a:hover > .tj-btn,
   overflow-y: auto;
   overscroll-behavior: contain;
 
+}
+
+/* --- источники выдачи Jackett --- */
+
+.tjx-sources {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+
+.tjx-sources[hidden] {
+  display: none;
+}
+
+.tjx-sources__label {
+  margin-right: 2px;
+  color: var(--wna-muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 /* --- результаты Jackett --- */
@@ -763,32 +866,48 @@ button.tjx-act:disabled {
   padding: 16px;
 }
 
+/* Вкладки настроек — тот же язык, что у вкладок окна: строка с линией
+ * снизу, активная подчёркнута акцентом. Рамки-коробки почти сливались с
+ * фоном: границы ячеек не читались, вкладки выглядели одной полосой. */
 .tjx-settings-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
 }
 
 .tjx-settings-tab {
+  min-height: 38px;
   padding: 6px 8px;
-  border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius);
+  line-height: 1.3;
+  border: 0;
+  border-bottom: 1px solid var(--wna-hover);
+  border-radius: 0;
   background: none;
-  color: var(--wna-text-secondary);
+  color: var(--wna-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-color 0.16s;
 }
 
 .tjx-settings-tab:hover {
-  border-color: var(--wna-accent);
+  background: color-mix(in srgb, var(--wna-hover) 45%, transparent);
   color: var(--wna-text);
 }
 
 .tjx-settings-tab.is-active {
-  border-color: var(--wna-accent);
-  background: var(--wna-accent-soft);
+  border-bottom-color: var(--wna-accent);
+  box-shadow: inset 0 -1px 0 var(--wna-accent);
+  background: color-mix(in srgb, var(--wna-accent) 14%, transparent);
   color: var(--wna-text);
+}
+
+/* Узкий экран: пять подписей настроек в строку не влезают — сетка 3×2,
+   чтобы названия не сбивались в кучу и не переносились посреди слова. */
+@media (max-width: 460px) {
+  .tjx-settings-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 .tjx-settings-panes {
@@ -811,6 +930,17 @@ button.tjx-act:disabled {
 
 .tjx-settings-pane[hidden] {
   display: none;
+}
+
+.tjx-settings-group[hidden] {
+  display: none;
+}
+
+/* ряд кнопок внутри панели настроек */
+.tjx-settings-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .tjx-settings-panes {
@@ -1141,10 +1271,14 @@ select.tjx-input:hover {
   gap: 8px;
 }
 
-.tjx-chips {
+/* Панель фильтров: одна строка вместо четырёх рядов. Язык — чипы в общем
+ * лотке (как сегменты), остальные фильтры — дропдаун с подписью группы.
+ * Высота 30 px у всех контролов: строка не «пляшет» по высоте. */
+.tjx-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
 }
 
 .tjx-chip {
@@ -1167,6 +1301,74 @@ select.tjx-input:hover {
 .tjx-chip.is-active {
   background: var(--wna-accent);
   color: var(--wna-text);
+}
+
+.tjx-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 30px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: var(--wna-radius-lg);
+  background: var(--wna-raise);
+}
+
+.tjx-seg .tjx-chip {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.tjx-seg .tjx-chip:hover {
+  background: var(--wna-hover);
+}
+
+.tjx-fsel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 9px 0 10px;
+  box-sizing: border-box;
+  border-radius: var(--wna-radius-lg);
+  background: var(--wna-raise);
+}
+
+.tjx-fsel__key {
+  flex: none;
+  color: var(--wna-muted);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* кнопка дропдауна растворяется в лотке: рамку и высоту держит .tjx-fsel */
+.tjx-fsel .tjx-dd {
+  flex: none;
+}
+
+.tjx-fsel .tjx-dd__button {
+  width: auto;
+  height: 30px;
+  padding: 0;
+  gap: 8px;
+  background: none;
+  border: 0;
+  font-size: 12.5px;
+}
+
+.tjx-fsel .tjx-dd__value {
+  flex: none;
+}
+
+.tjx-fsel .tjx-dd__chevron {
+  width: 10px;
+  height: 6px;
 }
 
 .tjx-sites {
@@ -1653,4 +1855,42 @@ select.tjx-input:hover {
 .tjx-dd__list::-webkit-scrollbar-thumb:hover,
 .tjx-ms__list::-webkit-scrollbar-thumb:hover {
   background-color: var(--wna-scrollbar-thumb-hover);
+}
+
+/*
+ * Страница возврата PKCE-входа у Trakt — 404. Класс ставится на <html>
+ * на document-start, поэтому страница ошибки не успевает мелькнуть:
+ * видно только подсказку скрипта, а <body> скрыт целиком.
+ */
+html.wna-auth-mask {
+  background: var(--wna-bg);
+}
+
+html.wna-auth-mask body {
+  visibility: hidden;
+}
+
+/*
+ * Подсказка на странице возврата PKCE-входа: попап живёт вне панели,
+ * поэтому это отдельная карточка поверх страницы Trakt.
+ */
+.wna-auth-note {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 2147483647;
+  max-width: 360px;
+  padding: 12px 14px;
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-lg);
+  background: var(--wna-panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  font-family: var(--wna-font);
+}
+
+.wna-auth-note-text {
+  margin: 0;
+  color: var(--wna-text);
+  font-size: 14px;
+  line-height: 1.45;
 }

@@ -36,6 +36,7 @@ export default {
   'order.size': 'По размеру',
   'order.date': 'По дате',
   'order.title': 'По названию',
+  'sources.title': 'Источники',
   'alias.title': 'Название',
   'alias.absolute': 'Абсолютная',
   'alias.absoluteHint': 'Сквозной номер эпизода без сезона — так нумеруют серии аниме-трекеры',
@@ -60,6 +61,8 @@ export default {
   'settings.playerPathPlaceholder': '/usr/bin/mpv',
   'settings.playerPathHint':
     'Полный путь к программе, которая открывает файл. Пусто — обработчик ищет mpv или VLC в PATH; заполните, если плеер лежит в другом месте.',
+  'settings.playerPathNote':
+    'Путь лишь указывает обработчику, какую программу запускать: Play запускает её через обработчик схемы wna://, потому что браузер не может запустить программу по пути. Обработчик ставится один раз — tools/install-player.sh; без него Play ничего не открывает.',
   'settings.folderPath': 'Путь к папке',
   'settings.folderPathPlaceholder': '/home/me/Media',
   'settings.folderPathHint':
@@ -69,7 +72,7 @@ export default {
   'settings.traktKey': 'Ключ API Trakt',
   'settings.tmdbKey': 'Ключ API TMDB',
   'settings.keysHint':
-    'Алиасы Trakt и оригинальные названия TMDB наполняют список названий над поиском. Пустое поле выключает источник.',
+    'Оригинальные названия TMDB наполняют список названий над поиском. Пустое поле выключает источник.',
   'settings.checkStatus': 'Проверять доступность сайтов',
   'settings.checkStatusHint':
     'При открытии списка опрашивать видимые сайты — точка показывает, отвечает ли хост. Результаты кэшируются на 30 минут.',
@@ -139,6 +142,44 @@ export default {
   'settings.tabPlayback': 'Воспроизведение',
   'settings.tabFiles': 'Локальная папка',
   'settings.tabGeneral': 'Общее',
+  'settings.tabScrobble': 'Скробблинг',
+  'settings.traktAccount': 'Аккаунт Trakt',
+  'settings.traktNotConnected': 'Не подключён — скробблинг пока ничего не отправляет.',
+  'settings.traktConnected': 'Подключён как @{user}',
+  'settings.traktConnectedPlain': 'Подключён к Trakt',
+  'settings.traktClientId': 'Trakt client ID',
+  'settings.traktClientIdHint':
+    'Каждый подключается со своим приложением Trakt: создайте его на app.trakt.tv/settings/apps/api/new, добавьте redirect URI https://app.trakt.tv/oauth/callback и вставьте сюда Client ID. Development-приложение пускает только владельца и добавленных в него людей, поэтому общий ID не подойдёт всем.',
+  'settings.traktCreateApp': 'Создать приложение',
+  'settings.traktConnect': 'Подключить Trakt',
+  'settings.traktDisconnect': 'Отключить',
+  'settings.traktOpenActivation': 'Открыть вход в Trakt',
+  'settings.traktWaitingApproval':
+    'Подтвердите доступ в окне Trakt — если оно не открылось, разрешите всплывающие окна.',
+  'settings.traktFlowExpired': 'Окно входа не дождалось подтверждения — попробуйте снова.',
+  'settings.traktPopupBlocked':
+    'Браузер заблокировал окно Trakt — разрешите всплывающие окна и повторите.',
+  'settings.traktFailed': 'Trakt не ответил: {error}',
+  'settings.traktClientMissing': 'Сначала введите Trakt client ID',
+  'settings.traktConnectedToast': 'Trakt подключён',
+  'settings.traktDisconnected': 'Trakt отключён',
+  'settings.traktExpired': 'Сессия Trakt истекла — подключитесь заново.',
+  'auth.traktConnecting': 'Подключаемся к Trakt…',
+  'auth.traktConnected': 'Готово — вкладку можно закрыть.',
+  'auth.traktNoOpener':
+    'Окно настроек закрылось — закройте эту вкладку и нажмите «Подключить Trakt» снова.',
+  'auth.traktNothing': 'Эта страница нужна только для завершения входа в Trakt.',
+  'auth.traktFailed': 'Не удалось подключиться к Trakt: {error}',
+  'settings.playerHelper': 'Помощник для плеера',
+  'settings.playerHelperHint':
+    'Play передаёт файл обработчику wna:// — без него кнопка ничего не открывает. Обработчик ставится один раз на Linux: в гайде команда и ссылки на скачивание.',
+  'settings.playerHelperGuide': 'Гайд по установке плеера',
+  'settings.scrobbleToggle': 'Скробблить просмотр',
+  'settings.scrobbleHint':
+    'Пока mpv играет, помощник плеера сообщает позицию, а это окно шлёт start/stop в Trakt. Закрыли окно — закрылся сеанс; токен не покидает браузер.',
+  'scrobble.progress': 'Скробблинг {percent}%',
+  'scrobble.progressPaused': 'Скробблинг {percent}% · пауза',
+  'scrobble.headerHint': 'Закрытие окна останавливает скробблинг',
   'settings.libraryEmpty': 'Папка ещё не выбрана',
   'settings.libraryChoose': 'Выбрать папку',
   'settings.libraryRescan': 'Пересканировать',
@@ -193,6 +234,10 @@ export default {
   'count.torrents.few': '{count} торрента',
   'count.torrents.many': '{count} торрентов',
 
+  'sites.filter.lang': 'Язык',
+  'sites.filter.section': 'Раздел',
+  'sites.filter.type': 'Тип',
+  'sites.filter.open': 'Переход',
   'sites.empty': 'Ничего не нашлось — попробуйте снять фильтры',
   'sites.search': 'Поиск',
   'sites.home': 'Главная',

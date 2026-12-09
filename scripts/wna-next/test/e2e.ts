@@ -736,6 +736,31 @@ const server = createServer((request, response) => {
         rowFits: rows.every((row) => row.scrollWidth <= row.clientWidth + 1)
       };
 
+      // фильтр по источникам: чипы над списком, выбор сужает выдачу
+      const sourcesRow = document.querySelector('.tjx-sources');
+      const sourceChips = [...document.querySelectorAll('.tjx-sources .tjx-chip')];
+      const rutrackerChip = sourceChips.find((chip) => chip.textContent.includes('rutracker'));
+      const sourcesVisible = !!sourcesRow && !sourcesRow.hidden;
+      const sourcesLabel = (document.querySelector('.tjx-sources__label') || {}).textContent || '';
+      const sourceLabels = sourceChips.map((chip) => chip.textContent || '');
+      if (rutrackerChip) rutrackerChip.click();
+      await wait(50);
+      const filteredRows = [...document.querySelectorAll('.tjx-row')].map((row) => row.textContent);
+      const activeChips = [...document.querySelectorAll('.tjx-sources .tjx-chip.is-active')].map(
+        (chip) => chip.textContent || ''
+      );
+      // первая кнопка строки — «Все»: возвращает полную выдачу
+      if (sourceChips[0]) sourceChips[0].click();
+      await wait(50);
+      const sources = {
+        visible: sourcesVisible,
+        label: sourcesLabel,
+        chips: sourceLabels,
+        filtered: filteredRows,
+        active: activeChips,
+        restored: document.querySelectorAll('.tjx-row').length
+      };
+
       // кнопка копирования рядом с полем: подменяем Clipboard API и ловим текст
       const copied = [];
       Object.defineProperty(navigator, 'clipboard', {
@@ -812,7 +837,7 @@ const server = createServer((request, response) => {
           !!brandLink &&
           brandLink.getBoundingClientRect().right <=
             document.querySelector('.tjx-tab-grid').getBoundingClientRect().left,
-        accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).backgroundColor
+        accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).borderBottomColor
       };
       const tabButtons = [...document.querySelectorAll('.tjx-tab')];
       const tabs = {
@@ -899,6 +924,14 @@ const server = createServer((request, response) => {
         goSearch: document.querySelectorAll('.tjx-site-go.is-search').length,
         goHome: document.querySelectorAll('.tjx-site-go.is-home').length,
         panelStillThere: !!document.querySelector('.tjx-body'),
+        filterBar: {
+          height: Math.round(
+            (document.querySelector('.tjx-filters') || { getBoundingClientRect: () => ({ height: 0 }) })
+              .getBoundingClientRect().height
+          ),
+          selects: document.querySelectorAll('.tjx-fsel').length,
+          segmented: !!document.querySelector('.tjx-seg')
+        },
         searchHidden: document.querySelector('.tjx-search-btn').classList.contains('tjx-hidden'),
         liveHref: '',
         auto: { busy: false, rows: 0, names: [], count: '', status: '', note: '' }
@@ -917,36 +950,44 @@ const server = createServer((request, response) => {
       await wait(120);
 
       // вид запоминается для названия: вкладка и фильтры переживают переоткрытие
-      const chipRows = [...document.querySelectorAll('.tjx-chips')];
-      const chip = (row, label) =>
-        [...row.querySelectorAll('.tjx-chip')].find((node) => node.textContent.trim() === label);
+      const langChip = (label) =>
+        [...document.querySelectorAll('.tjx-seg .tjx-chip')].find(
+          (node) => node.textContent.trim() === label
+        );
+      const siteFilter = (key) =>
+        document.querySelector('.tjx-dd[data-name="site-' + key + '"]');
+      // выбор без ожидания после клика: «Автопоиск» рисует лоадер синхронно,
+      // и его состояние нужно прочитать до первого await
+      const chooseIn = async (host, label) => {
+        host.querySelector('.tjx-dd__button').click();
+        await wait(50);
+        const option = ddOptions(host).find((item) => item.textContent.trim() === label);
+        if (!option) throw new Error('нет варианта ' + label);
+        option.click();
+      };
 
       // новый фильтр «куда ведёт источник»: только главная и только с поиском
-      chip(chipRows[3], 'Home only').click();
-      await wait(150);
+      await pickIn(siteFilter('go'), 'Home only');
       const goHome = {
         shown: document.querySelectorAll('.tjx-site').length,
         all: [...document.querySelectorAll('.tjx-site')].every(
           (node) => !!node.querySelector('.tjx-site-go.is-home')
         )
       };
-      chip(chipRows[3], 'With search').click();
-      await wait(150);
+      await pickIn(siteFilter('go'), 'With search');
       const goSearch = {
         shown: document.querySelectorAll('.tjx-site').length,
         all: [...document.querySelectorAll('.tjx-site')].every(
           (node) => !!node.querySelector('.tjx-site-go.is-search')
         )
       };
-      chipRows[3].querySelector('.tjx-chip').click(); // «Все»
-      await wait(120);
+      await pickIn(siteFilter('go'), 'All');
 
       // «Автопоиск»: один прогон по страницам поиска, в списке — только найденное.
       // Сужаем до RU/General (5 сайтов), чтобы прогон не съел бюджет виртуального времени.
-      chip(chipRows[0], 'RU').click();
-      chip(chipRows[1], 'General').click();
-      await wait(150);
-      chip(chipRows[3], 'Auto search').click();
+      langChip('RU').click();
+      await pickIn(siteFilter('section'), 'General');
+      await chooseIn(siteFilter('go'), 'Auto search');
       // лоадер рисуется синхронно на клике — читаем до первого await
       sites.auto.busy = !!document.querySelector('.tjx-presence');
       await wait(120);
@@ -958,15 +999,19 @@ const server = createServer((request, response) => {
       sites.auto.count = document.querySelector('.tjx-count')?.textContent || '';
       sites.auto.status = document.querySelector('.tjx-status')?.textContent || '';
       sites.auto.note = document.querySelector('.tjx-note')?.textContent || '';
-      chip(chipRows[3], 'Auto search').click(); // выключить
-      chipRows[0].querySelector('.tjx-chip').click(); // язык обратно на «Все»
+      await pickIn(siteFilter('go'), 'All'); // выключить автопоиск
+      langChip('All').click(); // язык обратно на «Все»
       await wait(150);
 
-      chip(chipRows[1], 'Anime').click();
-      await wait(120);
-      chip(chipRows[2], 'Online').click();
+      await pickIn(siteFilter('section'), 'Anime');
+      await pickIn(siteFilter('cat'), 'Online');
+      await pickIn(siteFilter('go'), 'Home only');
       await wait(150);
-      chip(chipRows[3], 'Home only').click();
+
+      // настройки поиска — тоже часть вида названия: меняем перед закрытием
+      await pickIn(orderSelect, 'By size');
+      normalizeBtn.click();
+      scopeSeason.click();
       await wait(150);
       const filteredCount = document.querySelectorAll('.tjx-site').length;
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -977,18 +1022,27 @@ const server = createServer((request, response) => {
         tab: document.querySelector('.tjx-block').dataset.tab,
         bar: document.querySelector('.tjx-query').value,
         scopeTitle: document.querySelector('.tjx-scope-title').getAttribute('aria-checked'),
-        chips: [...document.querySelectorAll('.tjx-chips')].map((row) => {
-          const active = row.querySelector('.tjx-chip.is-active');
-          return active ? active.textContent.trim() : '';
-        }),
+        scopeSeason: document.querySelector('.tjx-scope-season').getAttribute('aria-checked'),
+        normalize: document.querySelector('.tjx-normalize').getAttribute('aria-pressed'),
+        order: document.querySelector('.tjx-dd[data-name="order"]').dataset.value,
+        filters: [
+          (document.querySelector('.tjx-seg .tjx-chip.is-active')?.textContent || '').trim(),
+          ...[...document.querySelectorAll('.tjx-fsel .tjx-dd__value')].map((node) =>
+            node.textContent.trim()
+          )
+        ],
         count: document.querySelectorAll('.tjx-site').length,
         filteredCount,
         stored: localStorage.getItem('wna-next:views') || ''
       };
+      // возвращаем настройки поиска к обычным, чтобы не менять сценарий дальше
+      await pickIn(document.querySelector('.tjx-dd[data-name="order"]'), 'By seeders');
+      document.querySelector('.tjx-normalize').click();
+      document.querySelector('.tjx-scope-season').click();
+      await wait(150);
       // сбрасываем фильтры, чтобы следующие проверки видели полную базу
-      [...document.querySelectorAll('.tjx-chips')].forEach((row) => {
-        row.querySelector('.tjx-chip').click();
-      });
+      langChip('All').click();
+      for (const key of ['section', 'cat', 'go']) await pickIn(siteFilter(key), 'All');
       await wait(200);
 
       // вкладка «Файлы» тоже запоминается для названия
@@ -1077,13 +1131,26 @@ const server = createServer((request, response) => {
       settings.ruUi = document.querySelector('.tjx-block').innerText;
       settings.lang = localStorage.getItem('wna-next:lang');
       settings.backToSites = document.querySelectorAll('.tjx-site').length;
+      settings.scrobbleHidden = document.querySelector('.tjx-scrobble')?.hidden === true;
+      settings.scrobbleHint =
+        document.querySelector('.tjx-scrobble-hint')?.textContent || '';
+      settings.scrobbleAfterTabs =
+        document.querySelector('.tjx-tabs')?.nextElementSibling?.classList.contains(
+          'tjx-scrobble'
+        ) === true;
+      settings.scrobbleTrack = !!document.querySelector('.tjx-scrobble-track .tjx-scrobble-fill');
 
       // раскладка вкладок: на десктопе все кнопки, включая шестерёнку, в одной строке
-      const tabTops = [...document.querySelectorAll('.tjx-tab-grid > button')].map((button) =>
-        Math.round(button.getBoundingClientRect().top)
-      );
+      // (шестерёнка ниже вкладок по высоте, поэтому сверяем центры, а не верх)
+      const tabCenters = [
+        ...document.querySelectorAll('.tjx-tab-grid > .tjx-tab, .tjx-tabs > .tjx-gear')
+      ].map((button) => {
+        const box = button.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      });
       settings.tabsOneRow =
-        tabTops.length === 5 && tabTops.every((top) => Math.abs(top - tabTops[0]) < 1);
+        tabCenters.length === 5 &&
+        tabCenters.every((center) => Math.abs(center - tabCenters[0]) < 1);
 
       // кнопка «Search» рядом с полем: поиск без Enter и возврат на Jackett
       const searchInput = document.querySelector('.tjx-query');
@@ -1373,6 +1440,7 @@ const server = createServer((request, response) => {
         dots,
         excluded,
         jackett,
+        sources,
         copy,
         modal,
         button,
@@ -1585,6 +1653,25 @@ if (!match || !match[1].trim()) {
       JSON.stringify(result.jackett.actionsBox)
   );
   check(result.jackett.rowFits, 'длинное название вылезает за строку');
+  check(result.sources.visible, 'строка источников не показана');
+  check(result.sources.label === 'Sources', 'подпись фильтра: ' + result.sources.label);
+  check(
+    result.sources.chips.length === 4,
+    'чипов источников (Все + 3): ' + result.sources.chips.join(', ')
+  );
+  check(
+    result.sources.chips.some((chip: string) => chip.includes('rutracker')),
+    'в чипах нет rutracker: ' + result.sources.chips.join(', ')
+  );
+  check(
+    result.sources.filtered.length === 1 && result.sources.filtered[0].includes('rutracker'),
+    'фильтр по источнику: ' + JSON.stringify(result.sources.filtered)
+  );
+  check(
+    result.sources.active.length === 1 && result.sources.active[0].includes('rutracker'),
+    'активный чип: ' + result.sources.active.join(', ')
+  );
+  check(result.sources.restored === 3, 'сброс фильтра, строк: ' + result.sources.restored);
   check(
     result.jackett.urls.some((url: string) => url.includes('/indexers/kinozal/results/torznab/api')),
     'поиск идёт по индексаторам: ' + result.jackett.urls.join(', ')
@@ -1671,6 +1758,12 @@ if (!match || !match[1].trim()) {
     'счётчик сайтов: ' + result.sites.count + ' при ' + result.sites.total + ' плитках'
   );
   check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
+  check(
+    result.sites.filterBar.height <= 34 &&
+      result.sites.filterBar.selects === 3 &&
+      result.sites.filterBar.segmented,
+    'панель фильтров не компактная: ' + JSON.stringify(result.sites.filterBar)
+  );
   check(result.sites.searchHidden, 'на Sites осталась кнопка поиска');
   check(
     /Dune/.test(result.sites.liveHref),
@@ -1720,18 +1813,23 @@ if (!match || !match[1].trim()) {
     'вкладка «Файлы» не запоминается: ' + result.filesMemory
   );
   check(
-    result.restored.scopeTitle === 'true',
-    'на Sites «Только название» не включён по умолчанию'
+    result.restored.scopeSeason === 'true' &&
+      result.restored.scopeTitle === 'false' &&
+      result.restored.normalize === 'true' &&
+      result.restored.order === 'size',
+    'настройки поиска не восстановились: ' +
+      [result.restored.order, result.restored.scopeSeason, result.restored.scopeTitle,
+        result.restored.normalize].join(' / ')
   );
   check(
-    result.restored.bar === 'Mobland',
+    result.restored.bar.toLowerCase() === 'mobland',
     'в ссылке Sites поле с полным запросом: ' + result.restored.bar
   );
   check(
-    result.restored.chips[1] === 'Anime' &&
-      result.restored.chips[2] === 'Online' &&
-      result.restored.chips[3] === 'Home only',
-    'фильтры названия не восстановились: ' + result.restored.chips.join(' / ')
+    result.restored.filters[1] === 'Anime' &&
+      result.restored.filters[2] === 'Online' &&
+      result.restored.filters[3] === 'Home only',
+    'фильтры названия не восстановились: ' + result.restored.filters.join(' / ')
   );
   check(
     result.restored.count === result.restored.filteredCount && result.restored.filteredCount > 0,
@@ -1740,6 +1838,12 @@ if (!match || !match[1].trim()) {
   check(
     /"show:mobland":\{"tab":"sites".*?"go":"home"/.test(result.restored.stored),
     'вид названия не записан в localStorage: ' + result.restored.stored.slice(0, 120)
+  );
+  check(
+    /"options":\{"order":"size","scope":"season","normalize":true,"absolute":false\}/.test(
+      result.restored.stored
+    ),
+    'настройки поиска не записаны в localStorage: ' + result.restored.stored.slice(0, 200)
   );
   check(result.siteOpen.tabs === 1, 'клик по сайту открыл вкладок: ' + result.siteOpen.tabs);
   check(!result.siteOpen.frame, 'рамка iframe осталась в окне');
@@ -1751,7 +1855,7 @@ if (!match || !match[1].trim()) {
     'настройки: нет блока локальной папки — ' + result.settings.libraryCaption
   );
   check(
-    result.settings.settingsTabs.join('|') === 'Sources|Playback|Local files|General',
+    result.settings.settingsTabs.join('|') === 'Sources|Playback|Scrobble|Local files|General',
     'настройки: вкладки — ' + result.settings.settingsTabs.join('|')
   );
   check(
@@ -1778,8 +1882,8 @@ if (!match || !match[1].trim()) {
     result.settings.libraryButtons.join('|') === 'Choose folder|Rescan|Forget',
     'настройки: кнопки папки — ' + result.settings.libraryButtons.join('|')
   );
-  check(result.settings.savedTrakt === 'TRAKT2' && result.settings.savedTmdb === '',
-    'ключи Trakt/TMDB не сохранились');
+  check(result.settings.savedTmdb === '', 'ключ TMDB не сохранился');
+  check(result.settings.savedTrakt === null, 'скрипт всё ещё пишет ключ Trakt в localStorage');
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
   check(result.brand.href === 'https://mooncellar.space', 'логотип ведёт не на сайт: ' + result.brand.href);
   check(result.brand.target === '_blank', 'логотип открывается не в новой вкладке');
@@ -1873,6 +1977,19 @@ if (!match || !match[1].trim()) {
     'настройки: не вернулись на вкладку — ' + result.settings.backToSites
   );
   check(result.settings.tabsOneRow, 'вкладки на десктопе не в одну строку');
+  check(result.settings.scrobbleHidden, 'индикатор скробблинга виден без сеанса');
+  check(
+    result.settings.scrobbleHint.length > 0,
+    'у индикатора скробблинга нет подсказки'
+  );
+  check(
+    result.settings.scrobbleAfterTabs,
+    'индикатор скробблинга стоит не сразу под навигацией'
+  );
+  check(
+    result.settings.scrobbleTrack,
+    'у индикатора скробблинга нет полосы прогресса'
+  );
 
   check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
   check(result.torrents.rows === 1, 'торрентов в списке: ' + result.torrents.rows);

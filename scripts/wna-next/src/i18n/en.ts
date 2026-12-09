@@ -38,6 +38,7 @@ export default {
   'order.size': 'By size',
   'order.date': 'By date',
   'order.title': 'By title',
+  'sources.title': 'Sources',
   'alias.title': 'Title',
   'alias.absolute': 'Absolute',
   'alias.absoluteHint': 'Running episode number without the season — the way anime trackers number episodes',
@@ -63,6 +64,8 @@ export default {
   'settings.playerPathPlaceholder': '/usr/bin/mpv',
   'settings.playerPathHint':
     'Full path to the program that opens the file. Empty — the handler looks for mpv or VLC in PATH; fill it in when the player lives somewhere else.',
+  'settings.playerPathNote':
+    'The path only tells the handler which program to run: Play goes through the wna:// handler, because the browser cannot start a program by path. The handler is installed once with tools/install-player.sh; without it Play does nothing.',
   'settings.folderPath': 'Folder path',
   'settings.folderPathPlaceholder': '/home/me/Media',
   'settings.folderPathHint':
@@ -73,7 +76,7 @@ export default {
   'settings.traktKey': 'Trakt API key',
   'settings.tmdbKey': 'TMDB API key',
   'settings.keysHint':
-    'Trakt aliases and TMDB original titles feed the title list above the search field. Clear a field to turn that source off.',
+    'TMDB original titles feed the title list above the search field. Clear the field to turn the source off.',
   'settings.checkStatus': 'Check site availability',
   'settings.checkStatusHint':
     'Probe the visible sites when the list opens — a dot shows whether the host answers. Results are cached for 30 minutes.',
@@ -133,6 +136,44 @@ export default {
   'settings.tabPlayback': 'Playback',
   'settings.tabFiles': 'Local files',
   'settings.tabGeneral': 'General',
+  'settings.tabScrobble': 'Scrobble',
+  'settings.traktAccount': 'Trakt account',
+  'settings.traktNotConnected': 'Not connected — scrobbling cannot post anything yet.',
+  'settings.traktConnected': 'Connected as @{user}',
+  'settings.traktConnectedPlain': 'Connected to Trakt',
+  'settings.traktClientId': 'Trakt client ID',
+  'settings.traktClientIdHint':
+    'Each user connects with their own Trakt app: create one at app.trakt.tv/settings/apps/api/new, add the redirect URI https://app.trakt.tv/oauth/callback and paste its Client ID here. A Development app signs in only its owner and the people added to it, so a shared ID will not work for everyone.',
+  'settings.traktCreateApp': 'Create Trakt app',
+  'settings.traktConnect': 'Connect Trakt',
+  'settings.traktDisconnect': 'Disconnect',
+  'settings.traktOpenActivation': 'Open Trakt sign-in',
+  'settings.traktWaitingApproval':
+    'Approve access in the Trakt window — allow pop-ups if it did not open.',
+  'settings.traktFlowExpired': 'The sign-in window timed out — try again.',
+  'settings.traktPopupBlocked':
+    'The browser blocked the Trakt window — allow pop-ups and try again.',
+  'settings.traktFailed': 'Trakt did not answer: {error}',
+  'settings.traktClientMissing': 'Enter the Trakt client ID first',
+  'settings.traktConnectedToast': 'Trakt connected',
+  'settings.traktDisconnected': 'Trakt disconnected',
+  'settings.traktExpired': 'The Trakt session expired — connect again.',
+  'auth.traktConnecting': 'Connecting to Trakt…',
+  'auth.traktConnected': 'Connected — you can close this tab.',
+  'auth.traktNoOpener':
+    'The settings tab is gone — close this tab and press Connect again in the script window.',
+  'auth.traktNothing': 'This page is only used to finish the Trakt sign-in.',
+  'auth.traktFailed': 'Could not connect to Trakt: {error}',
+  'settings.playerHelper': 'Player helper',
+  'settings.playerHelperHint':
+    'Play hands the file to the wna:// handler — without it the button opens nothing. The handler is installed once on Linux: the guide has the command and the download links.',
+  'settings.playerHelperGuide': 'Player install guide',
+  'settings.scrobbleToggle': 'Scrobble playback',
+  'settings.scrobbleHint':
+    'While mpv plays, the player helper reports the position and this window posts start/stop to Trakt. Closing the window closes the session; the token never leaves the browser.',
+  'scrobble.progress': 'Scrobbling {percent}%',
+  'scrobble.progressPaused': 'Scrobbling {percent}% · paused',
+  'scrobble.headerHint': 'Closing the window stops scrobbling',
   'settings.libraryEmpty': 'No folder chosen yet',
   'settings.libraryChoose': 'Choose folder',
   'settings.libraryRescan': 'Rescan',
@@ -182,6 +223,10 @@ export default {
   'count.torrents.one': '{count} torrent',
   'count.torrents.other': '{count} torrents',
 
+  'sites.filter.lang': 'Language',
+  'sites.filter.section': 'Section',
+  'sites.filter.type': 'Type',
+  'sites.filter.open': 'Open',
   'sites.empty': 'Nothing matches — try clearing the filters',
   'sites.search': 'Search',
   'sites.home': 'Home',

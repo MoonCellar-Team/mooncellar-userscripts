@@ -20,7 +20,7 @@ dist/               built userscripts (not tracked in git)
 
 | Folder | Name in the manager | Install | What it does |
 |---|---|---|---|
-| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | [Install latest](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js) | Trakt Watch Now Alternative - Next: a button on a Trakt episode/movie card that searches Jackett, TorrServer or a site from the built-in directory; the repository contains legal sources only, the directory of streaming/DDL/torrent sites is pulled from fmhy.net at build time |
+| [`scripts/wna-next`](scripts/wna-next/README.md) | WNA-Next | [Install latest](https://github.com/MoonCellar-Team/mooncellar-userscripts/releases/latest/download/wna-next.user.js) | Trakt Watch Now Alternative - Next: a button on a Trakt episode/movie card that searches Jackett, TorrServer or a site from the built-in directory; the repository contains legal sources only, the directory of streaming/DDL/torrent sites is pulled from fmhy.net at build time; **Play** sends the file to mpv/VLC through a one-time system handler — [install guide](scripts/wna-next/docs/install-player.md) |
 
 ## Commands
 
