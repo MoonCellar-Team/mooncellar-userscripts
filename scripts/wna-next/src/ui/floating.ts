@@ -23,10 +23,19 @@ export function closeAllFloating(): void {
   for (const api of [...openLists]) api.close();
 }
 
+export interface FloatOptions {
+  /** Сколько списка наезжает на кнопку (у поля-селекта список прижат вплотную). */
+  overlap?: number;
+  /** Зазор между кнопкой и списком; у поповера он больше, чтобы панель читалась отдельно. */
+  gap?: number;
+  /** Минимальная ширина списка. */
+  minWidth?: number;
+}
+
 export function floatList(
   list: HTMLElement,
   button: HTMLElement,
-  { overlap = 0 }: { overlap?: number } = {}
+  { overlap = 0, gap = GAP, minWidth = MIN_WIDTH }: FloatOptions = {}
 ): FloatingApi {
   let closed = false;
 
@@ -34,17 +43,17 @@ export function floatList(
     if (closed) return;
 
     const rect = button.getBoundingClientRect();
-    const width = Math.max(MIN_WIDTH, Math.round(rect.width));
-    const below = window.innerHeight - rect.bottom - GAP - 8;
-    const above = rect.top - GAP - 8;
+    const width = Math.max(minWidth, Math.round(rect.width));
+    const below = window.innerHeight - rect.bottom - gap - 8;
+    const above = rect.top - gap - 8;
     const upwards = below < SPACE_FOR_BELOW && above > below;
 
     list.style.width = width + 'px';
     list.style.left = Math.round(Math.min(rect.left, window.innerWidth - width - 8)) + 'px';
     list.style.maxHeight = Math.max(SPACE_FOR_BELOW, Math.floor(upwards ? above : below)) + 'px';
     list.style.top = upwards
-      ? Math.round(rect.top - GAP - Math.min(list.scrollHeight || 0, above)) + 'px'
-      : Math.round(rect.bottom + GAP - overlap) + 'px';
+      ? Math.round(rect.top - gap - Math.min(list.scrollHeight || 0, above)) + 'px'
+      : Math.round(rect.bottom + gap - overlap) + 'px';
   };
 
   const close = (): void => {

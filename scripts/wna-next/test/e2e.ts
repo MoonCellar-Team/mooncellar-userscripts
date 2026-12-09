@@ -966,6 +966,26 @@ const server = createServer((request, response) => {
         option.click();
       };
 
+      // фильтр открывается поповером: отдельная карточка со всеми скруглёнными
+      // углами и зазором от чипа, а не продолжение поля-селекта
+      siteFilter('go').querySelector('.tjx-dd__button').click();
+      await wait(80);
+      const popoverList = document.querySelector('.tjx-dd__list[data-name="site-go"]');
+      const popoverChip = siteFilter('go').closest('.tjx-fsel');
+      const popoverBox = popoverList.getBoundingClientRect();
+      const chipBox = popoverChip.getBoundingClientRect();
+      const popoverStyle = getComputedStyle(popoverList);
+      sites.filterBar.popover = {
+        variant: popoverList.classList.contains('tjx-dd__list--popover'),
+        gap: Math.round(popoverBox.top - chipBox.bottom),
+        topRadius: popoverStyle.borderTopLeftRadius,
+        bottomRadius: popoverStyle.borderBottomLeftRadius,
+        accentBorder: popoverStyle.borderTopColor === 'rgb(105, 81, 238)',
+        chipHighlighted: getComputedStyle(popoverChip).backgroundColor
+      };
+      siteFilter('go').querySelector('.tjx-dd__button').click();
+      await wait(80);
+
       // новый фильтр «куда ведёт источник»: только главная и только с поиском
       await pickIn(siteFilter('go'), 'Home only');
       const goHome = {
@@ -1761,6 +1781,17 @@ if (!match || !match[1].trim()) {
       result.sites.filterBar.selects === 3 &&
       result.sites.filterBar.segmented,
     'панель фильтров не компактная: ' + JSON.stringify(result.sites.filterBar)
+  );
+  // меню чипа — поповер, а не продолжение поля: отдельная карточка с зазором
+  // и скруглением со всех сторон, без акцентной рамки поля-селекта
+  const popover = result.sites.filterBar.popover;
+  check(
+    popover &&
+      popover.variant &&
+      popover.gap >= 6 &&
+      popover.topRadius === popover.bottomRadius &&
+      !popover.accentBorder,
+    'меню фильтра не поповером: ' + JSON.stringify(popover)
   );
   check(result.sites.searchHidden, 'на Sites осталась кнопка поиска');
   check(

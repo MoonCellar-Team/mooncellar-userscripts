@@ -3395,6 +3395,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         ariaLabel: label,
         // список встаёт по краю лотка, а не по узкой кнопке внутри него
         anchor: wrap,
+        // фильтр — не поле формы: меню открывается отдельным поповером
+        variant: 'popover',
         value: filters[key],
         options: [
           { value: 'all', label: t('common.all') },

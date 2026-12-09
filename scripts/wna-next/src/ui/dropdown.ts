@@ -32,6 +32,12 @@ export interface DropdownConfig {
    * краю, а не по краю значения внутри.
    */
   anchor?: HTMLElement;
+  /**
+   * `field` — список продолжает поле-селект: прижат к кнопке, общая рамка.
+   * `popover` — отдельная карточка под чипом-триггером: зазор, все углы
+   * скруглены, своя тень и фон.
+   */
+  variant?: 'field' | 'popover';
 }
 
 export interface DropdownApi {
@@ -58,7 +64,8 @@ export function createDropdown({
   onChange,
   ariaLabel = '',
   name = '',
-  anchor
+  anchor,
+  variant = 'field'
 }: DropdownConfig = {}): DropdownApi {
   const element = document.createElement('div');
   element.className = 'tjx-dd';
@@ -82,6 +89,7 @@ export function createDropdown({
 
   const list = document.createElement('div');
   list.className = 'tjx-dd__list tjx-dd__list--portal';
+  if (variant === 'popover') list.classList.add('tjx-dd__list--popover');
   list.setAttribute('role', 'listbox');
   if (name) list.dataset.name = name;
   list.hidden = true;
@@ -122,10 +130,12 @@ export function createDropdown({
     element.classList.add('is-open');
     button.setAttribute('aria-expanded', 'true');
 
-    // список прижат к кнопке: зазор читается как «разрыв» между кнопкой и меню
-    // у лотка список — отдельная панель под ним, а не продолжение поля:
-    // 4 px зазора читаются как поповер, а не как «слиплось»
-    floating = floatList(list, anchor || button, { overlap: anchor ? 0 : 4 });
+    // поле-селект: список прижат к кнопке и читается её продолжением.
+    // поповер: отдельная карточка с зазором 8px, чтобы не слиплась с чипом
+    floating =
+      variant === 'popover'
+        ? floatList(list, anchor || button, { gap: 8, minWidth: 180 })
+        : floatList(list, anchor || button, { overlap: anchor ? 0 : 4 });
 
     const selected = list.querySelector<HTMLElement>('.tjx-dd__option.is-selected');
     if (selected) selected.focus({ preventScroll: true });

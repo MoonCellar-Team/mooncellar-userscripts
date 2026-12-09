@@ -1761,6 +1761,44 @@ select.tjx-input:hover {
   display: block;
 }
 
+/* Поповер: список отвязан от чипа-триггера и читается отдельной карточкой,
+ * как Box в UI-ките MoonCellar — панельный тон, blur, скругление со всех
+ * сторон и мягкая тень. Акцентная рамка поля-селекта здесь не нужна. */
+.tjx-dd__list--popover {
+  padding: 6px;
+  background: color-mix(in srgb, var(--wna-panel) 94%, transparent);
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-control);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 55%);
+  backdrop-filter: blur(6px);
+}
+
+.tjx-dd__list--popover .tjx-dd__option {
+  padding: 8px 10px;
+}
+
+/* в меню-поповере выбор — мягкая заливка акцентом, а не сплошная плашка:
+ * сплошной акцент читается как кнопка и перетягивает внимание с остальных */
+.tjx-dd__list--popover .tjx-dd__option.is-selected {
+  background: color-mix(in srgb, var(--wna-accent) 18%, transparent);
+}
+
+.tjx-dd__list--popover .tjx-dd__option.is-selected:hover {
+  background: color-mix(in srgb, var(--wna-accent) 26%, transparent);
+}
+
+/* нет поддержки blur — оставляем плотный тон, чтобы текст не просвечивал */
+@supports not (backdrop-filter: blur(1px)) {
+  .tjx-dd__list--popover {
+    background: var(--wna-panel);
+  }
+}
+
+/* открытый поповер: чип-триггер подсвечен и остаётся связанным с карточкой */
+.tjx-fsel:has(.tjx-dd.is-open) {
+  background: var(--wna-hover);
+}
+
 /* --- уведомление --- */
 
 .tj-toast {
