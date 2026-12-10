@@ -5,6 +5,7 @@ import type { QueryInfo } from '../src/types.ts';
 import {
   START_AT_PERCENT,
   WATCHED_PERCENT,
+  playerLabel,
   scrobblePayload,
   shouldFinish,
   shouldStart,
@@ -75,4 +76,19 @@ test('finish на конце файла и после 90 %', () => {
   assert.equal(shouldFinish({ path: '', position: 500, duration: 1000, paused: false }), false);
   assert.equal(shouldFinish({ path: '', position: 0, duration: 0, paused: false }), false);
   assert.ok(WATCHED_PERCENT >= 80);
+});
+
+test('playerLabel: серия подписана названием, сезоном и номером', () => {
+  const show = info({ kind: 'show', slug: 'mobland', season: 2, episode: 8 });
+  assert.equal(playerLabel(show, 'Mobland'), 'Mobland S02E08');
+  assert.equal(playerLabel(show, ''), 'The Matrix S02E08');
+  assert.equal(playerLabel(show), 'The Matrix S02E08');
+  // номер серии не задан — остаётся сезон
+  assert.equal(playerLabel(info({ kind: 'show', season: 2, episode: null }), 'Mobland'), 'Mobland S02');
+});
+
+test('playerLabel: у фильма и сериала без сезона — только название', () => {
+  assert.equal(playerLabel(info(), 'The Matrix'), 'The Matrix');
+  assert.equal(playerLabel(info({ kind: 'show', season: null, episode: null }), 'Mobland'), 'Mobland');
+  assert.equal(playerLabel(info({ title: '', kind: 'show', season: null }), '  '), '');
 });

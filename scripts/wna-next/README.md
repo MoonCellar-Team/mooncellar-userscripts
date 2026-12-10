@@ -94,7 +94,9 @@ looks while hovering the poster.
   filters by what you typed. ▶ opens the stream in mpv or VLC through the
   `wna://` handler (see Setup: it installs once; the player is chosen in the
   settings; the player
-  window shows the title from the search field — it goes into the `/stream`
+  window shows the title from the search field plus the season and episode
+  from the Trakt card — the same metadata the script sends when scrobbling, so
+  the window reads `Mobland S02E08`; it goes into the `/stream`
   address, which is encoded so the browser cannot break the link), "copy" puts
   the link into the clipboard, "↓" saves the file through the download manager
   (that is why the script asks for `GM_download`) and shows how much is already

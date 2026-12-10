@@ -36,6 +36,7 @@ import {
 } from '../core/trakt-auth.ts';
 import type { PendingAuth, TraktToken } from '../core/trakt-auth.ts';
 import {
+  playerLabel,
   readPlayerState,
   scrobblePayload,
   sendScrobble,
@@ -2831,9 +2832,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       remembered === null ? undefined : torrent.files.find((file) => file.id === remembered);
     let fileId = (rememberedFile ?? videoFile(torrent.files))?.id ?? 1;
     const link = (): string => playUrl(torrent.hash, fileId, state.torrserver);
-    // название из строки поиска становится заголовком окна плеера; пустое
-    // поле — заголовок торрента, чтобы окно не осталось безымянным
-    const playerTitle = (): string => input.value.trim() || torrent.title || torrent.name || '';
+    // название из строки поиска становится заголовком окна плеера; сезон и
+    // серия — из карточки, как в скроббле, чтобы в окне было видно, что играет.
+    // Пустое поле — название торрента, чтобы окно не осталось безымянным
+    const playerTitle = (): string =>
+      playerLabel(info, input.value.trim() || torrent.title || torrent.name);
 
     const play = document.createElement('button');
     play.type = 'button';

@@ -9,6 +9,7 @@
  * токен не попадает, а помощник без браузера ничего не умеет.
  */
 import type { QueryInfo } from '../types.ts';
+import { pad } from './query.ts';
 
 /** Порт локального помощника; страница и wna-scrobbler знают его одинаково. */
 export const HELPER_URL = 'http://127.0.0.1:47654/state';
@@ -45,6 +46,22 @@ export function scrobblePayload(info: QueryInfo, progress: number): ScrobblePayl
     episode: { season: info.season, number: info.episode },
     progress: value
   };
+}
+
+/**
+ * Подпись файла для окна плеера: те же данные, что уходят в скроббл, —
+ * название, сезон и номер серии. Имя из поля важнее названия карточки:
+ * пользователь мог переписать запрос на другое название. У фильма сезона
+ * нет, остаётся название.
+ */
+export function playerLabel(info: QueryInfo, name = ''): string {
+  const base = String(name || '').trim() || String(info.title || '').trim();
+  if (!base) return '';
+  if (info.kind !== 'show' || !info.season) return base;
+
+  return info.episode
+    ? `${base} S${pad(info.season)}E${pad(info.episode)}`
+    : `${base} S${pad(info.season)}`;
 }
 
 /** Процент просмотра; без длительности — 0. */
