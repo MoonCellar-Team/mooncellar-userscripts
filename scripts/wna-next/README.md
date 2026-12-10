@@ -96,8 +96,10 @@ looks while hovering the poster.
   settings; the player
   window shows the title from the search field plus the season and episode
   from the Trakt card — the same metadata the script sends when scrobbling, so
-  the window reads `Mobland S02E08`; it goes into the `/stream`
-  address, which is encoded so the browser cannot break the link), "copy" puts
+  the window reads `Mobland S02E08` instead of the stream address with its
+  `?link=…&index=…` query; the label goes both into the `/stream` address,
+  which is encoded so the browser cannot break the link, and into the `title`
+  parameter that the handler turns into the window title), "copy" puts
   the link into the clipboard, "↓" saves the file through the download manager
   (that is why the script asks for `GM_download`) and shows how much is already
   downloaded, "trash" removes the release from the server (a second click on

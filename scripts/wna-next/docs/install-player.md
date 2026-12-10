@@ -60,6 +60,12 @@ bash install-player.sh
 Re-running is safe: the files are overwritten, so this is also how you update
 the handler.
 
+Streams from TorrServer keep `?link=…&index=…` in the address, and a player
+would title its window with the whole address. The userscript therefore passes a
+`title` label, and the handler applies it: `--force-media-title` for mpv,
+`--meta-title` for VLC. An older handler ignores the parameter and shows the
+address with the query — re-run the install command to get the clean title.
+
 ## Configure
 
 In the userscript settings (gear ⚙):

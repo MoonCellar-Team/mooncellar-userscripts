@@ -221,12 +221,21 @@ export function saveFile(
 /**
  * Ссылка для обработчика схемы. `root` — имя выбранной в браузере папки:
  * абсолютный путь к ней браузер не знает, поэтому обработчик находит её сам,
- * а `target` тогда относителен папке.
+ * а `target` тогда относителен папке. `title` — подпись окна плеера: адреса
+ * TorrServer всегда идут с `?link=…&index=…`, и без неё плеер показывает
+ * заголовком весь запрос; старые обработчики параметр просто игнорируют.
  */
-export function launchUrl(player: string, target: string, root = '', bin = ''): string {
+export function launchUrl(
+  player: string,
+  target: string,
+  root = '',
+  bin = '',
+  title = ''
+): string {
   const kind = player === 'vlc' ? 'vlc' : 'mpv';
   const tail = (root ? '&root=' + encodeURIComponent(root) : '') +
-    (bin ? '&bin=' + encodeURIComponent(bin) : '');
+    (bin ? '&bin=' + encodeURIComponent(bin) : '') +
+    (title ? '&title=' + encodeURIComponent(title) : '');
   return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target) + tail;
 }
 

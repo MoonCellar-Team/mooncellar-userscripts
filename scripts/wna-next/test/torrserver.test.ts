@@ -314,6 +314,13 @@ test('launchUrl: ссылка обработчика wna:// с плеером и
     decodeURIComponent('wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2Fa.mkv'.split('target=')[1]),
     '/home/me/Films/a.mkv'
   );
+  // title — подпись окна плеера: у TorrServer адрес идёт с ?link=…&index=…,
+  // и без неё плеер показывает заголовком весь запрос целиком
+  assert.equal(
+    torr.launchUrl('mpv', 'http://h/stream/Mobland%20S02E08?link=abc&index=2', '', '', 'Mobland S02E08'),
+    'wna://open?player=mpv&target=http%3A%2F%2Fh%2Fstream%2FMobland%2520S02E08%3Flink%3Dabc%26index%3D2' +
+      '&title=Mobland%20S02E08'
+  );
 });
 
 test('parseTorrents: кэш, скорость и пиры работающего торрента', () => {

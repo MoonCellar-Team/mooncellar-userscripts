@@ -6,8 +6,12 @@
 #
 #     wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2FFilm.mkv
 #     wna://open?player=mpv&root=Films&target=2024%2FFilm.mkv
+#     wna://open?player=mpv&target=http%3A%2F%2F…&title=Mobland%20S02E11
 #
 # декодирует target и запускает выбранный плеер с этим путём или адресом.
+# `title` — необязательная подпись окна: адреса TorrServer идут с
+# `?link=…&index=…`, и без подписи плеер показывает заголовком весь запрос
+# (mpv — `--force-media-title`, VLC — `--meta-title`).
 # Для mpv открывается IPC-сокет, для VLC — локальный HTTP-интерфейс со
 # случайным паролем: рядом живёт wna-scrobbler, который отдаёт позицию
 # странице скрипта. Нет помощника — плеер запускается без него.
@@ -91,6 +95,7 @@ player=mpv
 target=
 root=
 bin=
+title=
 old_ifs=$IFS
 IFS='&'
 for pair in $query; do
@@ -102,6 +107,7 @@ for pair in $query; do
     target) target=$(decode "$value") ;;
     root) root=$(decode "$value") ;;
     bin) bin=$(decode "$value") ;;
+    title) title=$(decode "$value") ;;
   esac
 done
 IFS=$old_ifs
@@ -134,7 +140,11 @@ else
 fi
 
 if [ "${WNA_PLAYER_DRY:-0}" = 1 ]; then
-  printf '%s\n' "$bin -- $target"
+  if [ -n "$title" ]; then
+    printf '%s (%s) -- %s\n' "$bin" "$title" "$target"
+  else
+    printf '%s -- %s\n' "$bin" "$target"
+  fi
   exit 0
 fi
 
@@ -159,6 +169,9 @@ if [ "$player" = mpv ]; then
     ( setsid "$scrobbler" --socket "$socket" </dev/null >/dev/null 2>&1 & ) || true
   fi
 
+  if [ -n "$title" ]; then
+    exec "$bin" --input-ipc-server="$socket" --force-media-title="$title" -- "$target"
+  fi
   exec "$bin" --input-ipc-server="$socket" -- "$target"
 fi
 
@@ -186,7 +199,14 @@ if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
     WNA_VLC_PASSWORD="$password" \
     setsid "$scrobbler" </dev/null >/dev/null 2>&1 & ) || true
 
+  if [ -n "$title" ]; then
+    exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \
+      --http-password="$password" --meta-title "$title" "$target"
+  fi
   exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \
     --http-password="$password" "$target"
+fi
+if [ -n "$title" ]; then
+  exec "$bin" --meta-title "$title" "$target"
 fi
 exec "$bin" "$target"

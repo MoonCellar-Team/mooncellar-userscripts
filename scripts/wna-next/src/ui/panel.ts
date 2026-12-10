@@ -2848,7 +2848,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       playback.set(torrent.hash, { startedAt: Date.now(), active: false });
       paintPlay(play, true);
       const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
-      window.open(launchUrl(state.player, target, '', state.playerPath), '_self');
+      // title — чтобы в окне плеера не было `?link=…&index=…`: заголовком
+      // адрес становится целиком, а кнопка Play и так знает, что играет
+      window.open(launchUrl(state.player, target, '', state.playerPath, playerTitle()), '_self');
       startScrobbling();
     });
 

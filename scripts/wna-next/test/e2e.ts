@@ -2217,9 +2217,9 @@ if (!match || !match[1].trim()) {
     'в списке файлов только имена: ' + JSON.stringify(result.torrents.fileLabels)
   );
   // Play открывает /stream с названием из строки поиска и сезоном/серией из
-  // карточки — теми же, что уходят в скроббл: по ним mpv и VLC подписывают
-  // окно, у /play/{hash}/{id} виден только номер файла. Название кодируется
-  // дважды: playerUrl кодирует сегмент пути, launchUrl — адрес целиком
+  // карточки — теми же, что уходят в скроббл. Подпись едет дважды: в пути
+  // (playerUrl кодирует сегмент, launchUrl — адрес целиком) и отдельным
+  // параметром title, иначе плеер показал бы заголовком `?link=…&index=…`
   check(
     result.torrents.played ===
       'wna://open?player=vlc&target=' +
@@ -2227,7 +2227,9 @@ if (!match || !match[1].trim()) {
           'http://torr:9000/stream/' +
             encodeURIComponent('Mobland S02E08') +
             '?link=aaa111&index=2&play=1'
-        ),
+        ) +
+        '&title=' +
+        encodeURIComponent('Mobland S02E08'),
     'Play открыл: ' + result.torrents.played
   );
   check(
