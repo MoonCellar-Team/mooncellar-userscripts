@@ -129,7 +129,7 @@ export default {
   'files.playerEdit': 'Set the path to the player program in the settings',
   'status.libraryCopyFailed': 'Could not copy the path',
   'status.libraryDenied': 'The browser did not grant access to the folder',
-  'status.libraryUnsupported': 'This browser cannot read folders — use Chrome or Edge on desktop',
+  'status.libraryUnsupported': 'This browser cannot read folders — use a desktop browser',
   'settings.library': 'Local folder',
   'settings.tabSources': 'Sources',
   'settings.tabPlayback': 'Playback',
@@ -182,6 +182,8 @@ export default {
   'settings.libraryTruncated': 'the folder is large, the index was cut at 20000 files',
   'settings.librarySaved': 'Folder indexed',
   'settings.libraryForgotten': 'Folder forgotten',
+  'settings.libraryRescanHint':
+    'This browser reads a folder only when it is chosen: "Rescan" asks to pick it again',
 
   'count.showing': 'showing {shown} of {total} (by seeders)',
   'count.releases.one': '{count} release',

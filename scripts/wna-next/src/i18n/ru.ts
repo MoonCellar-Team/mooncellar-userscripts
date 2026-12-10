@@ -135,7 +135,7 @@ export default {
   'files.playerEdit': 'Путь к программе задаётся в настройках',
   'status.libraryCopyFailed': 'Не удалось скопировать путь',
   'status.libraryDenied': 'Браузер не дал доступ к папке',
-  'status.libraryUnsupported': 'Браузер не умеет читать папки — нужен Chrome или Edge на компьютере',
+  'status.libraryUnsupported': 'Этот браузер не умеет читать папки — нужен браузер на компьютере',
   'settings.library': 'Локальная папка',
   'settings.tabSources': 'Источники',
   'settings.tabPlayback': 'Воспроизведение',
@@ -188,6 +188,8 @@ export default {
   'settings.libraryTruncated': 'папка большая, индекс обрезан на 20000 файлах',
   'settings.librarySaved': 'Папка проиндексирована',
   'settings.libraryForgotten': 'Папка забыта',
+  'settings.libraryRescanHint':
+    'Этот браузер читает папку только при выборе: «Пересканировать» попросит выбрать её снова',
 
   'count.showing': 'показано {shown} из {total} (по сидам)',
   'count.releases.one': '{count} раздача',

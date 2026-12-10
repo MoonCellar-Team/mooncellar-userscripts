@@ -236,35 +236,52 @@ async function scanDir(
 
     const base = name.replace(/\.[^.]+$/, '');
     const own = await readNfo(dir, base + '.nfo');
-    const nfo = own || movieNfo;
-
-    const fromName = episodeFromName(name);
-    const season = nfo && nfo.season !== null ? nfo.season : fromName ? fromName.season : null;
-    const episode = nfo && nfo.episode !== null ? nfo.episode : fromName ? fromName.episode : null;
-
-    const isEpisode = season !== null && episode !== null;
-    const hasShowIds = Object.keys(showIds).length > 0;
-    const kind: LibraryFile['kind'] = isEpisode
-      ? 'episode'
-      : nfo && Object.keys(nfo.ids).length
-        ? 'movie'
-        : hasShowIds
-          ? 'episode'
-          : 'other';
-
-    const art = (own && own.art) || (movieNfo && movieNfo.art) || (showNfo && showNfo.art) || '';
-
-    out.push({
-      path,
-      name,
-      kind,
-      ids: nfo ? nfo.ids : {},
-      series: isEpisode || hasShowIds ? showIds : {},
-      season,
-      episode,
-      ...(art ? { art } : {})
-    });
+    out.push(
+      describeFile(path, name, own, movieNfo, showIds, showNfo ? showNfo.art : '')
+    );
   }
+}
+
+/**
+ * Строка индекса из имени файла и разобранных NFO: вид (фильм, серия или
+ * прочее), id, координаты серии и обложка. Общая часть двух проходов — по
+ * хэндлу папки и по выбранным файлам.
+ */
+function describeFile(
+  path: string,
+  name: string,
+  own: ParsedNfo | null,
+  movie: ParsedNfo | null,
+  showIds: Record<string, string>,
+  showArt: string
+): LibraryFile {
+  const nfo = own || movie;
+  const fromName = episodeFromName(name);
+  const season = nfo && nfo.season !== null ? nfo.season : fromName ? fromName.season : null;
+  const episode = nfo && nfo.episode !== null ? nfo.episode : fromName ? fromName.episode : null;
+
+  const isEpisode = season !== null && episode !== null;
+  const hasShowIds = Object.keys(showIds).length > 0;
+  const kind: LibraryFile['kind'] = isEpisode
+    ? 'episode'
+    : nfo && Object.keys(nfo.ids).length
+      ? 'movie'
+      : hasShowIds
+        ? 'episode'
+        : 'other';
+
+  const art = (own && own.art) || (movie && movie.art) || showArt || '';
+
+  return {
+    path,
+    name,
+    kind,
+    ids: nfo ? nfo.ids : {},
+    series: isEpisode || hasShowIds ? showIds : {},
+    season,
+    episode,
+    ...(art ? { art } : {})
+  };
 }
 
 async function scan(root: DirHandle, onStep?: (count: number) => void): Promise<LibraryIndex> {
@@ -470,13 +487,205 @@ export async function forgetLibrary(): Promise<void> {
 export async function pickLibraryFolder(
   onStep?: (count: number) => void
 ): Promise<LibraryIndex | null> {
-  if (!librarySupported()) return null;
+  if (!librarySupported()) {
+    if (!libraryAvailable()) return null;
+
+    const picked = await pickDirectory();
+    if (!picked) throw new DOMException('Folder selection was cancelled', 'AbortError');
+    const fallback = await indexFromSelection(pickedFiles(picked), onStep);
+    if (fallback) await saveIndex(fallback);
+    return fallback;
+  }
+
   const picker = (window as unknown as PickerWindow).showDirectoryPicker;
   const handle = await picker({ id: 'wna-next-library', mode: 'read' });
   const index = await scan(handle, onStep);
   await writeHandle(handle);
   await saveIndex(index);
   return index;
+}
+
+/* ---------- Браузеры без File System Access ---------- */
+
+/** Файл, выбранный полем `webkitdirectory`: путь от корня выбора. */
+export interface PickedFile {
+  path: string;
+  name: string;
+  text(): Promise<string>;
+}
+
+/**
+ * Можно ли выбрать папку вообще: пикер File System Access или обычное поле
+ * `<input webkitdirectory>`, которое умеют и Firefox с Safari.
+ */
+export function libraryAvailable(): boolean {
+  if (librarySupported()) return true;
+  if (typeof document === 'undefined') return false;
+  return 'webkitdirectory' in document.createElement('input');
+}
+
+function normalizePath(value: string): string {
+  return String(value || '')
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '');
+}
+
+function dirOf(path: string): string {
+  const cut = path.lastIndexOf('/');
+  return cut === -1 ? '' : path.slice(0, cut);
+}
+
+function depthOf(path: string): number {
+  return path ? path.split('/').length : 0;
+}
+
+async function readPicked(
+  files: Map<string, PickedFile>,
+  path: string
+): Promise<ParsedNfo | null> {
+  const file = files.get(path);
+  if (!file) return null;
+  try {
+    return parseNfo(await file.text());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Индекс из файлов, выбранных полем `webkitdirectory`: то же, что обход
+ * хэндла, но одним снимком. Пути включают имя выбранной папки — оно становится
+ * корнем, а ниже пути считаются от него, как в `scanDir`; NFO ищутся там же,
+ * где при обходе: рядом с файлом, `movie.nfo` в папке и `tvshow.nfo` выше.
+ */
+export async function indexFromSelection(
+  picked: PickedFile[],
+  onStep?: (count: number) => void
+): Promise<LibraryIndex | null> {
+  const entries: PickedFile[] = [];
+  for (const file of picked) {
+    const path = normalizePath(file.path || file.name);
+    if (path) entries.push({ ...file, path });
+  }
+  if (!entries.length) return null;
+
+  const root = entries[0].path.split('/')[0] || '';
+  const files = new Map<string, PickedFile>();
+  for (const entry of entries) {
+    const parts = entry.path.split('/');
+    if (root && parts[0] === root) parts.shift();
+    const path = parts.join('/');
+    if (path && !files.has(path)) files.set(path, { ...entry, path });
+  }
+
+  const dirs = new Set<string>(['']);
+  for (const path of files.keys()) {
+    const segments = path.split('/');
+    segments.pop();
+    let dir = '';
+    for (const segment of segments) {
+      dir = dir ? dir + '/' + segment : segment;
+      dirs.add(dir);
+    }
+  }
+
+  const state = { truncated: false };
+  const reachable = new Set<string>(['']);
+  const showIds = new Map<string, Record<string, string>>();
+  const showArt = new Map<string, string>();
+  const movieNfo = new Map<string, ParsedNfo | null>();
+
+  const rootShow = await readPicked(files, 'tvshow.nfo');
+  showIds.set('', rootShow && Object.keys(rootShow.ids).length ? rootShow.ids : {});
+  showArt.set('', rootShow ? rootShow.art : '');
+  movieNfo.set('', await readPicked(files, 'movie.nfo'));
+
+  const ordered = [...dirs].sort(
+    (left, right) => depthOf(left) - depthOf(right) || left.localeCompare(right)
+  );
+  for (const dir of ordered) {
+    if (!dir) continue;
+
+    const name = dir.slice(dir.lastIndexOf('/') + 1);
+    const parent = dirOf(dir);
+    const depth = depthOf(dir);
+    const skipped = SKIP_DIR.test(name);
+
+    if (!reachable.has(parent) || depth > MAX_DEPTH || skipped) {
+      if (depth > MAX_DEPTH && !skipped && reachable.has(parent)) state.truncated = true;
+      continue;
+    }
+
+    reachable.add(dir);
+    const show = await readPicked(files, dir + '/tvshow.nfo');
+    showIds.set(dir, show && Object.keys(show.ids).length ? show.ids : showIds.get(parent) || {});
+    showArt.set(dir, show ? show.art : '');
+    movieNfo.set(dir, await readPicked(files, dir + '/movie.nfo'));
+  }
+
+  const out: LibraryFile[] = [];
+  const sorted = [...files].sort(([left], [right]) => left.localeCompare(right));
+  for (const [path, file] of sorted) {
+    if (!isVideoFile(file.name)) continue;
+    if (out.length >= MAX_FILES) {
+      state.truncated = true;
+      break;
+    }
+
+    const dir = dirOf(path);
+    if (!reachable.has(dir)) continue;
+
+    const own = await readPicked(files, path.replace(/\.[^.]+$/, '') + '.nfo');
+    out.push(
+      describeFile(
+        path,
+        file.name,
+        own,
+        movieNfo.get(dir) || null,
+        showIds.get(dir) || {},
+        showArt.get(dir) || ''
+      )
+    );
+  }
+
+  if (onStep) onStep(out.length);
+  return { root, scannedAt: Date.now(), files: out, truncated: state.truncated };
+}
+
+/** Диалог выбора папки обычным полем: промис ждёт `change` или `cancel`. */
+function pickDirectory(): Promise<File[] | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.setAttribute('webkitdirectory', '');
+    input.setAttribute('directory', '');
+    input.style.display = 'none';
+
+    let settled = false;
+    const finish = (files: File[] | null): void => {
+      if (settled) return;
+      settled = true;
+      input.remove();
+      resolve(files);
+    };
+
+    input.addEventListener('change', () => finish(input.files ? [...input.files] : []), {
+      once: true
+    });
+    input.addEventListener('cancel', () => finish(null), { once: true });
+
+    document.body.appendChild(input);
+    input.click();
+  });
+}
+
+function pickedFiles(files: File[]): PickedFile[] {
+  return files.map((file) => ({
+    path: (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name,
+    name: file.name,
+    text: () => file.text()
+  }));
 }
 
 /**
@@ -525,9 +734,12 @@ export async function refreshLibrary(
   return index;
 }
 
-/** Есть ли уже сохранённая папка (хэндл в IndexedDB). */
+/**
+ * Есть ли уже сохранённая папка: хэндл File System Access или хотя бы снимок
+ * индекса — во втором случае «Пересканировать» просит выбрать папку заново.
+ */
 export async function hasLibraryFolder(): Promise<boolean> {
-  return (await readHandle()) !== null;
+  return (await readHandle()) !== null || (await loadLibrary()) !== null;
 }
 
 /**

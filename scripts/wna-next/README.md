@@ -139,8 +139,9 @@ looks while hovering the poster.
   name (release noise like `1080p` or `x265` ignored; an episode still needs the
   same season and episode number). The index is a snapshot in
   IndexedDB: rescan after adding files, and pick the folder again on another
-  origin. Chrome or Edge on desktop is required — other browsers cannot read
-  folders.
+  origin. Chrome or Edge keeps the folder handle, so "Rescan" works without a
+  dialog; Firefox and Safari read the folder through `<input webkitdirectory>`
+  and ask to choose it again on every rescan.
 - **FMHY online directory.** At build time the script parses
   [fmhy.net/video](https://fmhy.net/video) and adds sites from the Streaming,
   Specialty, Download and Torrent sections. There is no separate `FMHY` language:

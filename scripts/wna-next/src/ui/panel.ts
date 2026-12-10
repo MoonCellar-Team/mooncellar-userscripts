@@ -57,6 +57,7 @@ import {
   forgetLibrary,
   hasLibraryFolder,
   playerTarget,
+  libraryAvailable,
   librarySupported,
   loadLibrary,
   matchLibrary,
@@ -1378,7 +1379,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     box.className = 'tjx-files';
     body.appendChild(box);
 
-    if (!librarySupported()) {
+    if (!libraryAvailable()) {
       const hint = document.createElement('p');
       hint.className = 'tjx-hint';
       hint.textContent = t('status.libraryUnsupported');
@@ -1474,6 +1475,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     status.className = 'tjx-hint';
     status.textContent = t('settings.libraryEmpty');
 
+    // без File System Access снимок обновляется только новым выбором папки
+    const rescanHint = document.createElement('p');
+    rescanHint.className = 'tjx-hint';
+    rescanHint.textContent = t('settings.libraryRescanHint');
+    rescanHint.hidden = librarySupported();
+
     const folderPath = document.createElement('input');
     folderPath.className = 'tjx-input';
     folderPath.type = 'text';
@@ -1565,7 +1572,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     };
 
     const runScan = (pick: boolean): void => {
-      if (!librarySupported()) {
+      if (!libraryAvailable()) {
         toast(t('status.libraryUnsupported'));
         return;
       }
@@ -1573,7 +1580,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       busy(t('settings.libraryScanning'), true);
       status.textContent = t('settings.libraryScanning', { n: 0 });
 
-      const start = pick ? pickLibraryFolder : rescanLibrary;
+      // без File System Access папку каждый раз выбирают полем заново
+      const start = pick || !librarySupported() ? pickLibraryFolder : rescanLibrary;
       void start((count: number) => {
         status.textContent = t('settings.libraryScanning', { n: count });
       })
@@ -1620,6 +1628,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     wrap.append(
       caption,
       status,
+      rescanHint,
       actions,
       group(folderCaption, folderPath, folderHint),
       group(playerCaption, playerPath, playerPathHint, playerPathNote)

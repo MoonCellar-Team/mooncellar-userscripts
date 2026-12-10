@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 
 import {
   episodeFromName,
+  indexFromSelection,
   isVideoFile,
   matchLibrary,
   parseNfo,
   playerTarget,
   refreshLibrary
 } from '../src/core/library.ts';
-import type { LibraryIndex } from '../src/core/library.ts';
+import type { LibraryIndex, PickedFile } from '../src/core/library.ts';
 
 function index(files: LibraryIndex['files']): LibraryIndex {
   return { root: 'library', scannedAt: 0, files, truncated: false };
@@ -284,4 +285,88 @@ test('playerTarget: префикс и относительный путь, об�
 test('playerTarget: без префикса или файла — пустая строка', () => {
   assert.equal(playerTarget('', 'Show/ep.mkv'), '');
   assert.equal(playerTarget('/home/me/Films', ''), '');
+});
+
+/* ---------- выбор папки полем webkitdirectory (Firefox, Safari) ---------- */
+
+function picked(path: string, content = ''): PickedFile {
+  return { path, name: path.split('/').pop() || path, text: async () => content };
+}
+
+test('выбор папки: имя папки — корень, пути от него, id из NFO', async () => {
+  const lib = await indexFromSelection([
+    picked('Films/Dune (2021)/Dune.2021.mkv'),
+    picked(
+      'Films/Dune (2021)/Dune.2021.nfo',
+      '<movie><uniqueid type="tmdb">438631</uniqueid><fanart><thumb>https://img/dune.jpg</thumb></fanart></movie>'
+    )
+  ]);
+
+  assert.equal(lib?.root, 'Films');
+  assert.equal(lib?.files.length, 1);
+  assert.equal(lib?.files[0].path, 'Dune (2021)/Dune.2021.mkv');
+  assert.equal(lib?.files[0].kind, 'movie');
+  assert.deepEqual(lib?.files[0].ids, { tmdb: '438631' });
+  assert.equal(lib?.files[0].art, 'https://img/dune.jpg');
+  assert.equal(matchLibrary(lib!, { ids: { tmdb: '438631' }, kind: 'movie' }).length, 1);
+});
+
+test('выбор папки: tvshow.nfo отдаёт id сериала сериям ниже', async () => {
+  const lib = await indexFromSelection([
+    picked('TV/The Show/tvshow.nfo', '<tvshow><uniqueid type="tmdb">1399</uniqueid></tvshow>'),
+    picked('TV/The Show/Season 02/The.Show.S02E08.mkv'),
+    picked('TV/The Show/Season 02/The.Show.S02E09.mkv')
+  ]);
+
+  const episode = lib?.files.find((file) => file.name === 'The.Show.S02E08.mkv');
+  assert.equal(episode?.kind, 'episode');
+  assert.equal(episode?.season, 2);
+  assert.equal(episode?.episode, 8);
+  assert.deepEqual(episode?.series, { tmdb: '1399' });
+  assert.equal(
+    matchLibrary(lib!, { ids: { tmdb: '1399' }, kind: 'show', season: 2, episode: 8 }).length,
+    1
+  );
+});
+
+test('выбор папки: movie.nfo в корне относится к файлам рядом', async () => {
+  const lib = await indexFromSelection([
+    picked('Movies/movie.nfo', '<movie><tmdbid>603</tmdbid></movie>'),
+    picked('Movies/The.Matrix.1999.mkv')
+  ]);
+
+  assert.equal(lib?.files.length, 1);
+  assert.equal(lib?.files[0].kind, 'movie');
+  assert.deepEqual(lib?.files[0].ids, { tmdb: '603' });
+});
+
+test('выбор папки: скрытые папки и node_modules не попадают в индекс', async () => {
+  const lib = await indexFromSelection([
+    picked('Library/.hidden/Secret.mkv'),
+    picked('Library/node_modules/pkg/Mod.mkv'),
+    picked('Library/Film/Film.mkv')
+  ]);
+
+  assert.deepEqual(
+    lib?.files.map((file) => file.path),
+    ['Film/Film.mkv']
+  );
+});
+
+test('выбор папки: глубже восьми папок индекс обрезан', async () => {
+  const deep = Array.from({ length: 9 }, (_, depth) => 'd' + depth).join('/');
+  const lib = await indexFromSelection([
+    picked(`Lib/${deep}/Deep.mkv`),
+    picked('Lib/Shallow.mkv')
+  ]);
+
+  assert.equal(lib?.truncated, true);
+  assert.deepEqual(
+    lib?.files.map((file) => file.path),
+    ['Shallow.mkv']
+  );
+});
+
+test('выбор папки: пустой список файлов — индекса нет', async () => {
+  assert.equal(await indexFromSelection([]), null);
 });
