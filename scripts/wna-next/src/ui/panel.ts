@@ -52,7 +52,14 @@ import type { FloatingApi } from './floating.ts';
 import { composeQuery, normalizeTitle } from '../core/query.ts';
 import { loadAlias, saveAlias } from '../core/alias.ts';
 import { loadTorrentFile, saveTorrentFile } from '../core/torrent-file.ts';
-import { loadAlternatives, clearAliasCache, mergeTitles, pickCatalogTitle } from '../core/aliases.ts';
+import {
+  loadAlternatives,
+  clearAliasCache,
+  mergeTitles,
+  pickCatalogTitle,
+  titleKey,
+  uniqueTitles
+} from '../core/aliases.ts';
 import { loadIds } from '../core/aliases.ts';
 import {
   forgetLibrary,
@@ -254,7 +261,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '        <span class="tjx-opts-label">' + t('alias.title') + '</span>',
     '        <div class="tjx-alias-holder"></div>',
     '      </label>',
-    '      <div class="tjx-opts-row">',
+    '      <div class="tjx-opts-row tjx-opts-jackett">',
     '        <span class="tjx-opts-label">' + t('alias.absolute') + '</span>',
     '        <button class="tj-toggle tjx-absolute-toggle" type="button" role="switch"' +
       ' aria-checked="false" aria-label="' + t('alias.absolute') + '"' +
@@ -264,7 +271,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
     '        </button>',
     '      </div>',
-    '      <div class="tjx-opts-row">',
+    '      <div class="tjx-opts-row tjx-opts-jackett">',
     '        <span class="tjx-opts-label">' + t('opts.noEpisode') + '</span>',
     '        <button class="tj-toggle tjx-scope-season" type="button" role="switch"' +
       ' aria-checked="false" aria-label="' + t('opts.noEpisode') + '">',
@@ -273,7 +280,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
     '        </button>',
     '      </div>',
-    '      <div class="tjx-opts-row">',
+    '      <div class="tjx-opts-row tjx-opts-jackett">',
     '        <span class="tjx-opts-label">' + t('opts.noSeason') + '</span>',
     '        <button class="tj-toggle tjx-scope-title" type="button" role="switch"' +
       ' aria-checked="false" aria-label="' + t('opts.noSeason') + '">',
@@ -282,11 +289,11 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
     '        </button>',
     '      </div>',
-    '      <label class="tjx-opts-row tjx-opts-col">',
+    '      <label class="tjx-opts-row tjx-opts-col tjx-opts-jackett">',
     '        <span class="tjx-opts-label">' + t('opts.order') + '</span>',
     '        <div class="tjx-order-holder"></div>',
     '      </label>',
-    '      <button class="tjx-btn tjx-normalize" type="button" aria-pressed="false">' +
+    '      <button class="tjx-btn tjx-normalize tjx-opts-jackett" type="button" aria-pressed="false">' +
       t('opts.normalize') + '</button>',
     '    </div>',
     '  </div>',
@@ -351,6 +358,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       queryTouched = true;
       saveAlias(viewId, next);
       rebuild();
+      // TorrServer фильтрует список по полю запроса: выбранное название
+      // применяем сразу, а не ждём нажатия на лупу
+      if (tab === 'torrserver') render();
     }
   });
 
@@ -452,11 +462,17 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   let titles: string[] = [info.title];
 
   const fillAliases = (next: string[], keep: string): void => {
+    // одно название приходит из памяти, карточки и каталога: в списке оно стоит
+    // один раз, иначе дропдаун отмечает выбранными все копии
+    titles = uniqueTitles(next);
     // своё название (введённое или сохранённое) остаётся в списке даже без каталога
-    titles = keep && !next.includes(keep) ? [keep, ...next] : next;
+    const key = titleKey(keep);
+    if (keep && !titles.some((title) => titleKey(title) === key)) titles = [keep, ...titles];
+
     aliasSelect.setOptions(titles.map((title) => ({ value: title, label: title })));
     aliasSelect.setDisabled(titles.length < 2);
-    aliasSelect.setValue(titles.includes(keep) ? keep : titles[0] || info.title);
+    const active = titles.find((title) => titleKey(title) === key);
+    aliasSelect.setValue(active || titles[0] || info.title);
   };
 
   const currentAlias = (): string => aliasSelect.getValue() || info.title;
@@ -619,15 +635,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   };
 
   /**
-   * Копирование и настройки нужны Jackett и Sites, в TorrServer — только
-   * поиск; на Sites кнопка поиска не нужна — ссылки сайтов совпадают с полем.
+   * Копирование нужно Jackett и Sites, настройки (выбор названия) — везде, кроме
+   * «Локальных файлов»: на TorrServer запрос — тоже название, и подобрать его
+   * там нужно так же, как в Jackett. На Sites кнопка поиска не нужна — ссылки
+   * сайтов совпадают с полем.
    */
   const applyChrome = (): void => {
-    const tools = tab !== 'torrserver' && tab !== 'files';
-    copyButton.classList.toggle('tjx-hidden', !tools);
-    optsButton.classList.toggle('tjx-hidden', !tools);
+    const copyTools = tab !== 'torrserver' && tab !== 'files';
+    const searchSettings = tab !== 'files';
+    copyButton.classList.toggle('tjx-hidden', !copyTools);
+    optsButton.classList.toggle('tjx-hidden', !searchSettings);
     searchButton.classList.toggle('tjx-hidden', tab === 'sites' || tab === 'files');
-    if (!tools) closeOpts();
+    if (!searchSettings) closeOpts();
   };
 
   const toggleOpts = (): void => {
@@ -803,8 +822,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       const next = button.dataset.tab as Tab;
       if (tab === next) return;
 
-      // правка названия на TorrServer/Sites — новый alias карточки
-      if (tab !== 'jackett') adoptAlias(input.value);
+      // правка названия на TorrServer/Sites — новый alias карточки. В Jackett и
+      // настройках в поле лежит полный запрос (с сезоном и серией), и сохранять
+      // его как название нельзя: серия попадёт в заголовок и в поиск каталога
+      if (tab === 'torrserver' || tab === 'sites') adoptAlias(input.value);
 
       // «только название», включённое нами на Sites, не должно менять запрос Jackett
       if (tab === 'sites' && autoTitleScope) {

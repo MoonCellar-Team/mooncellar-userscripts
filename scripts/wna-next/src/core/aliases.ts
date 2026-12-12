@@ -22,7 +22,7 @@
  * Ключ каталога Trakt вшит в сборку — поля для него нет.
  */
 import { state } from './settings.ts';
-import { fromSlug, normalizeTitle } from './query.ts';
+import { fromSlug, normalizeTitle, stripEpisodeMark } from './query.ts';
 import type { Kind } from '../types.ts';
 
 const TRAKT_API = 'https://api.trakt.tv';
@@ -149,6 +149,35 @@ const normalize = (title: string | null | undefined): string =>
     .trim();
 
 /**
+ * Ключ сравнения названий: без номера серии, учёта регистра и лишних пробелов.
+ * Одно и то же название приходит из памяти, карточки и каталога в разном виде.
+ */
+export function titleKey(title: string | undefined | null): string {
+  return normalize(stripEpisodeMark(String(title || '').replace(/\s+/g, ' ')));
+}
+
+/**
+ * Названия без повторов: одинаковые строки и варианты, отличающиеся только
+ * регистром, пробелами или дописанным номером серии, остаются одной строкой.
+ */
+export function uniqueTitles(titles: (string | undefined | null)[]): string[] {
+  const seen = new Set<string>();
+  const list: string[] = [];
+
+  for (const raw of titles || []) {
+    const title = stripEpisodeMark(String(raw || '').replace(/\s+/g, ' ').trim());
+    const key = titleKey(title);
+
+    if (!title || seen.has(key)) continue;
+
+    seen.add(key);
+    list.push(title);
+  }
+
+  return list;
+}
+
+/**
  * Дополняет основной заголовок альтернативными: без пустых, повторов и самого
  * основного названия (без учёта регистра и лишних пробелов).
  */
@@ -156,14 +185,12 @@ export function mergeTitles(
   main: string,
   ...groups: (string | undefined | null)[][]
 ): string[] {
-  const seen = new Set([normalize(main)]);
+  const seen = new Set([titleKey(main)]);
   const titles: string[] = [];
 
   for (const group of groups) {
     for (const raw of group || []) {
-      const title = String(raw || '')
-        .replace(/\s+/g, ' ')
-        .trim();
+      const title = stripEpisodeMark(String(raw || '').replace(/\s+/g, ' ').trim());
       const key = normalize(title);
 
       if (!title || key.length < 2 || seen.has(key)) continue;
@@ -185,9 +212,7 @@ export function mergeTitles(
  * тот же slug или те же слова; локализованный заголовок карточки не трогаем.
  */
 export function pickCatalogTitle(current: string, catalog: string, slug = ''): string {
-  const title = String(catalog || '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const title = stripEpisodeMark(String(catalog || '').replace(/\s+/g, ' ').trim());
 
   if (!title) return '';
 
@@ -302,7 +327,11 @@ export function clearAliasCache(): void {
  */
 export function tmdbSearchUrl(info: AliasInfo): string {
   const type = info.kind === 'movie' ? 'movie' : 'tv';
-  const params = new URLSearchParams({ query: info.title, api_key: state.tmdbKey });
+  // серия — не часть названия: «Show S01E10» в поиске TMDB не находит шоу
+  const params = new URLSearchParams({
+    query: stripEpisodeMark(info.title),
+    api_key: state.tmdbKey
+  });
 
   if (info.year) params.set('year', String(info.year));
 

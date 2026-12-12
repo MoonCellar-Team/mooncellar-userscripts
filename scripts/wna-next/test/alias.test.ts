@@ -39,6 +39,19 @@ test('битый JSON не ломает память названий', async ()
   assert.equal(again.loadAlias('show:mobland'), '');
 });
 
+test('серия из сохранённого названия снимается на записи и на чтении', () => {
+  saveAlias('show:vermilion', '  The Vermilion Mask S01E10  ');
+  assert.equal(loadAlias('show:vermilion'), 'The Vermilion Mask');
+  assert.deepEqual(
+    JSON.parse(localStorage.getItem('wna-next:aliases') as string)['show:vermilion'],
+    'The Vermilion Mask'
+  );
+
+  // старое значение, сохранённое прежней версией, чинится при чтении
+  localStorage.setItem('wna-next:aliases', JSON.stringify({ 'show:old': 'Show S01E10' }));
+  assert.equal(loadAlias('show:old'), 'Show');
+});
+
 test('старые названия вытесняются, когда записей слишком много', async () => {
   const fresh = await import(/* @vite-ignore */ '../src/core/alias.ts' + '?v=3' as string);
   for (let index = 0; index < 305; index += 1) fresh.saveAlias('show:' + index, 'Title ' + index);

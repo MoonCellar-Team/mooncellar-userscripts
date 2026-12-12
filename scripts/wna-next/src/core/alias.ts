@@ -6,6 +6,8 @@
  * Правка названия — решение человека, поэтому не сбрасываем её никогда;
  * ограничиваем только число записей, чтобы хранилище не росло бесконечно.
  */
+import { stripEpisodeMark } from './query.ts';
+
 const ALIAS_KEY = 'wna-next:aliases';
 
 // сколько названий помним; старые вытесняются первыми (порядок вставки)
@@ -29,12 +31,13 @@ function readStore(): AliasStore {
 /** Сохранённое название для карточки; пустая строка — названия не запоминали. */
 export function loadAlias(viewId: string): string {
   const value = readStore()[viewId];
-  return typeof value === 'string' ? value.trim() : '';
+  // старое значение могло сохранить запрос с серией («Show S01E10») — чиним на чтении
+  return typeof value === 'string' ? stripEpisodeMark(value) : '';
 }
 
 /** Запоминает название для карточки; пустое значение не записывает. */
 export function saveAlias(viewId: string, value: string): void {
-  const title = String(value || '').trim();
+  const title = stripEpisodeMark(String(value || ''));
   if (!title) return;
 
   const store = readStore();

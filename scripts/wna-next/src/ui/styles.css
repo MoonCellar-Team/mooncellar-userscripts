@@ -476,6 +476,12 @@ a:hover > .tj-btn,
   color: var(--wna-text);
 }
 
+/* на TorrServer в настройках только выбор названия: серии, порядок и
+   нормализация относятся к запросу Jackett, там их нет смысла показывать */
+.tjx-block[data-tab='torrserver'] .tjx-opts-jackett {
+  display: none;
+}
+
 
 .tjx-opts .tjx-order {
   width: 100%;

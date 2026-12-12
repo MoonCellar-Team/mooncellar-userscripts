@@ -5,9 +5,34 @@ import {
   absoluteEpisode,
   mergeTitles,
   pickCatalogTitle,
+  titleKey,
   tmdbSearchId,
-  tmdbSearchUrl
+  tmdbSearchUrl,
+  uniqueTitles
 } from '../src/core/aliases.ts';
+
+test('uniqueTitles: сохранённое название и заголовок карточки не дают двух строк', () => {
+  assert.deepEqual(uniqueTitles(['The Vermilion Mask', 'The Vermilion Mask']), ['The Vermilion Mask']);
+  assert.deepEqual(
+    uniqueTitles(['The Vermilion Mask', ' the  vermilion mask ', 'The Vermilion Mask S01E10']),
+    ['The Vermilion Mask']
+  );
+});
+
+test('uniqueTitles: разные названия остаются, порядок сохраняется', () => {
+  assert.deepEqual(uniqueTitles(['Mobland', 'Мобилэнд', 'MOBLAND']), ['Mobland', 'Мобилэнд']);
+  assert.deepEqual(uniqueTitles(['', '  ', 'Dune']), ['Dune']);
+});
+
+test('titleKey: серия, регистр и пробелы не влияют на сравнение', () => {
+  assert.equal(titleKey('The Vermilion Mask S01E10'), titleKey(' the vermilion  mask '));
+  assert.notEqual(titleKey('The Matrix'), titleKey('The Matrix Reloaded'));
+});
+
+test('mergeTitles: серия в основном названии не оставляет его в списке', () => {
+  assert.deepEqual(mergeTitles('Mobland S02E08', ['Mobland', 'Mobland City']), ['Mobland City']);
+});
+
 
 test('mergeTitles: без дублей, пустых и основного названия', () => {
   assert.deepEqual(
@@ -18,6 +43,25 @@ test('mergeTitles: без дублей, пустых и основного на�
 
 test('mergeTitles: регистр и лишние пробелы не дают повторов', () => {
   assert.deepEqual(mergeTitles('The Matrix', ['THE MATRIX', 'Матрица']), ['Матрица']);
+});
+
+test('mergeTitles: номер серии не попадает в варианты названия', () => {
+  assert.deepEqual(mergeTitles('The Vermilion Mask', ['The Vermilion Mask S01E10']), []);
+  assert.deepEqual(mergeTitles('Mobland', ['Mobland City S02E08']), ['Mobland City']);
+});
+
+test('pickCatalogTitle: серия из названия каталога снимается', () => {
+  assert.equal(
+    pickCatalogTitle('The Vermilion Mask', 'The Vermilion Mask S01E10', 'the-vermilion-mask'),
+    'The Vermilion Mask'
+  );
+});
+
+test('tmdbSearchUrl: серия в названии не уходит в поиск', () => {
+  const url = new URL(
+    tmdbSearchUrl({ kind: 'show', title: 'The Vermilion Mask S01E10', slug: 'the-vermilion-mask' })
+  );
+  assert.equal(url.searchParams.get('query'), 'The Vermilion Mask');
 });
 
 test('pickCatalogTitle: чинит название, собранное из slug', () => {

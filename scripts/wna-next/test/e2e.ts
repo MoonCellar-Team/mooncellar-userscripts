@@ -982,8 +982,10 @@ const server = createServer((request, response) => {
         await wait(50);
       };
 
+      const aliasOptions = ddOptions(aliasSelect).map((node) => node.dataset.value);
       const alias = {
-        options: ddOptions(aliasSelect).map((node) => node.dataset.value),
+        options: aliasOptions,
+        unique: new Set(aliasOptions).size === aliasOptions.length,
         hidden: absoluteToggle.closest('.tjx-opts-row').classList.contains('tjx-hidden'),
         role: absoluteToggle && absoluteToggle.getAttribute('role'),
         checkedBefore: absoluteToggle && absoluteToggle.getAttribute('aria-checked')
@@ -1002,6 +1004,14 @@ const server = createServer((request, response) => {
       await pick('Mobland');
       absoluteToggle.click();
       alias.checkedReset = absoluteToggle.getAttribute('aria-checked');
+
+      // из настроек в поле остаётся полный запрос: выход на вкладку Jackett не
+      // должен запоминать его названием карточки (серия в заголовке — баг)
+      document.querySelector('.tjx-gear').click();
+      await wait(120);
+      document.querySelector('.tjx-tab[data-tab="jackett"]').click();
+      await wait(300);
+      alias.afterSettings = localStorage.getItem('wna-next:aliases') || '';
 
       // «без номера серии» / «только название» / нормализация
       const scopes = {};
@@ -1517,6 +1527,47 @@ const server = createServer((request, response) => {
       document.querySelector('.tjx-search-btn').click();
       await wait(700);
       torrents.alias = localStorage.getItem('wna-next:aliases') || '';
+
+      // на TorrServer выбор названия тоже доступен: настройки поиска открываются,
+      // но в них только название — остальное относится к запросу Jackett
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(150);
+      const torrentOpts = document.querySelector('.tjx-opts');
+      torrents.optsShown = [...torrentOpts.querySelectorAll('.tjx-opts-row, .tjx-normalize')]
+        .filter((node) => getComputedStyle(node).display !== 'none')
+        .map((node) => {
+          const label = node.querySelector('.tjx-opts-label');
+          return label ? label.textContent.trim() : 'normalize';
+        });
+      // список названий рисуется по клику на дропдаун, а выбор названия сразу
+      // применяет его к полю и перерисовывает вкладку
+      const openAliasList = async () => {
+        document.querySelector('.tjx-alias-select .tjx-dd__button').click();
+        await wait(150);
+      };
+      const pickAlias = async (value) => {
+        [...document.querySelectorAll('.tjx-dd__list[data-name="alias"] .tjx-dd__option')]
+          .find((node) => node.dataset.value === value)
+          ?.click();
+        await wait(700);
+      };
+      await openAliasList();
+      const aliasValues = [
+        ...document.querySelectorAll('.tjx-dd__list[data-name="alias"] .tjx-dd__option')
+      ].map((node) => node.dataset.value);
+      torrents.aliasOptions = aliasValues;
+      // в заглушке торрентов есть только «Mobland …» и «Dune 2021»: любое
+      // другое название обязано отфильтровать список до пустого
+      torrents.aliasPicked = aliasValues.find((value) => value !== 'Mobland' && value !== 'Dune') || '';
+      await pickAlias(torrents.aliasPicked);
+      torrents.aliasApplied = document.querySelector('.tjx-query').value;
+      torrents.aliasRows = document.querySelectorAll('.tjx-torrent').length;
+      // возвращаем основной вариант: дальше идут действия над торрентом
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(150);
+      await openAliasList();
+      await pickAlias('Mobland');
+      torrents.aliasBack = document.querySelectorAll('.tjx-torrent').length;
 
       // удаление из TorrServer: первый клик только просит подтверждение
       const removeBtn = document.querySelector('.tjx-act-remove');
@@ -2083,9 +2134,14 @@ if (!match || !match[1].trim()) {
     result.alias.options.join('|') === 'Mobland|Mobland Original|Mobland City|Mobland Town',
     'альтернативные названия: ' + result.alias.options.join('|')
   );
+  check(result.alias.unique, 'в списке названий повторы: ' + result.alias.options.join('|'));
   check(!result.alias.hidden, 'тугл абсолютной нумерации скрыт у эпизода');
   check(result.alias.afterSelect === 'Mobland Town S02E08', 'выбор названия — ' + result.alias.afterSelect);
   check(result.alias.afterAbsolute === 'Mobland Town 18', 'абсолютный номер — ' + result.alias.afterAbsolute);
+  check(
+    /"show:mobland":"Mobland"/.test(result.alias.afterSettings),
+    'запрос с серией запомнился названием: ' + result.alias.afterSettings
+  );
   check(result.opts.open && result.opts.expanded === 'true', 'настройки поиска не открылись');
   check(result.scopes.season === 'Mobland S02', 'без номера серии — ' + result.scopes.season);
   check(result.scopes.title === 'Mobland', 'только название — ' + result.scopes.title);
@@ -2159,8 +2215,32 @@ if (!match || !match[1].trim()) {
   check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
   check(result.torrents.rows === 1, 'торрентов в списке: ' + result.torrents.rows);
   check(result.torrents.bar === 'Mobland', 'в поле TorrServer только название: ' + result.torrents.bar);
-  check(!result.torrents.chrome.copy && !result.torrents.chrome.opts,
-    'в TorrServer лишние кнопки поля');
+  check(!result.torrents.chrome.copy, 'в TorrServer лишняя кнопка копирования');
+  check(result.torrents.chrome.opts, 'в TorrServer нет кнопки настроек поиска');
+  check(
+    result.torrents.optsShown.join('|') === 'Title',
+    'на TorrServer в настройках не только название: ' + result.torrents.optsShown.join('|')
+  );
+  check(
+    result.torrents.aliasOptions.length > 1,
+    'на TorrServer в настройках одно название: ' + JSON.stringify(result.torrents.aliasOptions)
+  );
+  check(
+    new Set(result.torrents.aliasOptions).size === result.torrents.aliasOptions.length,
+    'на TorrServer в списке названий повторы: ' + JSON.stringify(result.torrents.aliasOptions)
+  );
+  check(
+    result.torrents.aliasPicked &&
+      result.torrents.aliasApplied === result.torrents.aliasPicked &&
+      result.torrents.aliasRows === 0,
+    'выбор названия на TorrServer не применился: ' +
+      JSON.stringify({
+        picked: result.torrents.aliasPicked,
+        q: result.torrents.aliasApplied,
+        rows: result.torrents.aliasRows
+      })
+  );
+  check(result.torrents.aliasBack === 1, 'список не вернулся после смены названия: ' + result.torrents.aliasBack);
   check(
     result.torrents.found.rows === 1 && result.torrents.found.title === 'Dune 2021',
     'поиск по названию не отфильтровал: ' + JSON.stringify(result.torrents.found)

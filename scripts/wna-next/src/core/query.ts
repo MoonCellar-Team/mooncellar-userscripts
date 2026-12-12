@@ -78,7 +78,32 @@ export function fromSlug(slug: string): { title: string; year: string } {
     words.push(part.charAt(0).toUpperCase() + part.slice(1));
   }
 
-  return { title: words.join(' '), year };
+  return { title: stripEpisodeMark(words.join(' ')), year };
+}
+
+/**
+ * Хвостовой номер серии в названии: «The Vermilion Mask S01E10»,
+ * «Show S1 · E10», «Show (1x10)». Серия живёт отдельным полем запроса
+ * (composeQuery), а название общее для всех серий — иначе в запрос уходят
+ * «S01E10» дважды, а каталог ищет шоу по несуществующему названию.
+ */
+const RE_TITLE_MARK = /\s*[(\[]?\s*\bS\d{1,2}\s*[·•.,:;\-–—]?\s*E\d{1,3}\b\s*[)\]]?\s*$/i;
+const RE_TITLE_ALT_MARK = /\s*[(\[]?\s*\b\d{1,2}\s*x\s*\d{1,3}\b\s*[)\]]?\s*$/;
+
+/** Убирает дописанный к названию номер серии, сколько бы раз его ни повторили. */
+export function stripEpisodeMark(raw: string | null | undefined): string {
+  let title = String(raw || '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  for (;;) {
+    const next = title
+      .replace(RE_TITLE_MARK, '')
+      .replace(RE_TITLE_ALT_MARK, '')
+      .trim();
+    if (next === title || !next) return next;
+    title = next;
+  }
 }
 
 /** Первая пара кавычек в тексте: «"Название"», ««Название»», «„Название”», «「Название」». */
@@ -128,6 +153,8 @@ export function cleanTitle(raw: string | null | undefined): string {
     .trim();
 
   title = stripPosterAlt(title);
+  // номер серии, дописанный к названию, — не часть названия
+  title = stripEpisodeMark(title);
 
   if (/[…]+$/.test(title) || /\.\.\.$/.test(title)) {
     title = title.replace(/[…]+$|\.\.\.$/, '').trim();
@@ -214,7 +241,7 @@ export function composeQuery({
   absolute,
   scope = 'full'
 }: ComposeInput): string {
-  const name = String(title || '').trim();
+  const name = stripEpisodeMark(String(title || '').trim());
   if (!name) return '';
 
   if (kind === 'movie') return year ? `${name} ${year}` : name;

@@ -91,7 +91,10 @@ looks while hovering the poster.
   them) without another request.
 - **TorrServer tab.** The search field holds only the title (it is editable): the
   list shows torrents that contain every word of the title, and the search button
-  filters by what you typed. ▶ opens the stream in mpv or VLC through the
+  filters by what you typed. The search settings button next to it opens the same
+  title list as on Jackett: a title picked there filters the list at once. Season,
+  episode, absolute numbering, order and normalization are not shown there — they
+  belong to the Jackett query. ▶ opens the stream in mpv or VLC through the
   `wna://` handler (see Setup: it installs once; the player is chosen in the
   settings; the player
   window shows the title from the search field plus the season and episode

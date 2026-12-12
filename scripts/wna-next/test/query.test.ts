@@ -9,7 +9,8 @@ import {
   composeQuery,
   episodeFromText,
   fromSlug,
-  normalizeTitle
+  normalizeTitle,
+  stripEpisodeMark
 } from '../src/core/query.ts';
 
 test('fromSlug разбирает слаг с годом', () => {
@@ -53,6 +54,36 @@ test('подпись постера из alt не попадает в назва
 
   // год добавляет composeQuery, а не alt
   assert.equal(buildQuery('/movies/street-fighter-2026', '"Street Fighter" poster')!.q, 'Street Fighter 2026');
+});
+
+test('номер серии в названии не остаётся и не дублируется', () => {
+  // Trakt отдаёт заголовок вместе с номером серии: «Show S01E10»
+  assert.equal(cleanTitle('The Vermilion Mask S01E10'), 'The Vermilion Mask');
+  assert.equal(cleanTitle('The Vermilion Mask S01E10 S01E10'), 'The Vermilion Mask');
+  assert.equal(cleanTitle('Show (1x10)'), 'Show');
+  assert.equal(cleanTitle('Show S1 · E10'), 'Show');
+  // само название без серии не трогаем
+  assert.equal(cleanTitle('S.W.A.T.'), 'S.W.A.T.');
+  assert.equal(cleanTitle('Vermilion'), 'Vermilion');
+  assert.equal(stripEpisodeMark('Show S02E08'), 'Show');
+  assert.equal(fromSlug('the-vermilion-mask-s01e10').title, 'The Vermilion Mask');
+
+  // серия уже в запросе — composeQuery не добавляет вторую
+  assert.equal(
+    composeQuery({ title: 'The Vermilion Mask S01E10', kind: 'show', season: 1, episode: 10 }),
+    'The Vermilion Mask S01E10'
+  );
+
+  // заголовок страницы с серией всё равно даёт чистое название
+  assert.deepEqual(buildQuery('/shows/the-vermilion-mask/seasons/1/episodes/10', 'The Vermilion Mask S01E10'), {
+    title: 'The Vermilion Mask',
+    slug: 'the-vermilion-mask',
+    kind: 'show',
+    season: 1,
+    episode: 10,
+    year: undefined,
+    q: 'The Vermilion Mask S01E10'
+  });
 });
 
 test('эпизод сериала: название + SxxExx', () => {
