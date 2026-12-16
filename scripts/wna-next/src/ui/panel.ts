@@ -36,14 +36,13 @@ import {
 } from '../core/trakt-auth.ts';
 import type { PendingAuth, TraktToken } from '../core/trakt-auth.ts';
 import {
+  createScrobbleManager,
+  createScrobbleSessionId,
   playerLabel,
-  readPlayerState,
-  scrobblePayload,
-  sendScrobble,
-  shouldFinish,
-  shouldStart,
-  watchPercent
+  scrobbleTargetKey
 } from '../core/scrobble.ts';
+import type { ScrobbleAuth } from '../core/scrobble.ts';
+import { createWatchedRefresher } from '../core/trakt-refresh.ts';
 import { t, tp, availableLangs, getLang, setLang } from '../i18n/index.ts';
 import { closeAllDropdowns, createDropdown } from './dropdown.ts';
 import type { DropdownApi } from './dropdown.ts';
@@ -178,15 +177,58 @@ export function isPanelOpen(): boolean {
 /** Уборка за конкретным окном: снимается при закрытии панели. */
 let panelDispose: (() => void) | null = null;
 
-/** Остановка наблюдения за плеером: живёт, пока открыто окно. */
-let scrobbleStop: (() => void) | null = null;
+/** Перерисовка полосы скробблинга в открытом окне, если оно сейчас показано. */
+let syncActiveScrobbleBar: (() => void) | null = null;
 
-export function closePanel(): void {
+/** Обновление статуса «просмотрено» на странице Trakt после скробблинга. */
+const watchedRefresher = createWatchedRefresher();
+
+/** Токен скробблинга; обновляет протухший и молчит, если не подключено. */
+async function scrobbleAuth(): Promise<ScrobbleAuth | null> {
+  const clientId = state.scrobbleClientId.trim();
+  let token = loadToken();
+  if (!clientId || !token) return null;
+
+  if (token.expiresAt > 0 && token.expiresAt - Date.now() < 90_000) {
+    const next = await refreshToken(clientId, token);
+    if (!next) {
+      clearToken();
+      toast(t('settings.traktExpired'));
+      return null;
+    }
+    saveToken(next);
+    token = next;
+  }
+
+  return { clientId, access: token.access };
+}
+
+/**
+ * Менеджер одновременных сеансов скробблинга: живёт на уровне вкладки, поэтому
+ * закрытие модального окна или запуск второго плеера не обрывает первый сеанс.
+ */
+const scrobbleManager = createScrobbleManager({
+  getAuth: scrobbleAuth,
+  onChange: () => syncActiveScrobbleBar?.(),
+  onWatched: (watchedInfo) => {
+    watchedRefresher.markWatched(watchedInfo.kind);
+    if (!isPanelOpen() && scrobbleManager.activeCount() === 0) {
+      void watchedRefresher.flush({ canReload: true });
+    }
+  }
+});
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    void scrobbleManager.stopAll();
+  });
+}
+
+function teardownPanel(): void {
   closeAllDropdowns();
   stopTorrentTimer();
 
-  scrobbleStop?.();
-  scrobbleStop = null;
+  syncActiveScrobbleBar = null;
 
   panelDispose?.();
   panelDispose = null;
@@ -198,8 +240,26 @@ export function closePanel(): void {
   escHandler = null;
 }
 
+export function closePanel(): void {
+  teardownPanel();
+
+  if (scrobbleManager.activeCount() > 0) {
+    // плеер мог закрыться секунду назад до очередного тика опроса — проверяем сразу
+    void scrobbleManager.probeAll().then(() => {
+      if (!isPanelOpen() && scrobbleManager.activeCount() === 0) {
+        void watchedRefresher.flush({ canReload: true });
+      }
+    });
+    return;
+  }
+
+  if (watchedRefresher.hasPending()) {
+    void watchedRefresher.flush({ canReload: true });
+  }
+}
+
 export function openPanel(info: QueryInfo, initialTab?: Tab): void {
-  closePanel();
+  teardownPanel();
 
   const shell = document.createElement('div');
   shell.id = PANEL_ID;
@@ -327,22 +387,39 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   scrobbleHint.textContent = t('scrobble.headerHint');
   scrobbleBar.title = t('scrobble.headerHint');
 
-  const setScrobbleBar = (percent: number | null, paused = false): void => {
-    if (percent === null) {
+  const syncScrobbleBar = (): void => {
+    const { active, total } = scrobbleManager.pickFor(info);
+    if (!active) {
       scrobbleBar.hidden = true;
       scrobbleFill.style.width = '0%';
       scrobbleTrack.setAttribute('aria-valuenow', '0');
+      scrobbleHint.textContent = t('scrobble.headerHint');
+      scrobbleBar.title = t('scrobble.headerHint');
       return;
     }
-    const value = Math.min(100, Math.max(0, Math.round(percent)));
-    scrobbleBar.hidden = false;
-    scrobbleText.textContent = paused
+
+    const value = Math.min(100, Math.max(0, Math.round(active.percent)));
+    const progress = active.paused
       ? t('scrobble.progressPaused', { percent: String(value) })
       : t('scrobble.progress', { percent: String(value) });
+    const currentKey = scrobbleTargetKey(info);
+    const showLabel = active.label && active.key !== currentKey;
+    const hint =
+      total > 1
+        ? tp('scrobble.sessions', total) + ' · ' + t('scrobble.headerHint')
+        : t('scrobble.headerHint');
+
+    scrobbleBar.hidden = false;
+    scrobbleText.textContent = showLabel ? active.label + ' · ' + progress : progress;
+    scrobbleHint.textContent = hint;
+    scrobbleBar.title = hint;
     scrobbleFill.style.width = value + '%';
     scrobbleTrack.setAttribute('aria-valuenow', String(value));
     scrobbleTrack.setAttribute('aria-valuetext', scrobbleText.textContent);
   };
+
+  syncActiveScrobbleBar = syncScrobbleBar;
+  syncScrobbleBar();
 
   let queryTouched = false;
 
@@ -1237,143 +1314,22 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   function playFile(file: LibraryFile): void {
     const target = state.folderPath ? playerTarget(state.folderPath, file.path) : '';
     const root = target ? '' : libraryIndex ? libraryIndex.root : '';
-    window.open(launchUrl(state.player, target || file.path, root, state.playerPath), '_self');
-    startScrobbling();
-  }
-
-  /** Токен скробблинга; обновляет протухший и молчит, если не подключено. */
-  async function scrobbleAuth(): Promise<{ clientId: string; access: string } | null> {
-    const clientId = state.scrobbleClientId.trim();
-    let token = loadToken();
-    if (!clientId || !token) return null;
-
-    if (token.expiresAt > 0 && token.expiresAt - Date.now() < 90_000) {
-      const next = await refreshToken(clientId, token);
-      if (!next) {
-        clearToken();
-        toast(t('settings.traktExpired'));
-        return null;
-      }
-      saveToken(next);
-      token = next;
-    }
-
-    return { clientId, access: token.access };
+    const sessionId = createScrobbleSessionId();
+    window.open(
+      launchUrl(state.player, target || file.path, root, state.playerPath, '', sessionId),
+      '_self'
+    );
+    startScrobbling(sessionId, playerLabel(info, file.name));
   }
 
   /**
-   * Скробблинг варианта 2: помощник wna-scrobbler отдаёт состояние mpv, окно
-   * опрашивает его, пока открыто, и само шлёт start/stop в Trakt — токен
-   * остаётся в браузере. Пока окно закрыто, скробблинга нет.
+   * Регистрирует новый независимый сеанс скробблинга в менеджере вкладки:
+   * помощник wna-scrobbler отдаёт состояние конкретного плеера по `?session=`,
+   * а запросы в Trakt идут из браузера без обрыва остальных сеансов.
    */
-  function startScrobbling(): void {
-    scrobbleStop?.();
-    scrobbleStop = null;
+  function startScrobbling(sessionId: string, label = ''): void {
     if (!state.scrobbleEnabled) return;
-
-    const payloadOf = (progress: number) => scrobblePayload(info, progress);
-    if (!payloadOf(1)) return;
-    setScrobbleBar(null);
-
-    let stopped = false;
-    let started = false;
-    let lastPercent = 0;
-    let lastPaused = false;
-    let misses = 0;
-    let timer: number | null = null;
-
-    const finish = async (auth: { clientId: string; access: string }): Promise<void> => {
-      stopped = true;
-      if (timer !== null) window.clearTimeout(timer);
-      scrobbleStop = null;
-      setScrobbleBar(null);
-      if (!started || lastPercent <= 0) return;
-
-      const body = payloadOf(lastPercent);
-      if (body) await sendScrobble(auth.clientId, auth.access, 'stop', body);
-    };
-
-    const tick = async (): Promise<void> => {
-      if (stopped) return;
-
-      const auth = await scrobbleAuth();
-      if (!auth) {
-        stopped = true;
-        scrobbleStop = null;
-        setScrobbleBar(null);
-        return;
-      }
-
-      const ps = await readPlayerState();
-      if (!ps) {
-        misses += 1;
-        // mpv закрыт — помощник исчез вместе с ним; сеанс закрываем по
-        // последней известной позиции
-        if (started && misses >= 2) {
-          await finish(auth);
-          return;
-        }
-        if (misses >= 5) {
-          stopped = true;
-          scrobbleStop = null;
-          setScrobbleBar(null);
-          return;
-        }
-        timer = window.setTimeout(() => void tick(), 5000);
-        return;
-      }
-
-      misses = 0;
-      if (ps.duration <= 0) {
-        timer = window.setTimeout(() => void tick(), 5000);
-        return;
-      }
-
-      const percent = watchPercent(ps.position, ps.duration);
-      if (percent > lastPercent) lastPercent = percent;
-
-      if (!started && shouldStart(ps)) {
-        const body = payloadOf(percent);
-        if (body) started = await sendScrobble(auth.clientId, auth.access, 'start', body);
-      }
-
-      // пауза и продолжение — тоже события Trakt: stop оставляет недосмотр
-      if (started && ps.paused !== lastPaused) {
-        const body = payloadOf(percent);
-        if (body) {
-          await sendScrobble(auth.clientId, auth.access, ps.paused ? 'pause' : 'start', body);
-        }
-        lastPaused = ps.paused;
-      }
-
-      if (started) setScrobbleBar(percent, ps.paused);
-
-      if (started && shouldFinish(ps)) {
-        await finish(auth);
-        return;
-      }
-
-      timer = window.setTimeout(() => void tick(), 5000);
-    };
-
-    scrobbleStop = (): void => {
-      stopped = true;
-      if (timer !== null) window.clearTimeout(timer);
-      scrobbleStop = null;
-      setScrobbleBar(null);
-      if (!started) return;
-
-      // панель закрывают раньше плеера: закрываем сеанс сами
-      if (lastPercent > 0) {
-        void scrobbleAuth().then((auth) => {
-          if (!auth) return;
-          const body = payloadOf(lastPercent);
-          if (body) void sendScrobble(auth.clientId, auth.access, 'stop', body);
-        });
-      }
-    };
-
-    timer = window.setTimeout(() => void tick(), 3000);
+    scrobbleManager.start(sessionId, info, label);
   }
 
   /** «Пересканировать» во вкладке «Файлы»: разрешение берётся из этого клика. */
@@ -2163,7 +2119,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     scrobbleToggle.addEventListener('click', () => {
       setScrobbleEnabled(!state.scrobbleEnabled);
       paintScrobbleToggle();
-      if (!state.scrobbleEnabled) scrobbleStop?.();
+      if (!state.scrobbleEnabled) void scrobbleManager.stopAll();
     });
 
     const scrobbleHint = document.createElement('p');
@@ -2868,11 +2824,16 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       if (play.disabled) return;
       playback.set(torrent.hash, { startedAt: Date.now(), active: false });
       paintPlay(play, true);
-      const target = playerUrl(torrent.hash, fileId, playerTitle(), state.torrserver);
+      const label = playerTitle();
+      const sessionId = createScrobbleSessionId();
+      const target = playerUrl(torrent.hash, fileId, label, state.torrserver);
       // title — чтобы в окне плеера не было `?link=…&index=…`: заголовком
       // адрес становится целиком, а кнопка Play и так знает, что играет
-      window.open(launchUrl(state.player, target, '', state.playerPath, playerTitle()), '_self');
-      startScrobbling();
+      window.open(
+        launchUrl(state.player, target, '', state.playerPath, label, sessionId),
+        '_self'
+      );
+      startScrobbling(sessionId, label);
     });
 
     const copy = document.createElement('button');

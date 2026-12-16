@@ -6,15 +6,17 @@
 #
 #     wna://open?player=mpv&target=%2Fhome%2Fme%2FFilms%2FFilm.mkv
 #     wna://open?player=mpv&root=Films&target=2024%2FFilm.mkv
-#     wna://open?player=mpv&target=http%3A%2F%2F…&title=Mobland%20S02E11
+#     wna://open?player=mpv&target=http%3A%2F%2F…&title=Mobland%20S02E11&session=s1
 #
 # декодирует target и запускает выбранный плеер с этим путём или адресом.
 # `title` — необязательная подпись окна: адреса TorrServer идут с
 # `?link=…&index=…`, и без подписи плеер показывает заголовком весь запрос
 # (mpv — `--force-media-title`, VLC — `--meta-title`).
-# Для mpv открывается IPC-сокет, для VLC — локальный HTTP-интерфейс со
-# случайным паролем: рядом живёт wna-scrobbler, который отдаёт позицию
-# странице скрипта. Нет помощника — плеер запускается без него.
+# `session` — необязательный идентификатор сеанса скробблинга: для каждого
+# запуска mpv открывается отдельный IPC-сокет, а wna-scrobbler держит
+# несколько одновременных сеансов и отдаёт их по `?session=…`.
+# Для VLC открывается локальный HTTP-интерфейс со случайным паролем и портом.
+# Нет помощника — плеер запускается без него.
 # Если задан `root` — это имя выбранной в браузере папки, а `target` — путь
 # внутри неё: абсолютный путь к папке браузер не сообщает, поэтому обработчик
 # сам ищет её в обычных местах (`~`, `~/Videos`, `/mnt/*`, `/media/*` …).
@@ -96,6 +98,7 @@ target=
 root=
 bin=
 title=
+session=
 old_ifs=$IFS
 IFS='&'
 for pair in $query; do
@@ -108,9 +111,14 @@ for pair in $query; do
     root) root=$(decode "$value") ;;
     bin) bin=$(decode "$value") ;;
     title) title=$(decode "$value") ;;
+    session) session=$(decode "$value") ;;
   esac
 done
 IFS=$old_ifs
+
+# Безопасный идентификатор для имени IPC-сокета и ключа сеанса в wna-scrobbler
+session=$(printf '%s' "$session" | tr -cd 'A-Za-z0-9_-' | cut -c1-64)
+[ -n "$session" ] || session="p$$-$RANDOM"
 
 [ -n "$target" ] || fail 'в ссылке нет target'
 
@@ -162,11 +170,11 @@ if [ -z "$scrobbler" ] && [ -x "$HOME/.local/bin/wna-scrobbler" ]; then
 fi
 
 if [ "$player" = mpv ]; then
-  socket=${XDG_RUNTIME_DIR:-/tmp}/wna-player-ipc.sock
+  socket=${XDG_RUNTIME_DIR:-/tmp}/wna-player-ipc-${session}.sock
   rm -f "$socket" 2>/dev/null || true
 
   if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
-    ( setsid "$scrobbler" --socket "$socket" </dev/null >/dev/null 2>&1 & ) || true
+    ( setsid "$scrobbler" --socket "$socket" --session "$session" </dev/null >/dev/null 2>&1 & ) || true
   fi
 
   if [ -n "$title" ]; then
@@ -180,8 +188,8 @@ fi
 # живёт только в памяти процесса, наружу и в лог не пишется.
 pick_port() {
   local i port
-  for i in 1 2 3 4 5; do
-    port=$(( 18080 + RANDOM % 900 ))
+  for i in $(seq 1 20); do
+    port=$(( 18080 + RANDOM % 1000 ))
     if ! (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
       printf '%s' "$port"
       return 0
@@ -197,7 +205,7 @@ if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
 
   ( WNA_VLC_URL="http://127.0.0.1:$port/requests/status.json" \
     WNA_VLC_PASSWORD="$password" \
-    setsid "$scrobbler" </dev/null >/dev/null 2>&1 & ) || true
+    setsid "$scrobbler" --session "$session" </dev/null >/dev/null 2>&1 & ) || true
 
   if [ -n "$title" ]; then
     exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \

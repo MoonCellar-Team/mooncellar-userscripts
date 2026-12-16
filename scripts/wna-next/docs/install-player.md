@@ -66,6 +66,12 @@ would title its window with the whole address. The userscript therefore passes a
 `--meta-title` for VLC. An older handler ignores the parameter and shows the
 address with the query — re-run the install command to get the clean title.
 
+Each Play click also passes a unique `session` id so multiple mpv or VLC windows
+can run and scrobble at the same time: `wna-player` opens a dedicated mpv IPC
+socket per session, and `wna-scrobbler` multiplexes all active players over the
+single local HTTP port `127.0.0.1:47654` via a `0600` Unix control socket.
+Re-run the installer to upgrade from an older single-session helper.
+
 ## Configure
 
 In the userscript settings (gear ⚙):

@@ -188,10 +188,12 @@ looks while hovering the poster.
   Client ID cannot serve every user. The window opens Trakt's consent popup,
   keeps the tokens in `wna-next:traktToken`, and the note about the player
   handler links to [the install guide](docs/install-player.md). While the
-  window stays open, Play also scrobbles: the player helper reports the
-  position of mpv or VLC and the window posts start/stop to Trakt (`Scrobble
-  playback` toggle). Close the window, or close the player, and the session
-  closes; the token never leaves the browser.
+  browser tab stays open, Play also scrobbles: the player helper reports the
+  position of one or more concurrent mpv/VLC windows and the tab posts
+  start/pause/stop to Trakt (`Scrobble playback` toggle). Closing the modal
+  panel does not stop running players; when a player finishes and marks an item
+  watched, the Trakt page refreshes its watched status once the panel is closed
+  and no other player is active. The token never leaves the browser.
 
 ## Look and feel
 

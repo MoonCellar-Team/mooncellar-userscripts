@@ -224,18 +224,23 @@ export function saveFile(
  * а `target` тогда относителен папке. `title` — подпись окна плеера: адреса
  * TorrServer всегда идут с `?link=…&index=…`, и без неё плеер показывает
  * заголовком весь запрос; старые обработчики параметр просто игнорируют.
+ * `session` — идентификатор сеанса скробблинга: с ним обработчик открывает
+ * отдельный IPC-сокет mpv и регистрирует сеанс в wna-scrobbler, чтобы
+ * несколько плееров могли работать одновременно.
  */
 export function launchUrl(
   player: string,
   target: string,
   root = '',
   bin = '',
-  title = ''
+  title = '',
+  session = ''
 ): string {
   const kind = player === 'vlc' ? 'vlc' : 'mpv';
   const tail = (root ? '&root=' + encodeURIComponent(root) : '') +
     (bin ? '&bin=' + encodeURIComponent(bin) : '') +
-    (title ? '&title=' + encodeURIComponent(title) : '');
+    (title ? '&title=' + encodeURIComponent(title) : '') +
+    (session ? '&session=' + encodeURIComponent(session) : '');
   return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target) + tail;
 }
 

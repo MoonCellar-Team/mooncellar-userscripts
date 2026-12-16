@@ -1,12 +1,16 @@
 /**
- * Скробблинг Trakt: читает позицию плеера у локального помощника и шлёт
- * `start`/`stop` в аккаунт пользователя.
+ * Скробблинг Trakt: читает позицию плееров у локального помощника и шлёт
+ * `start`/`pause`/`stop` в аккаунт пользователя.
  *
- * Плеер запускает обработчик `wna://` (tools/wna-player): он добавляет mpv
- * IPC-сокет и поднимает `wna-scrobbler`, который отдаёт состояние на
- * `http://127.0.0.1:47654/state`. Токен остаётся в браузере — помощник только
- * сообщает позицию, запросы в Trakt идут отсюда. Поэтому в argv, логи и файлы
- * токен не попадает, а помощник без браузера ничего не умеет.
+ * Плеер запускает обработчик `wna://` (tools/wna-player): для каждого запуска
+ * он открывает отдельный IPC-сокет mpv (или HTTP-порт VLC) и регистрирует
+ * сеанс в `wna-scrobbler` с идентификатором `session`, который отдаёт
+ * состояние на `http://127.0.0.1:47654/state?session=<id>`. Токен остаётся в
+ * браузере — помощник только сообщает позицию, запросы в Trakt идут отсюда.
+ *
+ * Несколько плееров могут работать одновременно (в одной или разных вкладках):
+ * менеджер держит независимые сеансы в `Map` и не обрывает предыдущий при
+ * новом запуске или закрытии модального окна скрипта.
  */
 import type { QueryInfo } from '../types.ts';
 import { pad } from './query.ts';
@@ -23,6 +27,8 @@ export interface PlayerState {
   position: number;
   duration: number;
   paused: boolean;
+  /** false — плеер закрылся, помощник ещё отдаёт финальную позицию. */
+  alive?: boolean;
 }
 
 export interface ScrobblePayload {
@@ -30,6 +36,55 @@ export interface ScrobblePayload {
   movie?: { ids: { slug: string } };
   show?: { ids: { slug: string } };
   episode?: { season: number; number: number };
+}
+
+export interface ScrobbleAuth {
+  clientId: string;
+  access: string;
+}
+
+export interface ScrobbleResult {
+  ok: boolean;
+  /** true — Trakt зафиксировал просмотр (`stop` с action=scrobble или >= 80%). */
+  watched: boolean;
+}
+
+export interface ScrobbleSnapshot {
+  id: string;
+  key: string;
+  label: string;
+  kind: 'movie' | 'show';
+  percent: number;
+  paused: boolean;
+  started: boolean;
+}
+
+/** Безопасный идентификатор сеанса для `wna://` и имени IPC-сокета mpv. */
+export function createScrobbleSessionId(): string {
+  const time = Date.now().toString(36);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) hex += bytes[i].toString(16).padStart(2, '0');
+    return `s_${time}_${hex}`;
+  }
+  return `s_${time}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Адрес состояния конкретного сеанса; без session — обратная совместимость. */
+export function scrobbleStateUrl(session = ''): string {
+  const clean = String(session || '').trim();
+  return clean ? `${HELPER_URL}?session=${encodeURIComponent(clean)}` : HELPER_URL;
+}
+
+/** Ключ тайтла для сопоставления сеанса с открытой карточкой/панелью. */
+export function scrobbleTargetKey(info: QueryInfo): string {
+  const slug = String(info.slug || '').trim();
+  if (!slug) return '';
+  if (info.kind === 'movie') return `movie:${slug}`;
+  if (!info.season || !info.episode) return '';
+  return `show:${slug}:${info.season}:${info.episode}`;
 }
 
 /** Тело запроса Trakt; null — скробблить нечего (нет slug или номера серии). */
@@ -81,6 +136,31 @@ export function shouldFinish(state: PlayerState): boolean {
   return state.duration > 0 && (state.position >= state.duration - 3 || watchPercent(state.position, state.duration) >= 90);
 }
 
+/**
+ * Отметил ли Trakt эпизод/фильм просмотренным в ответе на `/scrobble/stop`.
+ * Trakt возвращает `201` с `{"action": "scrobble"}` при progress >= 80 %
+ * (`action: "pause"` ниже порога) и `409`, если элемент уже был заскробблен
+ * в этом окне времени.
+ */
+export function didMarkWatched(status: number, text: string, progress: number): boolean {
+  if (status === 409) return progress >= WATCHED_PERCENT;
+  if (status < 200 || status >= 300) return false;
+
+  if (text) {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        const action = (parsed as Record<string, unknown>).action;
+        if (typeof action === 'string') return action === 'scrobble';
+      }
+    } catch {
+      /* не JSON — опираемся на порог */
+    }
+  }
+
+  return progress >= WATCHED_PERCENT;
+}
+
 interface RawRequest {
   status: number;
   text: string;
@@ -122,10 +202,10 @@ function request(
   });
 }
 
-/** Состояние mpv у помощника; null — помощник не запущен или уже закрылся. */
-export async function readPlayerState(): Promise<PlayerState | null> {
+/** Состояние плеера у помощника; null — помощник не запущен или сеанс уже пропал. */
+export async function readPlayerState(session = ''): Promise<PlayerState | null> {
   try {
-    const result = await request('GET', HELPER_URL, {}, undefined, 2500);
+    const result = await request('GET', scrobbleStateUrl(session), {}, undefined, 2500);
     if (result.status !== 200) return null;
 
     const value: unknown = JSON.parse(result.text);
@@ -141,20 +221,21 @@ export async function readPlayerState(): Promise<PlayerState | null> {
       path: typeof data.path === 'string' ? data.path : '',
       position: number(data.position),
       duration: number(data.duration),
-      paused: data.paused === true
+      paused: data.paused === true,
+      alive: data.alive !== false
     };
   } catch {
     return null;
   }
 }
 
-/** `start`/`pause`/`stop` в Trakt; true — сервер принял запрос. */
+/** `start`/`pause`/`stop` в Trakt; `watched` — сервер зафиксировал просмотр. */
 export async function sendScrobble(
   clientId: string,
   access: string,
   action: 'start' | 'pause' | 'stop',
   body: ScrobblePayload
-): Promise<boolean> {
+): Promise<ScrobbleResult> {
   try {
     const result = await request(
       'POST',
@@ -168,8 +249,277 @@ export async function sendScrobble(
       JSON.stringify(body),
       15000
     );
-    return result.status >= 200 && result.status < 300;
+    const ok =
+      (result.status >= 200 && result.status < 300) ||
+      (action === 'stop' && result.status === 409);
+    const watched =
+      action === 'stop' && didMarkWatched(result.status, result.text, body.progress);
+    return { ok, watched };
   } catch {
-    return false;
+    return { ok: false, watched: false };
   }
+}
+
+export interface ScrobbleManagerDeps {
+  getAuth: () => Promise<ScrobbleAuth | null>;
+  readState?: (session: string) => Promise<PlayerState | null>;
+  send?: (
+    clientId: string,
+    access: string,
+    action: 'start' | 'pause' | 'stop',
+    body: ScrobblePayload
+  ) => Promise<ScrobbleResult>;
+  onChange?: () => void;
+  onWatched?: (info: QueryInfo) => void;
+  startDelayMs?: number;
+  pollMs?: number;
+  setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer?: (id: ReturnType<typeof setTimeout>) => void;
+}
+
+export interface ScrobbleManager {
+  start: (sessionId: string, info: QueryInfo, label?: string) => boolean;
+  probeAll: () => Promise<void>;
+  stopAll: () => Promise<void>;
+  activeCount: () => number;
+  list: () => ScrobbleSnapshot[];
+  pickFor: (info: QueryInfo) => { active: ScrobbleSnapshot | null; total: number };
+}
+
+interface ActiveSession {
+  id: string;
+  key: string;
+  info: QueryInfo;
+  label: string;
+  stopped: boolean;
+  started: boolean;
+  lastPercent: number;
+  lastPaused: boolean;
+  misses: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  inFlight: Promise<void> | null;
+}
+
+/**
+ * Менеджер одновременных сеансов скробблинга в одной вкладке.
+ *
+ * Каждый запуск Play заводит свой сеанс с уникальным `sessionId`, опрашивает
+ * свой `/state?session=<id>` и не отключает остальные запущенные плееры.
+ */
+export function createScrobbleManager(deps: ScrobbleManagerDeps): ScrobbleManager {
+  const readState = deps.readState ?? readPlayerState;
+  const send = deps.send ?? sendScrobble;
+  const startDelayMs = deps.startDelayMs ?? 3000;
+  const pollMs = deps.pollMs ?? 5000;
+  const setTimer = deps.setTimer ?? ((fn, ms) => globalThis.setTimeout(fn, ms));
+  const clearTimer = deps.clearTimer ?? ((id) => globalThis.clearTimeout(id));
+  const sessions = new Map<string, ActiveSession>();
+
+  const notify = (): void => {
+    deps.onChange?.();
+  };
+
+  const clearSessionTimer = (session: ActiveSession): void => {
+    if (session.timer !== null) {
+      clearTimer(session.timer);
+      session.timer = null;
+    }
+  };
+
+  const dropSession = (session: ActiveSession): void => {
+    session.stopped = true;
+    clearSessionTimer(session);
+    sessions.delete(session.id);
+    notify();
+  };
+
+  const schedule = (session: ActiveSession, ms: number): void => {
+    if (session.stopped) return;
+    clearSessionTimer(session);
+    session.timer = setTimer(() => {
+      session.timer = null;
+      void runTick(session);
+    }, ms);
+  };
+
+  const finish = async (
+    session: ActiveSession,
+    auth: ScrobbleAuth | null,
+    forceStop = false
+  ): Promise<void> => {
+    const shouldSendStop = (session.started || forceStop) && session.lastPercent > 0;
+    const progress = session.lastPercent;
+    dropSession(session);
+    if (!shouldSendStop || !auth) return;
+
+    const body = scrobblePayload(session.info, progress);
+    if (!body) return;
+    const result = await send(auth.clientId, auth.access, 'stop', body);
+    if (result.watched) deps.onWatched?.(session.info);
+  };
+
+  const tick = async (session: ActiveSession): Promise<void> => {
+    if (session.stopped) return;
+
+    const auth = await deps.getAuth();
+    if (session.stopped) return;
+    if (!auth) {
+      dropSession(session);
+      return;
+    }
+
+    const ps = await readState(session.id);
+    if (session.stopped) return;
+
+    if (!ps) {
+      session.misses += 1;
+      // плеер закрылся — помощник уже ушёл или стёр сеанс по тайм-ауту
+      if (session.started && session.misses >= 2) {
+        await finish(session, auth);
+        return;
+      }
+      if (session.misses >= 5) {
+        dropSession(session);
+        return;
+      }
+      schedule(session, pollMs);
+      return;
+    }
+
+    session.misses = 0;
+    const hasDuration = ps.duration > 0;
+    const percent = hasDuration ? watchPercent(ps.position, ps.duration) : 0;
+    if (percent > session.lastPercent) session.lastPercent = percent;
+
+    // помощник сообщил, что плеер уже закрыт — сразу шлём stop с финальной позицией
+    if (ps.alive === false) {
+      await finish(session, auth, session.lastPercent >= WATCHED_PERCENT);
+      return;
+    }
+
+    if (!hasDuration) {
+      schedule(session, pollMs);
+      return;
+    }
+
+    if (!session.started && shouldStart(ps)) {
+      const body = scrobblePayload(session.info, percent);
+      if (body) {
+        const res = await send(auth.clientId, auth.access, 'start', body);
+        if (session.stopped) return;
+        session.started = res.ok;
+      }
+    }
+
+    // пауза и продолжение — тоже события Trakt: stop оставляет недосмотр
+    if (session.started && ps.paused !== session.lastPaused) {
+      const body = scrobblePayload(session.info, percent);
+      if (body) {
+        await send(auth.clientId, auth.access, ps.paused ? 'pause' : 'start', body);
+        if (session.stopped) return;
+      }
+      session.lastPaused = ps.paused;
+    }
+
+    if (session.started) notify();
+
+    if (session.started && shouldFinish(ps)) {
+      await finish(session, auth);
+      return;
+    }
+
+    schedule(session, pollMs);
+  };
+
+  const runTick = (session: ActiveSession): Promise<void> => {
+    if (session.inFlight) return session.inFlight;
+    const task = tick(session).finally(() => {
+      if (session.inFlight === task) session.inFlight = null;
+    });
+    session.inFlight = task;
+    return task;
+  };
+
+  const toSnapshot = (session: ActiveSession): ScrobbleSnapshot => ({
+    id: session.id,
+    key: session.key,
+    label: session.label,
+    kind: session.info.kind,
+    percent: session.lastPercent,
+    paused: session.lastPaused,
+    started: session.started
+  });
+
+  const start = (sessionId: string, info: QueryInfo, label = ''): boolean => {
+    if (!scrobblePayload(info, 1)) return false;
+    const id = String(sessionId || '').trim();
+    if (!id) return false;
+
+    const existing = sessions.get(id);
+    if (existing) dropSession(existing);
+
+    const session: ActiveSession = {
+      id,
+      key: scrobbleTargetKey(info),
+      info,
+      label: label.trim() || playerLabel(info),
+      stopped: false,
+      started: false,
+      lastPercent: 0,
+      lastPaused: false,
+      misses: 0,
+      timer: null,
+      inFlight: null
+    };
+
+    sessions.set(id, session);
+    schedule(session, startDelayMs);
+    notify();
+    return true;
+  };
+
+  const probeAll = async (): Promise<void> => {
+    const current = Array.from(sessions.values());
+    if (!current.length) return;
+    await Promise.all(
+      current.map((session) => {
+        clearSessionTimer(session);
+        return runTick(session);
+      })
+    );
+  };
+
+  const stopAll = async (): Promise<void> => {
+    const current = Array.from(sessions.values());
+    if (!current.length) return;
+    const auth = await deps.getAuth();
+    await Promise.all(current.map((session) => finish(session, auth)));
+  };
+
+  const list = (): ScrobbleSnapshot[] =>
+    Array.from(sessions.values())
+      .filter((session) => session.started)
+      .map(toSnapshot);
+
+  const pickFor = (info: QueryInfo): { active: ScrobbleSnapshot | null; total: number } => {
+    const started = list();
+    if (!started.length) return { active: null, total: 0 };
+
+    const key = scrobbleTargetKey(info);
+    if (key) {
+      for (let i = started.length - 1; i >= 0; i--) {
+        if (started[i].key === key) return { active: started[i], total: started.length };
+      }
+    }
+    return { active: started[started.length - 1], total: started.length };
+  };
+
+  return {
+    start,
+    probeAll,
+    stopAll,
+    activeCount: () => sessions.size,
+    list,
+    pickFor
+  };
 }

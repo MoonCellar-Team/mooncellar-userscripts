@@ -1,32 +1,48 @@
 #!/usr/bin/env python3
-"""wna-scrobbler — состояние плеера для скробблинга WNA-Next.
+"""wna-scrobbler — состояние плееров для скробблинга WNA-Next.
 
-Живёт рядом с плеером: обработчик wna:// запускает mpv с `--input-ipc-server`
-или VLC с `--extraintf=http`, а этот помощник читает оттуда позицию и отдаёт её
-странице скрипта:
+Живёт рядом с плеерами: обработчик wna:// запускает mpv с уникальным
+`--input-ipc-server` или VLC с `--extraintf=http`, а этот помощник читает
+оттуда позицию и отдаёт её странице скрипта:
+
+    GET http://127.0.0.1:47654/state?session=<id>
+    {"session": "...", "path": "...", "position": 123.4, "duration": 2700.0, "paused": false, "alive": true}
 
     GET http://127.0.0.1:47654/state
-    {"path": "...", "position": 123.4, "duration": 2700.0, "paused": false}
+    (последний активный сеанс — для обратной совместимости со старым скриптом)
+
+    GET http://127.0.0.1:47654/sessions
+    {"sessions": {"<id>": {...}, ...}}
+
+Несколько одновременных плееров поддерживаются через один HTTP-порт: первый
+запущенный wna-scrobbler поднимает HTTP-сервер и локальный Unix-сокет
+управления (`0600`), а последующие запуски передают свой сеанс в работающий
+процесс и завершаются. Завершённый сеанс ещё несколько секунд отдаёт
+`alive: false` с последней позицией, чтобы страница сразу отправила `/scrobble/stop`.
+Когда активных сеансов не остаётся, помощник завершается сам.
 
 Токенов и сети у помощника нет: запросы в Trakt шлёт страница со своим
-токеном из localStorage. Слушает только 127.0.0.1; завершается вместе с
-плеером. Зависимостей нет — только стандартная библиотека Python 3.
+токеном из localStorage. Слушает только 127.0.0.1. Зависимостей нет — только
+стандартная библиотека Python 3.
 """
 import argparse
 import base64
+import errno
 import json
 import os
+import re
 import socket
 import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_PORT = 47654
-STATE = {"path": "", "position": 0.0, "duration": 0.0, "paused": False, "alive": True}
-LOCK = threading.Lock()
+DEFAULT_GRACE = 12.0
+SESSION_RE = re.compile(r"[^A-Za-z0-9_-]+")
 
 
 def log(message):
@@ -39,16 +55,27 @@ def log(message):
         pass
 
 
+def clean_session_id(value):
+    cleaned = SESSION_RE.sub("", str(value or ""))[:64]
+    return cleaned or ("s-%d-%d" % (os.getpid(), int(time.time() * 1000) % 100000))
+
+
+def default_control_socket(port):
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+    return os.path.join(runtime, "wna-scrobbler-%d.ctl" % port)
+
+
 class Mpv:
     """Минимальный клиент mpv IPC: одна команда — один JSON-ответ."""
 
     def __init__(self, path):
         self.path = path
         self.sock = None
+        self.next_id = 0
 
-    def connect(self, timeout=25.0):
+    def connect(self, stop, timeout=25.0):
         deadline = time.time() + timeout
-        while time.time() < deadline:
+        while time.time() < deadline and not stop.is_set():
             try:
                 sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 sock.settimeout(3.0)
@@ -71,7 +98,8 @@ class Mpv:
         if self.sock is None:
             return None
 
-        request_id = 1
+        self.next_id += 1
+        request_id = self.next_id
         payload = json.dumps({"command": list(args), "request_id": request_id}) + "\n"
         try:
             self.sock.sendall(payload.encode("utf-8"))
@@ -115,28 +143,8 @@ class Vlc:
             return None
 
 
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path.split("?", 1)[0] != "/state":
-            self.send_error(404)
-            return
-
-        with LOCK:
-            body = json.dumps(dict(STATE)).encode("utf-8")
-
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, *args):
-        return
-
-
-def poll_mpv(mpv, stop):
-    """Опрос mpv раз в секунду; сокет закрылся — mpv вышел, гасим помощник."""
+def poll_mpv(mpv, session_id, manager, stop):
+    """Опрос mpv раз в секунду; сокет закрылся — mpv вышел, закрываем сеанс."""
     while not stop.is_set():
         position = mpv.command("get_property", "time-pos")
         duration = mpv.command("get_property", "duration")
@@ -144,16 +152,17 @@ def poll_mpv(mpv, stop):
         if position is None and duration is None and paused is None:
             return False
 
-        with LOCK:
-            STATE["position"] = float(position or 0)
-            STATE["duration"] = float(duration or 0)
-            STATE["paused"] = bool(paused)
-            STATE["alive"] = True
+        manager.update(
+            session_id,
+            position=float(position or 0),
+            duration=float(duration or 0),
+            paused=bool(paused),
+        )
         time.sleep(1.0)
     return True
 
 
-def poll_vlc(vlc, stop):
+def poll_vlc(vlc, session_id, manager, stop):
     """Опрос HTTP-интерфейса VLC; пять промахов подряд — плеер закрыт."""
     while not stop.is_set():
         data = vlc.read()
@@ -167,19 +176,330 @@ def poll_vlc(vlc, stop):
         vlc.misses = 0
         meta = (data.get("information") or {}).get("category") or {}
         meta = meta.get("meta") or {}
-        with LOCK:
-            STATE["path"] = meta.get("filename") or STATE["path"]
-            STATE["position"] = float(data.get("time") or 0)
-            STATE["duration"] = float(data.get("length") or 0)
-            STATE["paused"] = data.get("state") != "playing"
-            STATE["alive"] = True
+        manager.update(
+            session_id,
+            path=meta.get("filename") or "",
+            position=float(data.get("time") or 0),
+            duration=float(data.get("length") or 0),
+            paused=data.get("state") != "playing",
+        )
         time.sleep(1.0)
     return True
 
 
+class SessionManager:
+    """Реестр активных и недавно завершившихся сеансов плееров."""
+
+    def __init__(self, stop, grace=DEFAULT_GRACE):
+        self.stop = stop
+        self.grace = max(0.0, float(grace))
+        self.lock = threading.Lock()
+        self.sessions = {}
+        self.order = []
+        self.closing = False
+        self.idle_since = None
+
+    @staticmethod
+    def _public(entry):
+        return {
+            "session": entry["session"],
+            "path": entry["path"],
+            "position": entry["position"],
+            "duration": entry["duration"],
+            "paused": entry["paused"],
+            "alive": entry["alive"],
+        }
+
+    def _prune_locked(self, now):
+        expired = [
+            sid
+            for sid, entry in self.sessions.items()
+            if not entry["alive"]
+            and entry["ended_at"] is not None
+            and (now - entry["ended_at"]) >= self.grace
+        ]
+        for sid in expired:
+            del self.sessions[sid]
+        if expired:
+            self.order = [sid for sid in self.order if sid in self.sessions]
+
+    def register(self, session_id, socket_path="", vlc_url="", vlc_password=""):
+        if bool(socket_path) == bool(vlc_url):
+            return False
+
+        sid = clean_session_id(session_id)
+        now = time.time()
+        with self.lock:
+            if self.closing:
+                return False
+            self.idle_since = None
+            self.sessions[sid] = {
+                "session": sid,
+                "path": "",
+                "position": 0.0,
+                "duration": 0.0,
+                "paused": False,
+                "alive": True,
+                "started_at": now,
+                "ended_at": None,
+            }
+            if sid in self.order:
+                self.order.remove(sid)
+            self.order.append(sid)
+
+        thread = threading.Thread(
+            target=self._run_session,
+            args=(sid, socket_path, vlc_url, vlc_password),
+            daemon=True,
+        )
+        thread.start()
+        return True
+
+    def _run_session(self, session_id, socket_path, vlc_url, vlc_password):
+        if socket_path:
+            player = Mpv(socket_path)
+            source = "ipc %s" % socket_path
+            try:
+                if player.connect(self.stop):
+                    log("scrobbler: session %s attached (%s)" % (session_id, source))
+                    poll_mpv(player, session_id, self, self.stop)
+                else:
+                    log("error: плеер %s не отвечает — сеанс %s выключен" % (source, session_id))
+            finally:
+                player.close()
+                try:
+                    os.unlink(socket_path)
+                except OSError:
+                    pass
+                self.mark_ended(session_id)
+                log("scrobbler: session %s ended (%s)" % (session_id, source))
+        else:
+            player = Vlc(vlc_url, vlc_password)
+            source = "vlc %s" % vlc_url
+            try:
+                log("scrobbler: session %s attached (%s)" % (session_id, source))
+                poll_vlc(player, session_id, self, self.stop)
+            finally:
+                self.mark_ended(session_id)
+                log("scrobbler: session %s ended (%s)" % (session_id, source))
+
+    def update(self, session_id, path=None, position=None, duration=None, paused=None):
+        with self.lock:
+            entry = self.sessions.get(session_id)
+            if not entry:
+                return
+            if path:
+                entry["path"] = path
+            if position is not None:
+                entry["position"] = position
+            if duration is not None:
+                entry["duration"] = duration
+            if paused is not None:
+                entry["paused"] = paused
+            entry["alive"] = True
+
+    def mark_ended(self, session_id):
+        now = time.time()
+        with self.lock:
+            entry = self.sessions.get(session_id)
+            if entry:
+                entry["alive"] = False
+                entry["ended_at"] = now
+            if not any(item["alive"] for item in self.sessions.values()):
+                self.idle_since = now
+
+    def get_state(self, session_id=None):
+        with self.lock:
+            self._prune_locked(time.time())
+            if session_id:
+                entry = self.sessions.get(session_id)
+                return self._public(entry) if entry else None
+
+            for sid in reversed(self.order):
+                entry = self.sessions.get(sid)
+                if entry and entry["alive"]:
+                    return self._public(entry)
+            for sid in reversed(self.order):
+                entry = self.sessions.get(sid)
+                if entry:
+                    return self._public(entry)
+            return None
+
+    def list_sessions(self):
+        with self.lock:
+            self._prune_locked(time.time())
+            return {sid: self._public(self.sessions[sid]) for sid in self.order if sid in self.sessions}
+
+    def should_shutdown(self):
+        now = time.time()
+        with self.lock:
+            self._prune_locked(now)
+            if any(item["alive"] for item in self.sessions.values()):
+                return False
+            if self.sessions:
+                return False
+            if self.idle_since is not None and (now - self.idle_since) < self.grace:
+                return False
+            self.closing = True
+            return True
+
+
+class ControlServer:
+    """Локальный Unix-сокет (0600) для регистрации новых плееров в уже работающем помощнике."""
+
+    def __init__(self, path, manager, stop):
+        self.path = path
+        self.manager = manager
+        self.stop = stop
+        self.sock = None
+        self.thread = None
+
+    def start(self):
+        try:
+            os.unlink(self.path)
+        except OSError:
+            pass
+
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        old_umask = os.umask(0o077)
+        try:
+            sock.bind(self.path)
+            os.chmod(self.path, 0o600)
+        finally:
+            os.umask(old_umask)
+        sock.listen(16)
+        sock.settimeout(0.5)
+        self.sock = sock
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self):
+        while not self.stop.is_set() and self.sock is not None:
+            try:
+                conn, _ = self.sock.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                break
+            try:
+                self._handle(conn)
+            finally:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+
+    def _handle(self, conn):
+        conn.settimeout(2.0)
+        data = b""
+        try:
+            while len(data) < 16384:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+                if b"\n" in data:
+                    break
+            line = data.split(b"\n", 1)[0].decode("utf-8", "replace")
+            payload = json.loads(line)
+        except (OSError, ValueError):
+            return
+
+        if not isinstance(payload, dict):
+            ok = False
+        else:
+            ok = self.manager.register(
+                payload.get("session") or "",
+                socket_path=str(payload.get("socket") or ""),
+                vlc_url=str(payload.get("vlc_url") or ""),
+                vlc_password=str(payload.get("vlc_password") or ""),
+            )
+        try:
+            conn.sendall((json.dumps({"ok": bool(ok)}) + "\n").encode("utf-8"))
+        except OSError:
+            pass
+
+    def close(self):
+        if self.sock is not None:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+        try:
+            os.unlink(self.path)
+        except OSError:
+            pass
+
+
+def register_with_existing(ctl_path, payload):
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(2.0)
+    try:
+        sock.connect(ctl_path)
+        sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+        reply = b""
+        while len(reply) < 4096:
+            chunk = sock.recv(1024)
+            if not chunk:
+                break
+            reply += chunk
+            if b"\n" in reply:
+                break
+        parsed = json.loads(reply.split(b"\n", 1)[0].decode("utf-8", "replace"))
+        return isinstance(parsed, dict) and parsed.get("ok") is True
+    except (OSError, ValueError):
+        return False
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+class ReusableThreadingHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def make_handler(manager):
+    class Handler(BaseHTTPRequestHandler):
+        def _send_json(self, payload, status=200):
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            parsed = urllib.parse.urlsplit(self.path)
+            if parsed.path == "/state":
+                params = urllib.parse.parse_qs(parsed.query)
+                session_id = (params.get("session") or [None])[0]
+                state = manager.get_state(session_id)
+                if state is None:
+                    self.send_error(404)
+                    return
+                self._send_json(state)
+                return
+
+            if parsed.path == "/sessions":
+                self._send_json({"sessions": manager.list_sessions()})
+                return
+
+            self.send_error(404)
+
+        def log_message(self, *args):
+            return
+
+    return Handler
+
+
 def main():
     parser = argparse.ArgumentParser(description="player state for WNA-Next scrobbling")
-    parser.add_argument("--socket", help="путь к IPC-сокету mpv")
+    parser.add_argument("--socket", default="", help="путь к IPC-сокету mpv")
     parser.add_argument(
         "--vlc-url",
         default=os.environ.get("WNA_VLC_URL") or "",
@@ -190,7 +510,15 @@ def main():
         default=os.environ.get("WNA_VLC_PASSWORD") or "",
         help="пароль HTTP-интерфейса VLC",
     )
+    parser.add_argument("--session", default="", help="идентификатор сеанса плеера")
     parser.add_argument("--port", type=int, default=int(os.environ.get("WNA_SCROBBLER_PORT", DEFAULT_PORT)))
+    parser.add_argument("--control-socket", default="", help="путь к Unix-сокету управления")
+    parser.add_argument(
+        "--grace",
+        type=float,
+        default=float(os.environ.get("WNA_SCROBBLER_GRACE", DEFAULT_GRACE)),
+        help="сколько секунд хранить завершённый сеанс перед выходом",
+    )
     args = parser.parse_args()
 
     if not args.socket and not args.vlc_url:
@@ -200,46 +528,68 @@ def main():
         log("error: --socket и --vlc-url взаимоисключающие")
         return 1
 
-    if args.socket:
-        player = Mpv(args.socket)
-        ok = player.connect()
-        source = "ipc %s" % args.socket
-    else:
-        player = Vlc(args.vlc_url, args.vlc_password)
-        ok = bool(args.vlc_url)
-        source = "vlc %s" % args.vlc_url
-
-    if not ok:
-        log("error: плеер %s не отвечает — скробблинг выключен" % source)
-        return 1
-
-    try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
-    except OSError as error:
-        log("error: порт %s занят (%s)" % (args.port, error))
-        if args.socket:
-            player.close()
-        return 1
-
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    log("scrobbler: state on 127.0.0.1:%s, %s" % (args.port, source))
+    session_id = clean_session_id(args.session)
+    ctl_path = args.control_socket or default_control_socket(args.port)
+    payload = {
+        "session": session_id,
+        "socket": args.socket,
+        "vlc_url": args.vlc_url,
+        "vlc_password": args.vlc_password,
+    }
 
     stop = threading.Event()
+    manager = SessionManager(stop, grace=args.grace)
+    server = None
+
+    for _ in range(15):
+        try:
+            server = ReusableThreadingHTTPServer(("127.0.0.1", args.port), make_handler(manager))
+            break
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                log("error: порт %s недоступен (%s)" % (args.port, error))
+                return 1
+            if register_with_existing(ctl_path, payload):
+                log("scrobbler: session %s handed off to running helper on 127.0.0.1:%s" % (session_id, args.port))
+                return 0
+            time.sleep(0.2)
+
+    if server is None:
+        log("error: порт %s занят и сокет управления %s не отвечает" % (args.port, ctl_path))
+        return 1
+
+    control = ControlServer(ctl_path, manager, stop)
     try:
-        if args.socket:
-            poll_mpv(player, stop)
-        else:
-            poll_vlc(player, stop)
+        control.start()
+    except OSError as error:
+        log("error: не удалось открыть сокет управления %s (%s)" % (ctl_path, error))
+        server.server_close()
+        return 1
+
+    http_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    http_thread.start()
+    log("scrobbler: listening on 127.0.0.1:%s (ctl %s)" % (args.port, ctl_path))
+
+    manager.register(
+        session_id,
+        socket_path=args.socket,
+        vlc_url=args.vlc_url,
+        vlc_password=args.vlc_password,
+    )
+
+    try:
+        while not stop.is_set():
+            if manager.should_shutdown():
+                break
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
     finally:
         stop.set()
+        control.close()
         server.shutdown()
         server.server_close()
-        if args.socket:
-            player.close()
 
-    with LOCK:
-        STATE["alive"] = False
     return 0
 
 

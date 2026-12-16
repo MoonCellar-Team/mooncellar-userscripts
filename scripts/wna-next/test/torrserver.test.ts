@@ -321,6 +321,11 @@ test('launchUrl: ссылка обработчика wna:// с плеером и
     'wna://open?player=mpv&target=http%3A%2F%2Fh%2Fstream%2FMobland%2520S02E08%3Flink%3Dabc%26index%3D2' +
       '&title=Mobland%20S02E08'
   );
+  // session — идентификатор сеанса скробблинга для параллельных окон плеера
+  assert.equal(
+    torr.launchUrl('mpv', 'http://h/play/a/1', '', '', 'Mobland S02E08', 's_abc123'),
+    'wna://open?player=mpv&target=http%3A%2F%2Fh%2Fplay%2Fa%2F1&title=Mobland%20S02E08&session=s_abc123'
+  );
 });
 
 test('parseTorrents: кэш, скорость и пиры работающего торрента', () => {

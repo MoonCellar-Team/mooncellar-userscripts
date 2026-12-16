@@ -2300,16 +2300,20 @@ if (!match || !match[1].trim()) {
   // карточки — теми же, что уходят в скроббл. Подпись едет дважды: в пути
   // (playerUrl кодирует сегмент, launchUrl — адрес целиком) и отдельным
   // параметром title, иначе плеер показал бы заголовком `?link=…&index=…`
+  const expectedPlayPrefix =
+    'wna://open?player=vlc&target=' +
+    encodeURIComponent(
+      'http://torr:9000/stream/' +
+        encodeURIComponent('Mobland S02E08') +
+        '?link=aaa111&index=2&play=1'
+    ) +
+    '&title=' +
+    encodeURIComponent('Mobland S02E08') +
+    '&session=';
   check(
-    result.torrents.played ===
-      'wna://open?player=vlc&target=' +
-        encodeURIComponent(
-          'http://torr:9000/stream/' +
-            encodeURIComponent('Mobland S02E08') +
-            '?link=aaa111&index=2&play=1'
-        ) +
-        '&title=' +
-        encodeURIComponent('Mobland S02E08'),
+    typeof result.torrents.played === 'string' &&
+      result.torrents.played.startsWith(expectedPlayPrefix) &&
+      /^[A-Za-z0-9_-]+$/.test(result.torrents.played.slice(expectedPlayPrefix.length)),
     'Play открыл: ' + result.torrents.played
   );
   check(
