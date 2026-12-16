@@ -99,6 +99,7 @@ root=
 bin=
 title=
 session=
+subs=()
 old_ifs=$IFS
 IFS='&'
 for pair in $query; do
@@ -112,6 +113,10 @@ for pair in $query; do
     bin) bin=$(decode "$value") ;;
     title) title=$(decode "$value") ;;
     session) session=$(decode "$value") ;;
+    sub)
+      sub_val=$(decode "$value")
+      [ -n "$sub_val" ] && subs+=("$sub_val")
+      ;;
   esac
 done
 IFS=$old_ifs
@@ -149,10 +154,14 @@ fi
 
 if [ "${WNA_PLAYER_DRY:-0}" = 1 ]; then
   if [ -n "$title" ]; then
-    printf '%s (%s) -- %s\n' "$bin" "$title" "$target"
+    printf '%s (%s) -- %s' "$bin" "$title" "$target"
   else
-    printf '%s -- %s\n' "$bin" "$target"
+    printf '%s -- %s' "$bin" "$target"
   fi
+  if [ "${#subs[@]}" -gt 0 ]; then
+    printf ' [subs: %d]' "${#subs[@]}"
+  fi
+  printf '\n'
   exit 0
 fi
 
@@ -177,10 +186,14 @@ if [ "$player" = mpv ]; then
     ( setsid "$scrobbler" --socket "$socket" --session "$session" </dev/null >/dev/null 2>&1 & ) || true
   fi
 
-  if [ -n "$title" ]; then
-    exec "$bin" --input-ipc-server="$socket" --force-media-title="$title" -- "$target"
+  mpv_args=(--input-ipc-server="$socket")
+  [ -n "$title" ] && mpv_args+=(--force-media-title="$title")
+  if [ "${#subs[@]}" -gt 0 ]; then
+    for sub in "${subs[@]}"; do
+      mpv_args+=(--sub-file="$sub")
+    done
   fi
-  exec "$bin" --input-ipc-server="$socket" -- "$target"
+  exec "$bin" "${mpv_args[@]}" -- "$target"
 fi
 
 # VLC не умеет сокет: его состояние доступно по HTTP-интерфейсу, поэтому
@@ -198,6 +211,59 @@ pick_port() {
   printf '18080'
 }
 
+# VLC нестабильно открывает внешние HTTP-субтитры через --sub-file, поэтому
+# при наличии curl складываем их во временную папку и передаём локальные пути.
+vlc_sub_args=()
+if [ "${#subs[@]}" -gt 0 ]; then
+  staged=()
+  sub_dir=${XDG_RUNTIME_DIR:-/tmp}/wna-subs-${session}
+  has_curl=0
+  command -v curl >/dev/null 2>&1 && has_curl=1
+  idx=0
+  for sub in "${subs[@]}"; do
+    idx=$(( idx + 1 ))
+    case $sub in
+      http://* | https://*)
+        if [ "$has_curl" -eq 1 ]; then
+          mkdir -p "$sub_dir" 2>/dev/null || true
+          base=${sub%%\?*}
+          base=${base##*/}
+          base=$(decode "$base" | tr -cd 'A-Za-z0-9._ -')
+          [ -n "$base" ] || base="sub-${idx}.srt"
+          dest="$sub_dir/${idx}-${base}"
+          if curl -fsS --max-time 5 "$sub" -o "$dest" 2>/dev/null && [ -s "$dest" ]; then
+            staged+=("$dest")
+            continue
+          fi
+        fi
+        staged+=("$sub")
+        ;;
+      *)
+        staged+=("$sub")
+        ;;
+    esac
+  done
+
+  if [ "${#staged[@]}" -eq 1 ]; then
+    vlc_sub_args=(--sub-file="${staged[0]}")
+  elif [ "${#staged[@]}" -gt 1 ]; then
+    slaves=""
+    for item in "${staged[@]}"; do
+      case $item in
+        /*) uri="file://$item" ;;
+        *) uri=$item ;;
+      esac
+      if [ -n "$slaves" ]; then
+        slaves="${slaves}#${uri}"
+      else
+        slaves=$uri
+      fi
+    done
+    vlc_sub_args=(--input-slave="$slaves")
+  fi
+fi
+
+vlc_args=()
 if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
   port=$(pick_port)
   password=$(head -c 24 /dev/urandom 2>/dev/null | base64 2>/dev/null | tr -dc 'A-Za-z0-9' | head -c 24)
@@ -207,14 +273,10 @@ if [ -n "$scrobbler" ] && [ -x "$scrobbler" ]; then
     WNA_VLC_PASSWORD="$password" \
     setsid "$scrobbler" --session "$session" </dev/null >/dev/null 2>&1 & ) || true
 
-  if [ -n "$title" ]; then
-    exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \
-      --http-password="$password" --meta-title "$title" "$target"
-  fi
-  exec "$bin" --extraintf=http --http-host=127.0.0.1 --http-port="$port" \
-    --http-password="$password" "$target"
+  vlc_args+=(--extraintf=http --http-host=127.0.0.1 --http-port="$port" --http-password="$password")
 fi
-if [ -n "$title" ]; then
-  exec "$bin" --meta-title "$title" "$target"
+[ -n "$title" ] && vlc_args+=(--meta-title "$title")
+if [ "${#vlc_sub_args[@]}" -gt 0 ]; then
+  vlc_args+=("${vlc_sub_args[@]}")
 fi
-exec "$bin" "$target"
+exec "$bin" "${vlc_args[@]}" "$target"

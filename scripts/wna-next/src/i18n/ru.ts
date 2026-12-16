@@ -179,6 +179,7 @@ export default {
   'scrobble.progress': 'Скробблинг {percent}%',
   'scrobble.progressPaused': 'Скробблинг {percent}% · пауза',
   'scrobble.headerHint': 'Закрытие вкладки останавливает скробблинг',
+  'scrobble.notConnected': 'Trakt не подключён — войдите в «Настройки → Scrobble»',
   'scrobble.sessions.one': '{count} сеанс',
   'scrobble.sessions.few': '{count} сеанса',
   'scrobble.sessions.many': '{count} сеансов',

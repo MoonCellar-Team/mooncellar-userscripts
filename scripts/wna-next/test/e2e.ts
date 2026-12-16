@@ -1457,6 +1457,7 @@ const server = createServer((request, response) => {
         removeRows: 0,
         removeEmpty: false,
         playDisabled: false,
+        sortedFirst: '',
         found: { rows: 0, title: '', empty: false }
       };
 
@@ -1528,8 +1529,8 @@ const server = createServer((request, response) => {
       await wait(700);
       torrents.alias = localStorage.getItem('wna-next:aliases') || '';
 
-      // на TorrServer выбор названия тоже доступен: настройки поиска открываются,
-      // но в них только название — остальное относится к запросу Jackett
+      // на TorrServer тот же набор настроек поиска, что и в Jackett: название,
+      // серия, порядок и нормализация
       document.querySelector('.tjx-opts-btn').click();
       await wait(150);
       const torrentOpts = document.querySelector('.tjx-opts');
@@ -1568,6 +1569,29 @@ const server = createServer((request, response) => {
       await openAliasList();
       await pickAlias('Mobland');
       torrents.aliasBack = document.querySelectorAll('.tjx-torrent').length;
+
+      // порядок из настроек сортирует и список TorrServer: по названию выше
+      // оказывается «Dune 2021», по сидам — «Mobland»
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(150);
+      const pickOrder = async (value) => {
+        document.querySelector('.tjx-dd[data-name="order"] .tjx-dd__button').click();
+        await wait(120);
+        document.querySelector('.tjx-dd__list[data-name="order"] .tjx-dd__option[data-value="' + value + '"]').click();
+        await wait(200);
+      };
+      // снимаем фильтр, иначе сортировать нечего: в списке одна раздача
+      document.querySelector('.tjx-query').value = '';
+      await pickOrder('title');
+      torrents.sortedFirst =
+        document.querySelector('.tjx-torrent .tjx-title')?.textContent || '';
+      await pickOrder('seeds');
+      document.querySelector('.tjx-opts-btn').click();
+      await wait(120);
+      // возвращаем запрос карточки: дальше удаляется «Mobland»
+      document.querySelector('.tjx-query').value = 'Mobland S02E08';
+      document.querySelector('.tjx-search-btn').click();
+      await wait(700);
 
       // удаление из TorrServer: первый клик только просит подтверждение
       const removeBtn = document.querySelector('.tjx-act-remove');
@@ -2214,12 +2238,17 @@ if (!match || !match[1].trim()) {
 
   check(result.torrents.tab === 'torrserver', 'вкладка TorrServer не открылась: ' + result.torrents.tab);
   check(result.torrents.rows === 1, 'торрентов в списке: ' + result.torrents.rows);
-  check(result.torrents.bar === 'Mobland', 'в поле TorrServer только название: ' + result.torrents.bar);
-  check(!result.torrents.chrome.copy, 'в TorrServer лишняя кнопка копирования');
+  check(
+    result.torrents.bar === 'Mobland S02E08',
+    'в поле TorrServer не полный запрос: ' + result.torrents.bar
+  );
+  check(result.torrents.chrome.copy, 'в TorrServer нет кнопки копирования');
   check(result.torrents.chrome.opts, 'в TorrServer нет кнопки настроек поиска');
   check(
-    result.torrents.optsShown.join('|') === 'Title',
-    'на TorrServer в настройках не только название: ' + result.torrents.optsShown.join('|')
+    // панель открыта до переключения языка — подписи в ней английские
+    result.torrents.optsShown.join('|') ===
+      'Title|Absolute|No episode number|Title only|Order|normalize',
+    'на TorrServer неполный набор настроек: ' + result.torrents.optsShown.join('|')
   );
   check(
     result.torrents.aliasOptions.length > 1,
@@ -2231,7 +2260,7 @@ if (!match || !match[1].trim()) {
   );
   check(
     result.torrents.aliasPicked &&
-      result.torrents.aliasApplied === result.torrents.aliasPicked &&
+      result.torrents.aliasApplied === result.torrents.aliasPicked + ' S02E08' &&
       result.torrents.aliasRows === 0,
     'выбор названия на TorrServer не применился: ' +
       JSON.stringify({
@@ -2241,6 +2270,10 @@ if (!match || !match[1].trim()) {
       })
   );
   check(result.torrents.aliasBack === 1, 'список не вернулся после смены названия: ' + result.torrents.aliasBack);
+  check(
+    result.torrents.sortedFirst === 'Dune 2021',
+    'порядок не отсортировал TorrServer: ' + result.torrents.sortedFirst
+  );
   check(
     result.torrents.found.rows === 1 && result.torrents.found.title === 'Dune 2021',
     'поиск по названию не отфильтровал: ' + JSON.stringify(result.torrents.found)

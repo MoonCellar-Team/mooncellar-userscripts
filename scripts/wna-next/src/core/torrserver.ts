@@ -14,6 +14,7 @@
  * идут через GM_xmlhttpRequest; fetch оставлен запасным вариантом.
  */
 import { state } from './settings.ts';
+import type { SortOrder } from '../types.ts';
 
 /** Ошибка с кодом: панель переводит её через t(error.code). */
 function failure(message: string, code: string): Error & { code?: string } {
@@ -50,6 +51,8 @@ export interface Torrent {
   peers: number;
   /** Подключённые сиды: сервер отдаёт только их число. */
   seeds: number;
+  /** Когда торрент добавлен (время сервера, секунды); 0 — сервер не сообщил. */
+  added: number;
   files: TorrFile[];
 }
 
@@ -105,6 +108,12 @@ export function playerUrl(hash: string, fileId: number, name: string, base = bas
 /** Видеофайлы, которые плеер умеет открыть напрямую. */
 const VIDEO_EXT = /\.(mp4|m4v|mkv|avi|webm|mov|mpe?g|ts|m2ts|flv|wmv|ogv)$/i;
 
+/** Внешние текстовые субтитры, которые mpv/VLC умеют открывать по HTTP. */
+const SUBTITLE_EXT = /\.(srt|ass|ssa|vtt)$/i;
+
+/** Ограничение числа автоподтягиваемых дорожек, чтобы не перегружать TorrServer и URL. */
+export const MAX_SUBTITLES = 12;
+
 /**
  * Файл для запуска по умолчанию: самый крупный видеофайл. Если видео в
  * торренте нет (архив или раздача без расширений) — просто самый крупный
@@ -120,6 +129,208 @@ export function videoFile(files: TorrFile[]): TorrFile | null {
   return best;
 }
 
+interface PathParts {
+  dir: string;
+  name: string;
+  stem: string;
+  parts: string[];
+}
+
+function splitPath(raw: string): PathParts {
+  const normalized = String(raw || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  const parts = normalized.split('/').filter(Boolean);
+  const name = parts[parts.length - 1] ?? '';
+  const dir = parts.slice(0, -1).join('/').toLowerCase();
+  const dot = name.lastIndexOf('.');
+  const stem = (dot > 0 ? name.slice(0, dot) : name).toLowerCase();
+  return { dir, name, stem, parts: parts.map((p) => p.toLowerCase()) };
+}
+
+function isStemMatch(videoStem: string, subStem: string): boolean {
+  if (!videoStem || !subStem) return false;
+  if (subStem === videoStem) return true;
+  if (!subStem.startsWith(videoStem)) return false;
+  return /^[\s._\-\[\]()]/.test(subStem.slice(videoStem.length));
+}
+
+function hasMatchingParentDir(videoStem: string, subParts: string[]): boolean {
+  if (!videoStem || subParts.length < 2) return false;
+  for (let i = 0; i < subParts.length - 1; i++) {
+    if (subParts[i] === videoStem) return true;
+  }
+  return false;
+}
+
+interface EpisodeTag {
+  season: number | null;
+  episode: number;
+}
+
+function parentSeasonOf(dir: string): number | null {
+  const match = /(?:^|[/\s._\-\[\(])(?:season|s)[\s._\-]?(\d{1,2})(?=$|[/\s._\-\]\)])/i.exec(dir);
+  return match ? Number(match[1]) : null;
+}
+
+/** Извлекает сезон и серию из пути файла, отбрасывая годы, кодеки и CRC32. */
+function extractEpisodeTag(rawPath: string): EpisodeTag | null {
+  const { dir, stem } = splitPath(rawPath);
+  const cleaned = stem
+    .replace(/\[[0-9a-f]{8}\]/gi, ' ')
+    .replace(/\b(?:480|576|720|1080|1440|2160)[pi]\b/gi, ' ')
+    .replace(/\b(?:x|h)\.?26[45]\b/gi, ' ')
+    .replace(/\b(?:8|10)bit\b/gi, ' ')
+    .replace(/\b(?:19|20)\d{2}\b/g, ' ');
+
+  const se = /(?:^|[\s._\-\[\(])s(\d{1,2})[\s._\-]?e(\d{1,3})(?=$|[\s._\-\]\)]|v\d)/i.exec(cleaned);
+  if (se) return { season: Number(se[1]), episode: Number(se[2]) };
+
+  const x = /(?:^|[\s._\-\[\(])(\d{1,2})x(\d{1,3})(?=$|[\s._\-\]\)]|v\d)/i.exec(cleaned);
+  if (x) return { season: Number(x[1]), episode: Number(x[2]) };
+
+  const parentSeason = parentSeasonOf(dir);
+
+  const ep = /(?:^|[\s._\-\[\(])(?:ep(?:isode)?|ova|e)[\s._\-]?(\d{1,3})(?=$|[\s._\-\]\)]|v\d)/i.exec(cleaned);
+  if (ep) return { season: parentSeason, episode: Number(ep[1]) };
+
+  const dash = /(?:^|[\s._\-\[\(])-\s*(\d{1,3})(?:v\d)?(?=$|[\s._\-\]\)\[])/i.exec(cleaned);
+  if (dash) return { season: parentSeason, episode: Number(dash[1]) };
+
+  if (dir) {
+    const bare = /^(\d{1,3})(?:v\d)?(?=$|[\s._\-])/.exec(cleaned);
+    if (bare) return { season: parentSeason, episode: Number(bare[1]) };
+  }
+
+  return null;
+}
+
+function sameEpisode(a: EpisodeTag | null, b: EpisodeTag | null): boolean {
+  if (!a || !b || a.episode !== b.episode) return false;
+  if (a.season !== null && b.season !== null && a.season !== b.season) return false;
+  return true;
+}
+
+function extractPartTag(stem: string): number | null {
+  const match = /(?:^|[\s._\-\[\(])part[\s._\-]?(\d{1,2})(?=$|[\s._\-\]\)])/i.exec(stem);
+  return match ? Number(match[1]) : null;
+}
+
+function isSampleVideo(path: string): boolean {
+  return /(?:^|[\\/._\- ])sample(?:[\\/._\- ]|\.[a-z0-9]+$)/i.test(path);
+}
+
+/**
+ * Внешние субтитры (`.srt`, `.ass`, `.ssa`, `.vtt`) торрента, подходящие к
+ * выбранному видеофайлу:
+ * - если видеофайл в раздаче один (не считая sample) — берутся все субтитры;
+ * - если видеофайлов несколько — подбираются по совпадению имени файла (в том
+ *   числе в подпапках вроде `Subs/` или `Subs/<имя видео>/`), по номеру серии /
+ *   части (`S01E05`, ` - 05 `, `Part1`) либо из отдельной папки этого видео.
+ */
+export function subtitleFiles(
+  files: TorrFile[],
+  videoFileId: number,
+  limit = MAX_SUBTITLES
+): TorrFile[] {
+  const video = files.find((file) => file.id === videoFileId);
+  if (!video || SUBTITLE_EXT.test(video.path)) return [];
+
+  const subs = files.filter((file) => SUBTITLE_EXT.test(file.path));
+  if (!subs.length) return [];
+
+  const videoInfo = splitPath(video.path);
+  const videos = files.filter((file) => VIDEO_EXT.test(file.path));
+  const mainVideos = videos.filter((file) => !isSampleVideo(file.path));
+  const effectiveVideos = mainVideos.length ? mainVideos : videos;
+
+  if (effectiveVideos.length <= 1) {
+    return subs
+      .slice()
+      .sort((a, b) => {
+        const aSame = splitPath(a.path).dir === videoInfo.dir ? 0 : 1;
+        const bSame = splitPath(b.path).dir === videoInfo.dir ? 0 : 1;
+        return aSame - bSame || a.path.localeCompare(b.path, undefined, { sensitivity: 'base' });
+      })
+      .slice(0, limit);
+  }
+
+  const videoEp = extractEpisodeTag(video.path);
+  const videoPart = extractPartTag(videoInfo.stem);
+  const exclusiveDir =
+    Boolean(videoInfo.dir) &&
+    effectiveVideos.every((other) => {
+      if (other.id === video.id) return true;
+      const otherDir = splitPath(other.path).dir;
+      return otherDir !== videoInfo.dir && !otherDir.startsWith(videoInfo.dir + '/');
+    });
+
+  const matched: Array<{ file: TorrFile; rank: number; sameDir: number }> = [];
+  for (const sub of subs) {
+    const subInfo = splitPath(sub.path);
+    let rank = 0;
+
+    if (isStemMatch(videoInfo.stem, subInfo.stem) || hasMatchingParentDir(videoInfo.stem, subInfo.parts)) {
+      rank = 1;
+    } else if (
+      sameEpisode(videoEp, extractEpisodeTag(sub.path)) ||
+      (!videoEp && videoPart !== null && extractPartTag(subInfo.stem) === videoPart)
+    ) {
+      rank = 2;
+    } else if (
+      exclusiveDir &&
+      (subInfo.dir === videoInfo.dir || subInfo.dir.startsWith(videoInfo.dir + '/'))
+    ) {
+      rank = 3;
+    }
+
+    if (rank > 0) {
+      matched.push({ file: sub, rank, sameDir: subInfo.dir === videoInfo.dir ? 0 : 1 });
+    }
+  }
+
+  matched.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.sameDir - b.sameDir ||
+      a.file.path.localeCompare(b.file.path, undefined, { sensitivity: 'base' })
+  );
+
+  return matched.slice(0, limit).map((item) => item.file);
+}
+
+const GENERIC_SUB_DIR = /^(?:subs?|subtitles?)$/i;
+
+/**
+ * Подпись файла субтитров для пути `/stream/<name>`: если субтитры лежат в
+ * отдельной подпапке (например `Rus Sub/01.ass`), добавляем имя папки, чтобы в
+ * списке дорожек mpv было видно, какая дорожка русская, а какая английская.
+ */
+function subtitleLabel(subPath: string, videoPath: string): string {
+  const name = fileName(subPath);
+  const subParts = String(subPath || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  const subDir = subParts.slice(0, -1).join('/').toLowerCase();
+  const videoDir = splitPath(videoPath).dir;
+  if (!name || subDir === videoDir || subParts.length < 2) return name;
+
+  const parent = subParts[subParts.length - 2];
+  if (!parent || GENERIC_SUB_DIR.test(parent)) return name;
+  if (name.toLowerCase().includes(parent.toLowerCase())) return name;
+  return `${parent} - ${name}`;
+}
+
+/** HTTP-ссылки на внешние субтитры выбранного видеофайла в TorrServer. */
+export function subtitleUrls(
+  torrent: Torrent,
+  videoFileId: number,
+  base = baseUrl(),
+  limit = MAX_SUBTITLES
+): string[] {
+  const video = torrent.files.find((file) => file.id === videoFileId);
+  if (!video) return [];
+  return subtitleFiles(torrent.files, videoFileId, limit).map((sub) =>
+    playerUrl(torrent.hash, sub.id, subtitleLabel(sub.path, video.path), base)
+  );
+}
+
 /** Слова названия: регистр не важен, знаки препинания — разделители. */
 function titleWords(value: string): string[] {
   return String(value || '')
@@ -131,15 +342,39 @@ function titleWords(value: string): string[] {
 }
 
 /**
- * Подходит ли торрент под название: каждое слово запроса должно встретиться
- * в заголовке или имени торрента. Пустое название подходит всем.
+ * Подходит ли торрент под запрос: каждое слово должно встретиться в заголовке,
+ * имени или пути файла. Файлы нужны, когда раздача названа сезоном («Mobland
+ * S02»), а серия внутри — запрос «Mobland S02E08» иначе не нашёл бы её.
+ * Пустой запрос подходит всем.
  */
 export function matchesTitle(torrent: Torrent, needle: string): boolean {
   const words = titleWords(needle);
   if (!words.length) return true;
 
-  const haystack = titleWords(`${torrent.title} ${torrent.name}`);
+  const paths = torrent.files.map((file) => file.path).join(' ');
+  const haystack = titleWords(`${torrent.title} ${torrent.name} ${paths}`);
   return words.every((word) => haystack.some((part) => part.includes(word)));
+}
+
+/**
+ * Порядок списка торрентов: те же кнопки, что у Jackett. «Дата» — время
+ * добавления в TorrServer (`timestamp`), «название» — по алфавиту; при равных
+ * значениях список остаётся алфавитным, чтобы порядок не прыгал.
+ */
+export function sortTorrents(torrents: Torrent[], order: SortOrder): Torrent[] {
+  const byTitle = (a: Torrent, b: Torrent): number =>
+    (a.title || a.name).localeCompare(b.title || b.name, undefined, { sensitivity: 'base' });
+
+  const by: Record<SortOrder, (a: Torrent, b: Torrent) => number> = {
+    seeds: (a, b) => b.seeds - a.seeds,
+    peers: (a, b) => b.peers - a.peers,
+    size: (a, b) => b.size - a.size,
+    date: (a, b) => b.added - a.added,
+    title: byTitle
+  };
+
+  const compare = by[order] ?? by.seeds;
+  return torrents.slice().sort((a, b) => compare(a, b) || byTitle(a, b));
 }
 
 /** Последний сегмент пути: в торренте файлы лежат в папках раздачи. */
@@ -234,13 +469,18 @@ export function launchUrl(
   root = '',
   bin = '',
   title = '',
-  session = ''
+  session = '',
+  subs: readonly string[] = []
 ): string {
   const kind = player === 'vlc' ? 'vlc' : 'mpv';
-  const tail = (root ? '&root=' + encodeURIComponent(root) : '') +
+  let tail = (root ? '&root=' + encodeURIComponent(root) : '') +
     (bin ? '&bin=' + encodeURIComponent(bin) : '') +
     (title ? '&title=' + encodeURIComponent(title) : '') +
     (session ? '&session=' + encodeURIComponent(session) : '');
+  for (let i = 0; i < subs.length; i++) {
+    const sub = String(subs[i] || '').trim();
+    if (sub) tail += '&sub=' + encodeURIComponent(sub);
+  }
   return 'wna://open?player=' + kind + '&target=' + encodeURIComponent(target) + tail;
 }
 
@@ -330,6 +570,8 @@ function torrentOf(item: Record<string, unknown>): Torrent {
     activePeers: count(item, ['active_peers', 'activePeers', 'ActivePeers']),
     peers: count(item, ['total_peers', 'totalPeers', 'TotalPeers']),
     seeds: count(item, ['connected_seeders', 'connectedSeeders', 'ConnectedSeeders']),
+    // время добавления: сервер зовёт его timestamp, старые сборки — added
+    added: integer(item, ['timestamp', 'Timestamp', 'added', 'Added', 'add_time']) ?? 0,
     files: filesOf(item)
   };
 }

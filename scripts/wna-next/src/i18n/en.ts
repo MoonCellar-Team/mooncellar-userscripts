@@ -173,6 +173,7 @@ export default {
   'scrobble.progress': 'Scrobbling {percent}%',
   'scrobble.progressPaused': 'Scrobbling {percent}% · paused',
   'scrobble.headerHint': 'Closing the tab stops scrobbling',
+  'scrobble.notConnected': 'Trakt is not connected — sign in under Settings → Scrobble',
   'scrobble.sessions.one': '{count} session',
   'scrobble.sessions.other': '{count} sessions',
   'settings.libraryEmpty': 'No folder chosen yet',

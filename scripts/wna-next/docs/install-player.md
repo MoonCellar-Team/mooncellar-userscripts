@@ -70,7 +70,10 @@ Each Play click also passes a unique `session` id so multiple mpv or VLC windows
 can run and scrobble at the same time: `wna-player` opens a dedicated mpv IPC
 socket per session, and `wna-scrobbler` multiplexes all active players over the
 single local HTTP port `127.0.0.1:47654` via a `0600` Unix control socket.
-Re-run the installer to upgrade from an older single-session helper.
+When a TorrServer torrent includes external `.srt`/`.ass`/`.ssa`/`.vtt`
+subtitles matching the selected video file, Play also passes them as repeating
+`sub` parameters (`--sub-file` in mpv, staged local files in VLC).
+Re-run the installer to upgrade from an older helper.
 
 ## Configure
 

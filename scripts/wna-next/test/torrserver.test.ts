@@ -14,6 +14,7 @@ globalThis.localStorage = {
 
 const settings = await import('../src/core/settings.ts');
 const torr = await import('../src/core/torrserver.ts');
+import type { SortOrder } from '../src/types.ts';
 import type { Torrent } from '../src/core/torrserver.ts';
 
 interface Call {
@@ -88,6 +89,7 @@ test('parseTorrents: читает массив и snake_case поля', () => {
       activePeers: 0,
       peers: 0,
       seeds: 0,
+      added: 0,
       files: [
         { id: 1, path: 'Show/01.mkv', length: 2000 },
         { id: 2, path: 'readme.txt', length: 48 }
@@ -481,6 +483,7 @@ test('matchesTitle: каждое слово названия ищется в з�
     activePeers: 0,
     peers: 0,
     seeds: 0,
+    added: 0,
     files: []
   } satisfies Torrent;
 
@@ -506,9 +509,186 @@ test('matchesTitle: знаки препинания в названии не м�
     activePeers: 0,
     peers: 0,
     seeds: 0,
+    added: 0,
     files: []
   } satisfies Torrent;
 
   assert.equal(torr.matchesTitle(torrent, 'Dune: Part One'), true);
   assert.equal(torr.matchesTitle(torrent, 'Dune Part'), true);
+});
+
+function makeTorrent(over: Partial<Torrent>): Torrent {
+  return {
+    hash: 'h',
+    name: '',
+    title: '',
+    poster: '',
+    stat: 0,
+    statString: '',
+    size: 0,
+    loaded: 0,
+    speed: 0,
+    upload: 0,
+    activePeers: 0,
+    peers: 0,
+    seeds: 0,
+    added: 0,
+    files: [],
+    ...over
+  };
+}
+
+test('parseTorrents: время добавления из timestamp и added', () => {
+  const list = torr.parseTorrents([
+    { hash: 'a', timestamp: 1734567890 },
+    { hash: 'b', added: 1734567800.7 },
+    { hash: 'c' }
+  ]);
+
+  assert.deepEqual(
+    list.map((torrent) => torrent.added),
+    [1734567890, 1734567800, 0]
+  );
+});
+
+test('matchesTitle: серия внутри файлов находит сезонную раздачу', () => {
+  const torrent = makeTorrent({
+    title: 'Mobland S02 1080p',
+    name: 'Mobland.S02.1080p.WEB-DL',
+    files: [
+      { id: 1, path: 'Mobland.S02E08.1080p.mkv', length: 10 },
+      { id: 2, path: 'Mobland.S02E09.1080p.mkv', length: 10 }
+    ]
+  });
+
+  assert.equal(torr.matchesTitle(torrent, 'Mobland S02E08'), true);
+  assert.equal(torr.matchesTitle(torrent, 'Mobland S02E09'), true);
+  assert.equal(torr.matchesTitle(torrent, 'Mobland S02E10'), false);
+});
+
+test('sortTorrents: сиды, пиры, размер, дата и название', () => {
+  const list = [
+    makeTorrent({ hash: 'a', title: 'Beta', seeds: 1, peers: 7, size: 300, added: 200 }),
+    makeTorrent({ hash: 'b', title: 'Alpha', seeds: 9, peers: 3, size: 100, added: 100 }),
+    makeTorrent({ hash: 'c', title: 'Gamma', seeds: 5, peers: 5, size: 200, added: 300 })
+  ];
+  const hashes = (order: SortOrder): string =>
+    torr
+      .sortTorrents(list, order)
+      .map((torrent) => torrent.hash)
+      .join('');
+
+  assert.equal(hashes('seeds'), 'bca');
+  assert.equal(hashes('peers'), 'acb');
+  assert.equal(hashes('size'), 'acb');
+  assert.equal(hashes('date'), 'cab');
+  assert.equal(hashes('title'), 'bac');
+});
+
+test('sortTorrents: при равных значениях порядок алфавитный и не портит исходный', () => {
+  const list = [
+    makeTorrent({ hash: 'b', title: 'Beta', seeds: 4 }),
+    makeTorrent({ hash: 'a', title: 'Alpha', seeds: 4 })
+  ];
+
+  assert.equal(
+    torr
+      .sortTorrents(list, 'seeds')
+      .map((torrent) => torrent.hash)
+      .join(''),
+    'ab'
+  );
+  assert.equal(list[0].hash, 'b');
+});
+
+test('subtitleFiles: однофайловый фильм забирает все субтитры рядом и из подпапок', () => {
+  const files = [
+    { id: 1, path: 'Movie/Film.2024.1080p.mkv', length: 5000 },
+    { id: 2, path: 'Movie/Sample/sample.mkv', length: 50 },
+    { id: 3, path: 'Movie/Film.2024.1080p.rus.srt', length: 40 },
+    { id: 4, path: 'Movie/Subs/English.ass', length: 45 },
+    { id: 5, path: 'Movie/Subs/Signs.ssa', length: 12 },
+    { id: 6, path: 'Movie/Subs/French.vtt', length: 30 },
+    { id: 7, path: 'Movie/poster.jpg', length: 100 }
+  ];
+
+  assert.deepEqual(
+    torr.subtitleFiles(files, 1).map((f) => f.id),
+    [3, 4, 6, 5]
+  );
+  // для самих субтитров ничего не подбираем
+  assert.deepEqual(torr.subtitleFiles(files, 3), []);
+});
+
+test('subtitleFiles: сезонный пак подбирает только субтитры выбранной серии', () => {
+  const files = [
+    { id: 1, path: 'Show/Show.S01E05.1080p.mkv', length: 1000 },
+    { id: 2, path: 'Show/Show.S01E06.1080p.mkv', length: 1000 },
+    { id: 3, path: 'Show/Show.S01E05.1080p.rus.ass', length: 50 },
+    { id: 4, path: 'Show/Show.S01E06.1080p.rus.ass', length: 50 },
+    { id: 5, path: 'Show/Subs/Show.S01E05.1080p/2_English.srt', length: 40 },
+    { id: 6, path: 'Show/Rus Sub/[Fansub] Show - 05.ass', length: 45 },
+    { id: 7, path: 'Show/Rus Sub/[Fansub] Show - 06.ass', length: 45 },
+    { id: 8, path: 'Show/Subs/Show.S02E05.srt', length: 40 }
+  ];
+
+  // совпадают точное имя (3), папка с именем видео (5) и серия E05 (6), но не E06 и не S02E05
+  assert.deepEqual(
+    torr.subtitleFiles(files, 1).map((f) => f.id),
+    [3, 5, 6]
+  );
+});
+
+test('subtitleFiles: многосерийные части (Part1/Part2) и отдельные папки фильмов', () => {
+  const parts = [
+    { id: 1, path: '[Group]_Malice_Doll_Movie_Part1_(F65B84FB).mkv', length: 700 },
+    { id: 2, path: '[Group]_Malice_Doll_Movie_Part2_(1234ABCD).mkv', length: 700 },
+    { id: 3, path: 'Subs/Malice_Doll_Part1.ass', length: 30 },
+    { id: 4, path: 'Subs/Malice_Doll_Part2.ass', length: 30 }
+  ];
+  assert.deepEqual(
+    torr.subtitleFiles(parts, 1).map((f) => f.id),
+    [3]
+  );
+
+  const bundle = [
+    { id: 1, path: 'Film 1/movie.mkv', length: 2000 },
+    { id: 2, path: 'Film 1/Subs/rus.srt', length: 30 },
+    { id: 3, path: 'Film 2/movie.mkv', length: 2000 },
+    { id: 4, path: 'Film 2/Subs/rus.srt', length: 30 }
+  ];
+  assert.deepEqual(
+    torr.subtitleFiles(bundle, 1).map((f) => f.id),
+    [2]
+  );
+});
+
+test('subtitleUrls и launchUrl: передаёт ссылки /stream с именем папки и параметрами sub=', () => {
+  const torrent = makeTorrent({
+    hash: 'abc123',
+    files: [
+      { id: 1, path: 'Show/Show.S01E01.mkv', length: 1000 },
+      { id: 2, path: 'Show/Show.S01E02.mkv', length: 1000 },
+      { id: 3, path: 'Show/Show.S01E01.srt', length: 20 },
+      { id: 4, path: 'Show/Rus Sub/01.ass', length: 25 }
+    ]
+  });
+
+  const urls = torr.subtitleUrls(torrent, 1, 'http://torr:8090');
+  assert.deepEqual(urls, [
+    'http://torr:8090/stream/Show.S01E01.srt?link=abc123&index=3&play=1',
+    'http://torr:8090/stream/Rus%20Sub%20-%2001.ass?link=abc123&index=4&play=1'
+  ]);
+
+  const wna = torr.launchUrl('mpv', 'http://torr:8090/play/abc123/1', '', '', 'Show S01E01', 's1', urls);
+  assert.equal(
+    wna,
+    'wna://open?player=mpv&target=' +
+      encodeURIComponent('http://torr:8090/play/abc123/1') +
+      '&title=Show%20S01E01&session=s1' +
+      '&sub=' +
+      encodeURIComponent(urls[0]) +
+      '&sub=' +
+      encodeURIComponent(urls[1])
+  );
 });

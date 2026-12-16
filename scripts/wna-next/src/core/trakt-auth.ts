@@ -225,17 +225,21 @@ export async function fetchUserName(clientId: string, access: string): Promise<s
 export async function refreshToken(clientId: string, token: TraktToken): Promise<TraktToken | null> {
   if (!token.refresh) return null;
 
-  const result = await post(`${AUTH}/oauth/token`, {
-    grant_type: 'refresh_token',
-    refresh_token: token.refresh,
-    client_id: clientId,
-    redirect_uri: REDIRECT_URI
-  });
-  const next = tokenFrom(parse(result.text));
-  if (!next) return null;
+  try {
+    const result = await post(`${AUTH}/oauth/token`, {
+      grant_type: 'refresh_token',
+      refresh_token: token.refresh,
+      client_id: clientId,
+      redirect_uri: REDIRECT_URI
+    });
+    const next = tokenFrom(parse(result.text));
+    if (!next) return null;
 
-  next.user = token.user;
-  return next;
+    next.user = token.user;
+    return next;
+  } catch {
+    return null;
+  }
 }
 
 export function loadToken(): TraktToken | null {

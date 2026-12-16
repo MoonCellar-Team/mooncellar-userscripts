@@ -71,17 +71,19 @@ looks while hovering the poster.
   running episode number (`Dan Da Dan 08`, `Jojo 18`) — that is how anime
   trackers number episodes; numbers 0–9 are zero-padded, like on trackers.
 - **Search settings — a small window on the right.** The sliders button next to
-  the field opens a popover: title choice, `Absolute`, `No episode number`
+  the field opens a popover with the same set on every tab that has a search
+  (Jackett and TorrServer): title choice, `Absolute`, `No episode number`
   (`Mobland S02` — a whole-season release), `Title only` (`Mobland` — search the
   whole show/movie), `Normalize title` (drops punctuation and lowercases:
   `Spider-Man` → `spider man`; off by default, so the query keeps punctuation)
-  and the release order — by seeds, peers, size, date or name (re-sorting works
-  without a new request). The search status lives in the window footer now, no
-  longer under the search field. The chosen order, `Absolute`, the no-episode /
-  title-only scope and `Normalize title` are remembered per title next to the
-  tab and filters (`wna-next:views`), so reopening the card restores the search
-  the way it was left; only an explicit click is stored, not the automatic
-  title-only switch on the Sites tab.
+  and the release order — by seeds, peers, size, date or name. Jackett
+  re-sorts the rows without a new request; on TorrServer the order and the
+  scope toggles filter and re-sort the loaded list at once. The search status
+  lives in the window footer now, no longer under the search field. The chosen
+  order, `Absolute`, the no-episode / title-only scope and `Normalize title` are
+  remembered per title next to the tab and filters (`wna-next:views`), so
+  reopening the card restores the search the way it was left; only an explicit
+  click is stored, not the automatic title-only switch on the Sites tab.
 - **Jackett tab.** A Torznab search across every configured indexer in parallel:
   rows appear as soon as a tracker answers and are already sorted in the chosen
   order (seeds by default), instead of waiting for all of them. Each row has a
@@ -89,16 +91,20 @@ looks while hovering the poster.
   sends the release to TorrServer. Source chips above the list show every tracker
   with its release count; click one or several to narrow the rows (All restores
   them) without another request.
-- **TorrServer tab.** The search field holds only the title (it is editable): the
-  list shows torrents that contain every word of the title, and the search button
-  filters by what you typed. The search settings button next to it opens the same
-  title list as on Jackett: a title picked there filters the list at once. Season,
-  episode, absolute numbering, order and normalization are not shown there — they
-  belong to the Jackett query. ▶ opens the stream in mpv or VLC through the
+- **TorrServer tab.** The search field holds the full query — the same text as on
+  Jackett (`Mobland S02E08`), and the list shows torrents that contain every word
+  of it in the title, the name or a file path (a season pack named `Mobland S02`
+  whose files are `…S02E08…` still matches). The search button reloads the list
+  and filters it by what you typed; the search settings button next to it opens
+  the same set as on Jackett — title choice, scope, `Absolute`, normalization and
+  order — and any change filters and re-sorts the loaded list at once, without a
+  request to the server. Unlike on Sites the field is not saved as the card
+  title: it carries the episode. ▶ opens the stream in mpv or VLC through the
   `wna://` handler (see Setup: it installs once; the player is chosen in the
   settings; the player
-  window shows the title from the search field plus the season and episode
-  from the Trakt card — the same metadata the script sends when scrobbling, so
+  window shows the title from the Trakt card (the search field holds the full
+  query with the episode now) plus the season and episode from the same card —
+  the same metadata the script sends when scrobbling, so
   the window reads `Mobland S02E08` instead of the stream address with its
   `?link=…&index=…` query; the label goes both into the `/stream` address,
   which is encoded so the browser cannot break the link, and into the `title`
@@ -164,14 +170,15 @@ looks while hovering the poster.
   hold a "Check site availability" toggle and an "Excluded sites" multi-select:
   marked sites are hidden and not counted.
 - **A custom title is remembered.** When you pick another title in the search
-  settings or type one into the field on the TorrServer/Sites tab and search, it
+  settings on any tab, or type one into the field on the Sites tab and search, it
   is stored for that movie or show (`wna-next:aliases`) and used the next time
-  the panel opens.
+  the panel opens. Text typed into Jackett or TorrServer is a full query, episode
+  included, so it is not saved as the title.
 - **Both a button and Enter.** Next to the query field there is a magnifier
-  button: on Jackett it searches the full query (title, season, episode), on
-  TorrServer — the title. The Sites tab has no button: site links take the title
-  from the field right away, without a click. Enter searches on Jackett and
-  TorrServer, and on Sites it also refreshes the links without a click.
+  button: on Jackett and TorrServer it searches the full query (title, season,
+  episode). The Sites tab has no button: site links take the title from the field
+  right away, without a click. Enter searches on Jackett and TorrServer, and on
+  Sites it also refreshes the links without a click.
 - **Settings inside the panel.** The ⚙ gear to the right of the tabs: language,
   default tab (auto — Jackett when its API key is set, Sites otherwise), Jackett
   address and API key, the TMDB key for alternative titles, the TorrServer
