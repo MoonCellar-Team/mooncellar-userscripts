@@ -38,6 +38,8 @@ export interface Alternatives {
   primary: string;
   titles: string[];
   absolute: number;
+  /** Год выхода из TMDB (YYYY), когда на карточке/в slug его не было. */
+  year: string;
   failed: boolean;
 }
 
@@ -54,6 +56,8 @@ interface TmdbInfo {
   name?: string;
   ids?: { tmdb?: number };
   seasons?: SeasonCount[];
+  first_air_date?: string;
+  release_date?: string;
 }
 
 interface TmdbTitles {
@@ -382,6 +386,15 @@ async function findTmdbId(info: AliasInfo): Promise<string> {
   }
 }
 
+/** Год выхода (YYYY) из ответа TMDB (`/movie/{id}` или `/tv/{id}`). */
+export function tmdbYear(
+  info: Pick<TmdbInfo, 'release_date' | 'first_air_date'> | null | undefined
+): string {
+  const raw = (info && (info.release_date || info.first_air_date)) || '';
+  const match = /^(\d{4})/.exec(String(raw).trim());
+  return match ? match[1] : '';
+}
+
 /**
  * Названия и абсолютный номер для карточки из TMDB (original_name,
  * alternative_titles, сезоны). Ошибка одного запроса не валит остальные.
@@ -439,6 +452,7 @@ export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
       primary,
       titles,
       absolute: absoluteEpisode(seasons, info.season, info.episode),
+      year: tmdbYear(tmdbInfo),
       failed: !!state.tmdbKey && !tmdbId
     };
   })();

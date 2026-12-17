@@ -8,6 +8,7 @@ import {
   titleKey,
   tmdbSearchId,
   tmdbSearchUrl,
+  tmdbYear,
   uniqueTitles
 } from '../src/core/aliases.ts';
 
@@ -183,4 +184,11 @@ test('tmdbSearchId: предпочитает точное совпадение �
     tmdbSearchId(mhaResults, { title: 'Boku No Hero Academia', slug: 'boku-no-hero-academia' }),
     '65930'
   );
+});
+
+test('tmdbYear: берёт 4-значный год из release_date или first_air_date', () => {
+  assert.equal(tmdbYear({ first_air_date: '1979-04-07' }), '1979');
+  assert.equal(tmdbYear({ release_date: '1999-03-31' }), '1999');
+  assert.equal(tmdbYear({ first_air_date: '' }), '');
+  assert.equal(tmdbYear(null), '');
 });

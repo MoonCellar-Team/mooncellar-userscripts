@@ -368,6 +368,15 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
     '        </button>',
     '      </div>',
+    '      <div class="tjx-opts-row">',
+    '        <span class="tjx-opts-label">' + t('opts.year') + '</span>',
+    '        <button class="tj-toggle tjx-year-toggle" type="button" role="switch"' +
+      ' aria-checked="false" aria-label="' + t('opts.year') + '">',
+    '          <span class="tj-toggle__label">' + t('common.off') + '</span>',
+    '          <span class="tj-toggle__knob"></span>',
+    '          <span class="tj-toggle__label">' + t('common.on') + '</span>',
+    '        </button>',
+    '      </div>',
     '      <label class="tjx-opts-row tjx-opts-col">',
     '        <span class="tjx-opts-label">' + t('opts.order') + '</span>',
     '        <div class="tjx-order-holder"></div>',
@@ -468,6 +477,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   const absoluteToggle = pick<HTMLButtonElement>(shell, '.tjx-absolute-toggle');
   const scopeSeasonToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-season');
   const scopeTitleToggle = pick<HTMLButtonElement>(shell, '.tjx-scope-title');
+  const yearToggle = pick<HTMLButtonElement>(shell, '.tjx-year-toggle');
   const normalizeButton = pick<HTMLButtonElement>(shell, '.tjx-normalize');
 
   const orderSelect: DropdownApi = createDropdown({
@@ -536,6 +546,13 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   // выбор альтернативного названия и абсолютная нумерация — как в старом скрипте
   let absoluteNumber = 0;
   let useAbsolute = !!info.episode && savedView?.options?.absolute === true;
+  // год из TMDB, если в slug и заголовке карточки его не было
+  let catalogYear = '';
+  // по умолчанию год включён у фильмов и выключен у сериалов
+  let includeYear =
+    typeof savedView?.options?.year === 'boolean'
+      ? savedView.options.year
+      : info.kind === 'movie';
   // сколько серии оставлять в запросе: full | season | title
   let scope: QueryScope = savedView?.options?.scope ?? 'full';
   let normalizeOn = savedView?.options?.normalize === true;
@@ -576,9 +593,21 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   const currentAlias = (): string => aliasSelect.getValue() || info.title;
 
-  /** Название без сезона и серии: так ищет база сайтов. */
+  const resolvedYear = (): string => String(info.year || catalogYear || '').trim();
+
+  /** Название без сезона, серии и года. */
   const titleQuery = (): string =>
     normalizeOn ? normalizeTitle(currentAlias()) || currentAlias() : currentAlias();
+
+  /** Запрос для вкладки «Сайты»: название и год, если он включён. */
+  const sitesQuery = (): string =>
+    composeQuery({
+      title: titleQuery(),
+      kind: info.kind,
+      year: resolvedYear(),
+      scope: 'title',
+      includeYear
+    });
 
   /** Полный запрос для Jackett и TorrServer: название, сезон, серия, год. */
   const fullQuery = (): string =>
@@ -587,17 +616,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       kind: info.kind,
       season: info.season,
       episode: info.episode,
-      year: info.year,
+      year: resolvedYear(),
       absolute: useAbsolute && absoluteNumber ? absoluteNumber : undefined,
-      scope
+      scope,
+      includeYear
     });
 
   /**
    * В поле — то, что ищет текущая вкладка: Jackett и TorrServer полный запрос,
-   * база сайтов — только название (сайты ищут по названию, без серии).
+   * база сайтов — название (и год, если включён в настройках поиска).
    */
   const syncInput = (): void => {
-    input.value = tab === 'jackett' || tab === 'torrserver' ? fullQuery() : titleQuery();
+    input.value = tab === 'jackett' || tab === 'torrserver' ? fullQuery() : sitesQuery();
   };
 
   const rebuild = (): void => {
@@ -627,7 +657,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   /** Название, набранное в поле, становится alias карточки и запоминается. */
   const adoptAlias = (value: string): void => {
     const title = value.trim();
-    if (!title || title === currentAlias()) return;
+    if (!title || title === currentAlias() || title === sitesQuery()) return;
 
     if (titles.includes(title)) aliasSelect.setValue(title);
     else fillAliases([title, ...titles], title);
@@ -667,6 +697,26 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     rememberOptions();
   });
 
+  const syncYearToggle = (): void => {
+    const year = resolvedYear();
+    yearToggle.disabled = !year;
+    const on = includeYear && !!year;
+    yearToggle.setAttribute('aria-checked', on ? 'true' : 'false');
+    yearToggle.classList.toggle('is-on', on);
+    if (year) yearToggle.title = year;
+    else yearToggle.removeAttribute('title');
+  };
+
+  syncYearToggle();
+
+  yearToggle.addEventListener('click', () => {
+    if (!resolvedYear()) return;
+    includeYear = !includeYear;
+    syncYearToggle();
+    applySearch();
+    rememberOptions();
+  });
+
   // «без номера серии» и «только название» — взаимоисключающие
   const setScope = (next: typeof scope): void => {
     scope = next;
@@ -697,7 +747,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         order,
         scope: scopeTouched ? scope : 'full',
         normalize: normalizeOn,
-        absolute: useAbsolute
+        absolute: useAbsolute,
+        year: includeYear
       }
     });
   }
@@ -794,6 +845,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         if (!document.body.contains(shell)) return;
 
         absoluteNumber = data.absolute;
+        catalogYear = data.year;
+        syncYearToggle();
 
         // название из каталога уточняет пунктуацию и регистр заголовка из slug
         // («Jojo S Bizarre Adventure» → «JoJo's Bizarre Adventure»)
@@ -821,7 +874,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   refreshAliases();
 
-  input.value = tab === 'jackett' || tab === 'torrserver' ? fullQuery() : titleQuery();
+  input.value = tab === 'jackett' || tab === 'torrserver' ? fullQuery() : sitesQuery();
   input.addEventListener('input', () => {
     queryTouched = true;
     // на Sites кнопки поиска нет: ссылки сайтов идут за введённым названием

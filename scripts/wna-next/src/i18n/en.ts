@@ -31,6 +31,7 @@ export default {
   'opts.title': 'Search settings',
   'opts.noEpisode': 'No episode number',
   'opts.noSeason': 'Title only',
+  'opts.year': 'Include year',
   'opts.order': 'Order',
   'opts.normalize': 'Normalize title',
   'order.seeds': 'By seeders',

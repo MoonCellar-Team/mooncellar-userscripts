@@ -103,7 +103,8 @@ test('настройки поиска сохраняются и пережива
     order: 'size' as const,
     scope: 'season' as const,
     normalize: true,
-    absolute: true
+    absolute: true,
+    year: true
   };
   views.saveView('show:opts', { ...view, options });
 
@@ -117,6 +118,13 @@ test('настройки поиска сохраняются и пережива
 
   assert.equal(views.loadView('show:opts')?.tab, 'jackett');
   assert.deepEqual(views.loadView('show:opts')?.options, options);
+
+  // явное выключение года тоже сохраняется (для фильмов)
+  views.saveView('movie:the-matrix-1999', {
+    ...view,
+    options: { ...options, year: false }
+  });
+  assert.equal(views.loadView('movie:the-matrix-1999')?.options?.year, false);
 });
 
 test('старые записи без настроек поиска не получают их сами', () => {
@@ -135,7 +143,7 @@ test('неизвестные настройки поиска читаются к
       'show:badopts': {
         tab: 'jackett',
         filters: view.filters,
-        options: { order: 'oops', scope: 'oops', normalize: 'yes', absolute: 1 }
+        options: { order: 'oops', scope: 'oops', normalize: 'yes', absolute: 1, year: 'yes' }
       }
     })
   );

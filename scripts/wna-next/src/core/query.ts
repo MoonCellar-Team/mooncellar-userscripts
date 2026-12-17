@@ -231,6 +231,9 @@ export function normalizeTitle(title: string | null | undefined): string {
  * `absolute` — номер эпизода без сезона: на аниме-трекерах серии нумеруются
  * подряд, и «Title 18» ищется лучше, чем «Title S02E08». Номер дополняется
  * до двух знаков («08»), трекеры пишут серии двумя цифрами.
+ *
+ * `includeYear` решает, добавлять ли год сразу после названия: по умолчанию
+ * год есть у фильмов и выключен у сериалов, но настройка поиска меняет оба.
  */
 export function composeQuery({
   title,
@@ -239,21 +242,27 @@ export function composeQuery({
   episode,
   year,
   absolute,
-  scope = 'full'
+  scope = 'full',
+  includeYear
 }: ComposeInput): string {
   const name = stripEpisodeMark(String(title || '').trim());
   if (!name) return '';
 
-  if (kind === 'movie') return year ? `${name} ${year}` : name;
-  if (scope === 'title') return name;
+  const yearText = String(year || '').trim();
+  const withYear = includeYear ?? kind === 'movie';
+  const cleanName = withYear && yearText ? stripSlugYear(name, yearText) || name : name;
+  const base = withYear && yearText ? `${cleanName} ${yearText}` : name;
+
+  if (kind === 'movie') return base;
+  if (scope === 'title') return base;
 
   if (season) {
-    if (scope === 'season' || !episode) return `${name} S${pad(season)}`;
-    if (absolute) return `${name} ${pad(absolute)}`;
-    return `${name} S${pad(season)}E${pad(episode)}`;
+    if (scope === 'season' || !episode) return `${base} S${pad(season)}`;
+    if (absolute) return `${base} ${pad(absolute)}`;
+    return `${base} S${pad(season)}E${pad(episode)}`;
   }
 
-  return name;
+  return base;
 }
 
 /** Собирает запрос по pathname страницы и видимому заголовку карточки. */

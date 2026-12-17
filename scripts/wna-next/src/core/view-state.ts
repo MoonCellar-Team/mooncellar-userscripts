@@ -28,6 +28,8 @@ export interface ViewOptions {
   scope: QueryScope;
   normalize: boolean;
   absolute: boolean;
+  /** Включать ли год в запрос; без поля — умолчание по типу (фильм: да, сериал: нет). */
+  year?: boolean;
 }
 
 export interface ViewState {
@@ -59,12 +61,14 @@ function parseOptions(value: unknown): ViewOptions | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 
   const item = value as Record<string, unknown>;
-  return {
+  const options: ViewOptions = {
     order: isSortOrder(item.order) ? item.order : 'seeds',
     scope: isScope(item.scope) ? item.scope : 'full',
     normalize: item.normalize === true,
     absolute: item.absolute === true
   };
+  if (typeof item.year === 'boolean') options.year = item.year;
+  return options;
 }
 
 function parseView(value: unknown): ViewState | null {
@@ -140,12 +144,14 @@ function isScope(value: unknown): value is QueryScope {
 
 /** Проверенное значение для записи: мусор из формы не попадает в localStorage. */
 function cleanOptions(value: ViewOptions): ViewOptions {
-  return {
+  const options: ViewOptions = {
     order: isSortOrder(value.order) ? value.order : 'seeds',
     scope: isScope(value.scope) ? value.scope : 'full',
     normalize: value.normalize === true,
     absolute: value.absolute === true
   };
+  if (typeof value.year === 'boolean') options.year = value.year;
+  return options;
 }
 
 /**

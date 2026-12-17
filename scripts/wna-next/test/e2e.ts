@@ -654,6 +654,7 @@ const server = createServer((request, response) => {
       '/tv/500': {
         name: 'Mobland',
         original_name: 'Mobland Original',
+        first_air_date: '2025-03-30',
         seasons: [
           { season_number: 1, episode_count: 10 },
           { season_number: 2, episode_count: 10 }
@@ -938,6 +939,7 @@ const server = createServer((request, response) => {
       const absoluteToggle = document.querySelector('.tjx-absolute-toggle');
       const scopeSeason = document.querySelector('.tjx-scope-season');
       const scopeTitle = document.querySelector('.tjx-scope-title');
+      const yearToggle = document.querySelector('.tjx-year-toggle');
       const normalizeBtn = document.querySelector('.tjx-normalize');
       // порядок результатов — тоже универсальный дропдаун
       const orderSelect = document.querySelector('.tjx-dd[data-name="order"]');
@@ -1032,6 +1034,18 @@ const server = createServer((request, response) => {
       scopes.mutual = scopeSeason.getAttribute('aria-checked');
       scopeTitle.click();
       scopes.full = query();
+
+      // включение года: год пришёл из TMDB, добавляется сразу после названия
+      scopes.yearBefore = yearToggle.getAttribute('aria-checked');
+      yearToggle.click();
+      scopes.withYear = query();
+      scopeSeason.click();
+      scopes.seasonWithYear = query();
+      scopeTitle.click();
+      scopes.titleWithYear = query();
+      scopeTitle.click();
+      yearToggle.click();
+      scopes.yearReset = query();
 
       await pick('Mobland Town');
       normalizeBtn.click();
@@ -1180,6 +1194,7 @@ const server = createServer((request, response) => {
         bar: document.querySelector('.tjx-query').value,
         scopeTitle: document.querySelector('.tjx-scope-title').getAttribute('aria-checked'),
         scopeSeason: document.querySelector('.tjx-scope-season').getAttribute('aria-checked'),
+        year: document.querySelector('.tjx-year-toggle').getAttribute('aria-checked'),
         normalize: document.querySelector('.tjx-normalize').getAttribute('aria-pressed'),
         order: document.querySelector('.tjx-dd[data-name="order"]').dataset.value,
         filters: [
@@ -1660,11 +1675,29 @@ const server = createServer((request, response) => {
         key: pageBtn ? pageBtn.dataset.key : ''
       };
 
+      // у фильма год включён по умолчанию, а переключатель в настройках поиска его снимает
+      let movieYear = null;
+      if (pageBtn) {
+        pageBtn.click();
+        await wait(300);
+        const movieToggle = document.querySelector('.tjx-year-toggle');
+        const before = document.querySelector('.tjx-query').value;
+        const checkedBefore = movieToggle.getAttribute('aria-checked');
+        movieToggle.click();
+        const afterOff = document.querySelector('.tjx-query').value;
+        const checkedAfter = movieToggle.getAttribute('aria-checked');
+        movieToggle.click();
+        const afterOn = document.querySelector('.tjx-query').value;
+        movieYear = { before, checkedBefore, afterOff, checkedAfter, afterOn };
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      }
+
       document.getElementById('e2e-out').textContent = JSON.stringify({
         fallback,
         traktApiCalls: window.__traktApiCalls,
         opts,
         scopes,
+        movieYear,
         order: { bySize, bySeeds },
         dots,
         excluded,
@@ -2098,10 +2131,14 @@ if (!match || !match[1].trim()) {
     'вид названия не записан в localStorage: ' + result.restored.stored.slice(0, 120)
   );
   check(
-    /"options":\{"order":"size","scope":"season","normalize":true,"absolute":false\}/.test(
+    /"options":\{"order":"size","scope":"season","normalize":true,"absolute":false,"year":false\}/.test(
       result.restored.stored
     ),
     'настройки поиска не записаны в localStorage: ' + result.restored.stored.slice(0, 200)
+  );
+  check(
+    result.restored.year === 'false',
+    'настройка года не восстановилась: ' + result.restored.year
   );
   check(result.siteOpen.tabs === 1, 'клик по сайту открыл вкладок: ' + result.siteOpen.tabs);
   check(!result.siteOpen.frame, 'рамка iframe осталась в окне');
@@ -2189,6 +2226,23 @@ if (!match || !match[1].trim()) {
   check(result.scopes.mutual === 'false', 'режимы «без серии» и «только название» не исключают друг друга');
   check(result.scopes.full === 'Mobland S02E08', 'возврат к полному запросу — ' + result.scopes.full);
   check(
+    result.scopes.yearBefore === 'false' &&
+      result.scopes.withYear === 'Mobland 2025 S02E08' &&
+      result.scopes.seasonWithYear === 'Mobland 2025 S02' &&
+      result.scopes.titleWithYear === 'Mobland 2025' &&
+      result.scopes.yearReset === 'Mobland S02E08',
+    'год в настройках поиска сериала — ' + JSON.stringify(result.scopes)
+  );
+  check(
+    result.movieYear &&
+      result.movieYear.before === 'The Matrix 1999' &&
+      result.movieYear.checkedBefore === 'true' &&
+      result.movieYear.afterOff === 'The Matrix' &&
+      result.movieYear.checkedAfter === 'false' &&
+      result.movieYear.afterOn === 'The Matrix 1999',
+    'год в настройках поиска фильма — ' + JSON.stringify(result.movieYear)
+  );
+  check(
     result.scopes.normalized === 'mobland town S02E08',
     'нормализация названия — ' + result.scopes.normalized
   );
@@ -2264,7 +2318,7 @@ if (!match || !match[1].trim()) {
   check(
     // панель открыта до переключения языка — подписи в ней английские
     result.torrents.optsShown.join('|') ===
-      'Title|Absolute|No episode number|Title only|Order|normalize',
+      'Title|Absolute|No episode number|Title only|Include year|Order|normalize',
     'на TorrServer неполный набор настроек: ' + result.torrents.optsShown.join('|')
   );
   check(

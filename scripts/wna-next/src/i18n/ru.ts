@@ -29,6 +29,7 @@ export default {
   'opts.title': 'Настройки поиска',
   'opts.noEpisode': 'Без номера серии',
   'opts.noSeason': 'Только название',
+  'opts.year': 'Год в запросе',
   'opts.order': 'Сортировка',
   'opts.normalize': 'Нормализовать название',
   'order.seeds': 'По сидам',

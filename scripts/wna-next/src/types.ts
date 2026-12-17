@@ -33,6 +33,8 @@ export interface ComposeInput {
   year?: string | number;
   absolute?: number | null;
   scope?: QueryScope;
+  /** Включать ли год в запрос; по умолчанию — да для фильмов, нет для сериалов. */
+  includeYear?: boolean;
 }
 
 /** Сайт в базе после разворачивания: язык, раздел, категория. */

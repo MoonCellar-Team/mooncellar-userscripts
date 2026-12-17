@@ -296,6 +296,42 @@ test('composeQuery: абсолютный номер уступает scope', () 
   assert.equal(composeQuery({ ...base, scope: 'title' }), 'Dan Da Dan');
 });
 
+test('composeQuery: includeYear включает год у сериалов и выключает у фильмов', () => {
+  const show: ComposeInput = {
+    title: 'Mobland',
+    kind: 'show',
+    season: 2,
+    episode: 8,
+    year: '2025'
+  };
+  assert.equal(composeQuery(show), 'Mobland S02E08');
+  assert.equal(composeQuery({ ...show, includeYear: true }), 'Mobland 2025 S02E08');
+  assert.equal(composeQuery({ ...show, includeYear: true, scope: 'season' }), 'Mobland 2025 S02');
+  assert.equal(composeQuery({ ...show, includeYear: true, scope: 'title' }), 'Mobland 2025');
+  assert.equal(composeQuery({ ...show, includeYear: true, absolute: 18 }), 'Mobland 2025 18');
+  assert.equal(
+    composeQuery({ title: 'Mobile Suit Gundam', kind: 'show', year: '1979', includeYear: true }),
+    'Mobile Suit Gundam 1979'
+  );
+  // год уже в названии — не дублируется
+  assert.equal(
+    composeQuery({ title: 'Mobile Suit Gundam (1979)', kind: 'show', year: '1979', includeYear: true }),
+    'Mobile Suit Gundam 1979'
+  );
+  // без известного года ничего лишнего не дописывается
+  assert.equal(composeQuery({ ...show, year: undefined, includeYear: true }), 'Mobland S02E08');
+
+  // у фильмов год включён по умолчанию, но его можно выключить
+  assert.equal(
+    composeQuery({ title: 'The Matrix', kind: 'movie', year: '1999', includeYear: false }),
+    'The Matrix'
+  );
+  assert.equal(
+    composeQuery({ title: 'The Matrix', kind: 'movie', year: '1999', includeYear: true }),
+    'The Matrix 1999'
+  );
+});
+
 test('normalizeTitle: без пунктуации и строчными', () => {
   assert.equal(normalizeTitle('Spider-Man: No Way Home'), 'spider man no way home');
   assert.equal(normalizeTitle('  «Слово»  пацана! '), 'слово пацана');
