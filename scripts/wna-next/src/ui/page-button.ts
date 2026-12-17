@@ -26,17 +26,29 @@ import type { QueryInfo } from '../types.ts';
 
 const CLASS = 'tj-btn tj-page-btn';
 
-/** Запрос по адресу страницы; h1 уточняет пунктуацию названия. */
+const RE_HEADING_YEAR = /\s+\(?((?:19|20)\d{2})\)?$/;
+
+/** Запрос по адресу страницы; h1 уточняет пунктуацию названия и год сериала. */
 function pageInfo(): QueryInfo | null {
   const base = buildQuery(location.pathname);
   if (!base || !base.q) return null;
 
-  const heading = (document.querySelector('h1')?.textContent || '').trim();
-  // h1 может быть заголовком вкладки («Comments»), поэтому берём его, только
-  // если он совпадает с названием из slug без пунктуации
-  if (!heading || normalizeTitle(heading) !== normalizeTitle(base.title)) return base;
+  const heading = (document.querySelector('h1')?.textContent || '').replace(/\s+/g, ' ').trim();
+  if (!heading) return base;
 
-  return buildQuery(location.pathname, heading) || base;
+  // h1 может быть заголовком вкладки («Comments»), поэтому берём его, только
+  // если он совпадает с названием из slug без пунктуации (с учётом года рядом,
+  // как «Mobile Suit Gundam 1979» на og.trakt.tv)
+  if (normalizeTitle(heading) === normalizeTitle(base.title)) {
+    return buildQuery(location.pathname, heading) || base;
+  }
+
+  const yearMatch = RE_HEADING_YEAR.exec(heading);
+  const withoutYear = yearMatch ? heading.slice(0, yearMatch.index).trim() : '';
+  if (!withoutYear || normalizeTitle(withoutYear) !== normalizeTitle(base.title)) return base;
+
+  const refined = buildQuery(location.pathname, withoutYear) || base;
+  return !refined.year && yearMatch ? { ...refined, year: yearMatch[1] } : refined;
 }
 
 /**

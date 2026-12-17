@@ -121,6 +121,16 @@ test('кириллический заголовок шоу важнее англ
   assert.equal(buildQuery('/shows/mobland', 'Мабленд')!.q, 'Мабленд');
 });
 
+test('год из слага шоу сохраняется для поиска в TMDB, но не попадает в запрос', () => {
+  const show = buildQuery('/shows/battlestar-galactica-2004', 'Battlestar Galactica')!;
+  assert.equal(show.year, '2004');
+  assert.equal(show.q, 'Battlestar Galactica');
+
+  const episode = buildQuery('/shows/battlestar-galactica-2004/seasons/1/episodes/2', '')!;
+  assert.equal(episode.year, '2004');
+  assert.equal(episode.q, 'Battlestar Galactica S01E02');
+});
+
 test('видимый заголовок важнее слага: знаки сохраняются', () => {
   assert.equal(
     buildQuery('/movies/spider-man-no-way-home-2021', 'Spider-Man: No Way Home')!.q,

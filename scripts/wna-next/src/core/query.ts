@@ -263,14 +263,14 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
   if (match) {
     const season = Number(match[2] || 1);
     const episode = Number(match[3]);
-    const { title } = pickEpisodeTitle(match[1], visible);
+    const { title, year } = pickEpisodeTitle(match[1], visible);
     return {
       title,
       slug: match[1],
       kind: 'show',
       season,
       episode,
-      year: undefined,
+      year: year || undefined,
       q: composeQuery({ title, kind: 'show', season, episode })
     };
   }
@@ -294,14 +294,14 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
 
   if (match && !NOT_A_TITLE.has(match[1])) {
     const season = Number(match[2]);
-    const { title } = pickEpisodeTitle(match[1], visible);
+    const { title, year } = pickEpisodeTitle(match[1], visible);
     return {
       title,
       slug: match[1],
       kind: 'show',
       season,
       episode: null,
-      year: undefined,
+      year: year || undefined,
       q: composeQuery({ title, kind: 'show', season })
     };
   }
@@ -309,14 +309,14 @@ export function buildQuery(pathname: string, visible?: string): QueryInfo | null
   match = RE_SHOW.exec(pathname);
 
   if (match && !NOT_A_TITLE.has(match[1])) {
-    const { title } = pickTitle(match[1], visible);
+    const { title, year } = pickTitle(match[1], visible);
     return {
       title,
       slug: match[1],
       kind: 'show',
       season: null,
       episode: null,
-      year: undefined,
+      year: year || undefined,
       q: title
     };
   }
@@ -455,7 +455,11 @@ export function buildQueryFromCard({
       season: mark.season,
       episode: mark.episode
     };
-    return { ...parts, year: undefined, q: composeQuery(parts) };
+    return {
+      ...parts,
+      year: base?.year || (slug ? fromSlug(slug).year || undefined : undefined),
+      q: composeQuery(parts)
+    };
   }
 
   return base;

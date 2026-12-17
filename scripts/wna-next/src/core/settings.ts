@@ -1,22 +1,17 @@
 /**
- * Настройки скрипта: адреса Jackett и TorrServer, плеер, ключи Trakt и TMDB.
+ * Настройки скрипта: адреса Jackett и TorrServer, плеер, ключ TMDB.
  *
  * Хранятся в localStorage страницы trakt.tv (префикс `wna-next:`), правятся
  * шестерёнкой в окне скрипта — GM-меню и GM-хранилище не используются.
  * Значения читаются один раз при старте; форма правит тот же объект state.
  *
- * Ключи Trakt и TMDB нужны только для альтернативных названий. По умолчанию
- * подставлены публичные ключи старого проекта (sergeyhist) — они читают
- * только каталоги названий. Ключ TMDB правится в форме, пустое поле отключает
- * источник. Ключ Trakt вшит: отдельного API-ключа Trakt новым пользователям
- * больше не выдаёт (приложение даёт только Client ID), поэтому поля нет — уже
- * сохранённое значение по-прежнему используется, когда оно есть.
+ * Ключ TMDB нужен для альтернативных названий, сезонов и id локальной папки.
+ * По умолчанию подставлен публичный ключ старого проекта (sergeyhist),
+ * пользователь может вписать свой; пустое поле выключает источник.
  */
 const PREFIX = 'wna-next:';
 
-/** Публичные ключи старого trakt-watch-now-alternative — значения по умолчанию. */
-export const DEFAULT_TRAKT_KEY =
-  'd87cd4dc7419e7be1f670003b112ccbd66c4a67e8f360c71abd7a9aef8f46e8d';
+/** Публичный ключ TMDB старого trakt-watch-now-alternative — значение по умолчанию. */
 export const DEFAULT_TMDB_KEY = 'a6dc8b1bcbeeaf4c970242298ccf059f';
 
 /** Какой внешний плеер открывать по ссылке на поток. */
@@ -31,7 +26,6 @@ export type DefaultTab = 'auto' | StartTab;
 interface Defaults {
   base: string;
   key: string;
-  traktKey: string;
   tmdbKey: string;
   checkStatus: boolean;
   excluded: string[];
@@ -49,7 +43,6 @@ interface Defaults {
 const DEFAULTS: Defaults = {
   base: 'http://127.0.0.1:9117',
   key: '',
-  traktKey: DEFAULT_TRAKT_KEY,
   tmdbKey: DEFAULT_TMDB_KEY,
   checkStatus: true,
   excluded: [],
@@ -62,7 +55,7 @@ const DEFAULTS: Defaults = {
   playerPath: '',
   // абсолютный путь к папке с видео; пусто — обработчик ищет папку по имени
   folderPath: '',
-  // публичный ключ каталога авторизацию не поддерживает — нужен свой client_id
+  // client_id своего приложения Trakt — для OAuth-скробблинга
   scrobbleClientId: '',
   // скробблинг включён: без токена он всё равно молчит
   scrobbleEnabled: true
@@ -72,7 +65,6 @@ const DEFAULTS: Defaults = {
 export interface SettingsState {
   base: string;
   key: string;
-  traktKey: string;
   tmdbKey: string;
   excluded: string[];
   checkStatus: boolean;
@@ -176,8 +168,7 @@ export const STORAGE_PREFIX = PREFIX;
 export const state: SettingsState = {
   base: String(read('base') || DEFAULTS.base).replace(/\/+$/, ''),
   key: String(read('key') || ''),
-  // пустая строка у ключей каталогов — осознанное «источник выключен»
-  traktKey: String(read('traktKey') || '').trim(),
+  // пустая строка у ключа TMDB — осознанное «источник выключен»
   tmdbKey: String(read('tmdbKey') || '').trim(),
   // сайты, которые пользователь убрал из списка (по названиям)
   excluded: readList('excluded'),

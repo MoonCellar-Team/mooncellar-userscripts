@@ -1,31 +1,27 @@
 /**
  * Альтернативные названия и абсолютная нумерация.
  *
- * Как в старом trakt-watch-now-alternative: по карточке берём с Trakt
- * (каноническое название, aliases, сезоны с числом эпизодов) и с TMDB
- * (original_name и alternative_titles). Это единственные сетевые запросы в
- * скрипте, кроме Jackett, и идут они только по клику на карточку — не при
- * загрузке страницы.
+ * По карточке берём данные с TMDB: каноническое название, original_name,
+ * alternative_titles и число эпизодов по сезонам (для сериалов). Запросы
+ * идут только по клику на карточку — не при загрузке страницы.
  *
  * Каноническое название нужно потому, что заголовок эпизодной карточки Trakt
  * не показывает: название шоу собирается из slug и теряет пунктуацию
- * («Jojo S Bizarre Adventure»). Trakt отдаёт правильное «JoJo's Bizarre
- * Adventure», и оно подставляется в запрос вместо slug-версии.
+ * («Jojo S Bizarre Adventure»). TMDB отдаёт правильное «JoJo's Bizarre
+ * Adventure», и оно уточняет пунктуацию и регистр заголовка.
  *
  * Названия нужны для ру-трекеров и аниме: оригинальное японское имя или
- * русский алиас ищется заметно лучше английского названия с Trakt.
- * Абсолютный номер — сумма эпизодов прошлых сезонов плюс текущий: «Dan Da Dan 18»
- * вместо «Dan Da Dan S02E08».
+ * локальный алиас ищется заметно лучше английского названия с Trakt.
+ * Абсолютный номер — сумма эпизодов прошлых сезонов плюс текущий:
+ * «Dan Da Dan 18» вместо «Dan Da Dan S02E08».
  *
  * Ключ TMDB — из настроек скрипта (шестерёнка → «TMDB API key»): пустое поле
- * выключает источник, остальные запросы идут, список названий просто короче.
- * Ключ каталога Trakt вшит в сборку — поля для него нет.
+ * выключает источник.
  */
 import { state } from './settings.ts';
 import { fromSlug, normalizeTitle, stripEpisodeMark } from './query.ts';
 import type { Kind } from '../types.ts';
 
-const TRAKT_API = 'https://api.trakt.tv';
 const TMDB_API = 'https://api.themoviedb.org/3';
 
 export interface AliasInfo {
@@ -42,16 +38,13 @@ export interface Alternatives {
   primary: string;
   titles: string[];
   absolute: number;
-  failed: { trakt: boolean; tmdb: boolean };
+  failed: boolean;
 }
 
-interface TraktSeason {
+export interface SeasonCount {
+  season_number?: number;
   number?: number;
   episode_count?: number;
-}
-
-interface TraktAlias {
-  title?: string;
 }
 
 interface TmdbInfo {
@@ -60,6 +53,7 @@ interface TmdbInfo {
   title?: string;
   name?: string;
   ids?: { tmdb?: number };
+  seasons?: SeasonCount[];
 }
 
 interface TmdbTitles {
@@ -71,23 +65,18 @@ interface TmdbAliasTitle {
   title?: string;
 }
 
-/** Ответ Trakt по slug: заодно каноническое название и id TMDB. */
-interface TmdbBase {
+export interface TmdbSearchItem {
+  id?: number;
+  name?: string;
+  original_name?: string;
   title?: string;
-  year?: number;
-  ids?: { tmdb?: number; trakt?: number; imdb?: string; tvdb?: number };
+  original_title?: string;
+  first_air_date?: string;
+  release_date?: string;
 }
 
 interface TmdbSearchResult {
-  results?: { id?: number }[];
-}
-
-function traktHeaders(): Record<string, string> {
-  return {
-    'Content-Type': 'application/json',
-    'trakt-api-version': '2',
-    'trakt-api-key': state.traktKey
-  };
+  results?: TmdbSearchItem[];
 }
 
 /** GET → JSON; через GM_xmlhttpRequest (обход CORS), иначе fetch. */
@@ -149,6 +138,13 @@ const normalize = (title: string | null | undefined): string =>
     .trim();
 
 /**
+ * Слитный ключ без пунктуации и пробелов: «JoJo's Bizarre Adventure» и
+ * «Jojo S Bizarre Adventure», «Don't Look Up» и «Dont Look Up» совпадают.
+ */
+const compactTitle = (title: string | null | undefined): string =>
+  normalizeTitle(title).replace(/\s+/g, '');
+
+/**
  * Ключ сравнения названий: без номера серии, учёта регистра и лишних пробелов.
  * Одно и то же название приходит из памяти, карточки и каталога в разном виде.
  */
@@ -204,23 +200,23 @@ export function mergeTitles(
 }
 
 /**
- * Основное название из каталога вместо собранного из ссылки.
+ * Уточнённое название из каталога вместо собранного из ссылки.
  *
  * У эпизодной карточки Trakt заголовок не виден (alt — это название эпизода),
  * и название шоу берётся из slug: «Jojo S Bizarre Adventure». Каталог знает
- * настоящее «JoJo's Bizarre Adventure». Берём его, если текущее название —
- * тот же slug или те же слова; локализованный заголовок карточки не трогаем.
+ * настоящее «JoJo's Bizarre Adventure». Берём его, только если каталог
+ * совпадает по буквам и цифрам без пунктуации: локализованный заголовок или
+ * промах текстового поиска («Mobile Suit Gundam» → «Mobile Suit Gundam Evolve»)
+ * не подменяют исходное название.
  */
-export function pickCatalogTitle(current: string, catalog: string, slug = ''): string {
+export function pickCatalogTitle(current: string, catalog: string): string {
   const title = stripEpisodeMark(String(catalog || '').replace(/\s+/g, ' ').trim());
 
   if (!title) return '';
 
-  const target = normalizeTitle(current);
+  const target = compactTitle(current);
   if (!target) return title;
-  if (normalizeTitle(title) === target) return title;
-
-  if (slug && normalizeTitle(fromSlug(slug).title) === target) return title;
+  if (compactTitle(title) === target) return title;
 
   return '';
 }
@@ -230,7 +226,7 @@ export function pickCatalogTitle(current: string, catalog: string, slug = ''): s
  * Сезон 0 (спешлы) не считается; если данных нет — возвращается номер в сезоне.
  */
 export function absoluteEpisode(
-  seasons: TraktSeason[] | null | undefined,
+  seasons: SeasonCount[] | null | undefined,
   season?: number | null,
   episode?: number | null
 ): number {
@@ -240,7 +236,7 @@ export function absoluteEpisode(
   let total = 0;
 
   for (const item of seasons) {
-    const number = Number(item && item.number);
+    const number = Number(item && (item.season_number ?? item.number));
     const count = Number(item && item.episode_count);
 
     if (!Number.isFinite(number) || !Number.isFinite(count) || count <= 0) continue;
@@ -252,10 +248,8 @@ export function absoluteEpisode(
 
 const cache = new Map<string, Promise<Alternatives>>();
 
-/** Сброс кэша названий — после смены ключей в настройках. */
-/** id одного тайтла: по ним локальная папка сопоставляется с карточкой. */
+/** id одного тайтла из TMDB: по ним локальная папка сопоставляется с карточкой. */
 export interface TitleIds {
-  trakt: string;
   tmdb: string;
   imdb: string;
 }
@@ -263,39 +257,24 @@ export interface TitleIds {
 const idsCache = new Map<string, Promise<TitleIds>>();
 
 /**
- * id Trakt/TMDB/IMDb для карточки. Нужны, чтобы найти файл в локальной папке
+ * id TMDB и IMDb для карточки. Нужны, чтобы найти файл в локальной папке
  * по NFO: название в имени файла произвольное, а id — точный признак.
  */
 export function loadIds(info: AliasInfo): Promise<TitleIds> {
-  const key = ['ids', info.kind, info.slug || info.title, state.traktKey.length, state.tmdbKey.length].join(
-    ':'
-  );
+  const key = [
+    'ids',
+    info.kind,
+    info.slug || info.title,
+    info.year || '',
+    state.tmdbKey.length
+  ].join(':');
   const cached = idsCache.get(key);
   if (cached) return cached;
 
   const promise = (async (): Promise<TitleIds> => {
-    const type = info.kind === 'movie' ? 'movies' : 'shows';
-    const ids: TitleIds = { trakt: '', tmdb: '', imdb: '' };
+    const ids: TitleIds = { tmdb: '', imdb: '' };
 
-    if (info.slug && state.traktKey) {
-      try {
-        const base = await requestJson<TmdbBase>(`${TRAKT_API}/${type}/${info.slug}`, traktHeaders());
-        const found = (base && base.ids) || {};
-        if (found.trakt) ids.trakt = String(found.trakt);
-        if (found.tmdb) ids.tmdb = String(found.tmdb);
-        if (found.imdb) ids.imdb = String(found.imdb);
-      } catch {
-        // нет ключа или Trakt недоступен — остаётся TMDB по названию
-      }
-    }
-
-    if (!ids.tmdb && state.tmdbKey && info.title) {
-      try {
-        ids.tmdb = tmdbSearchId(await requestJson<TmdbSearchResult>(tmdbSearchUrl(info)));
-      } catch {
-        ids.tmdb = '';
-      }
-    }
+    ids.tmdb = await findTmdbId(info);
 
     if (!ids.imdb && ids.tmdb && state.tmdbKey) {
       const kind = info.kind === 'movie' ? 'movie' : 'tv';
@@ -322,8 +301,8 @@ export function clearAliasCache(): void {
 }
 
 /**
- * TMDB не знает слагов Trakt: если Trakt недоступен (ключ отозван, 403),
- * берём id по названию карточки. Год сужает выдачу, если он есть.
+ * Поиск в TMDB по названию карточки. Год сужает выдачу: у фильмов параметр
+ * называется `year`, у сериалов — `first_air_date_year`.
  */
 export function tmdbSearchUrl(info: AliasInfo): string {
   const type = info.kind === 'movie' ? 'movie' : 'tv';
@@ -333,73 +312,97 @@ export function tmdbSearchUrl(info: AliasInfo): string {
     api_key: state.tmdbKey
   });
 
-  if (info.year) params.set('year', String(info.year));
+  if (info.year) {
+    params.set(info.kind === 'movie' ? 'year' : 'first_air_date_year', String(info.year));
+  }
 
   return `${TMDB_API}/search/${type}?${params.toString()}`;
 }
 
-/** Первый результат поиска TMDB → id; пусто, если ничего не нашлось. */
-export function tmdbSearchId(json: TmdbSearchResult | null | undefined): string {
-  const first = json && Array.isArray(json.results) ? json.results[0] : null;
-  return first && first.id ? String(first.id) : '';
+/**
+ * Выбор нужного id из выдачи поиска TMDB.
+ *
+ * TMDB не всегда ставит точное название первым (на «Mobile Suit Gundam» выше
+ * идут спин-оффы вроде «Mobile Suit Gundam Evolve»). Поэтому предпочитаем:
+ *   1. точное совпадение названия и года;
+ *   2. точное совпадение названия (против title/name/original_*);
+ *   3. совпадение года (если название локализовано или романизировано);
+ *   4. первый результат выдачи.
+ */
+export function tmdbSearchId(
+  json: TmdbSearchResult | null | undefined,
+  info?: Pick<AliasInfo, 'title' | 'slug' | 'year'>
+): string {
+  const items = json && Array.isArray(json.results) ? json.results.filter((item) => item && item.id) : [];
+  if (items.length === 0) return '';
+
+  if (!info) return String(items[0].id);
+
+  const targets = new Set<string>();
+  const fromTitle = compactTitle(stripEpisodeMark(info.title));
+  if (fromTitle) targets.add(fromTitle);
+  if (info.slug) {
+    const fromSlugTitle = compactTitle(fromSlug(info.slug).title);
+    if (fromSlugTitle) targets.add(fromSlugTitle);
+  }
+  const targetYear = info.year ? String(info.year) : '';
+
+  let byTitle: TmdbSearchItem | null = null;
+  let byYear: TmdbSearchItem | null = null;
+
+  for (const item of items) {
+    const names = [item.name, item.title, item.original_name, item.original_title]
+      .map((value) => compactTitle(value))
+      .filter(Boolean);
+    const exactTitle = targets.size > 0 && names.some((name) => targets.has(name));
+    const itemYear = String(item.release_date || item.first_air_date || '').slice(0, 4);
+    const exactYear = !!targetYear && itemYear === targetYear;
+
+    if (exactTitle && exactYear) return String(item.id);
+    if (exactTitle && !byTitle) byTitle = item;
+    if (exactYear && !byYear) byYear = item;
+  }
+
+  const picked = byTitle || byYear || items[0];
+  return picked && picked.id ? String(picked.id) : '';
+}
+
+/** Ищет id в TMDB: с годом (если известен) и при пустой выдаче — без года. */
+async function findTmdbId(info: AliasInfo): Promise<string> {
+  if (!state.tmdbKey || !info.title) return '';
+
+  try {
+    const id = tmdbSearchId(await requestJson<TmdbSearchResult>(tmdbSearchUrl(info)), info);
+    if (id || !info.year) return id;
+
+    const withoutYear: AliasInfo = { ...info, year: undefined };
+    return tmdbSearchId(await requestJson<TmdbSearchResult>(tmdbSearchUrl(withoutYear)), info);
+  } catch {
+    return '';
+  }
 }
 
 /**
- * Названия и абсолютный номер для карточки: Trakt (aliases, сезоны) и
- * TMDB (original_name, alternative_titles). Ошибки источников не валят
- * остальные — что удалось получить, то и вернётся.
+ * Названия и абсолютный номер для карточки из TMDB (original_name,
+ * alternative_titles, сезоны). Ошибка одного запроса не валит остальные.
  */
 export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
-  const key = [info.kind, info.slug || info.title, state.traktKey.length, state.tmdbKey.length].join(
-    ':'
-  );
+  const key = [
+    info.kind,
+    info.slug || info.title,
+    info.year || '',
+    state.tmdbKey.length
+  ].join(':');
   const cached = cache.get(key);
   if (cached) return cached;
 
   const promise = (async (): Promise<Alternatives> => {
-    const type = info.kind === 'movie' ? 'movies' : 'shows';
     const tmdbType = info.kind === 'movie' ? 'movie' : 'tv';
-    const slug = info.slug;
 
-    let base: TmdbBase | null = null;
-    let aliases: TraktAlias[] = [];
-    let seasons: TraktSeason[] = [];
     let tmdbInfo: TmdbInfo | null = null;
     let tmdbTitles: TmdbTitles = {};
-    let traktOk = false;
 
-    if (slug && state.traktKey) {
-      const headers = traktHeaders();
-      const [baseResult, aliasResult, seasonResult] = await Promise.allSettled([
-        requestJson<TmdbBase>(`${TRAKT_API}/${type}/${slug}`, headers),
-        requestJson<TraktAlias[]>(`${TRAKT_API}/${type}/${slug}/aliases`, headers),
-        info.kind === 'show'
-          ? requestJson<TraktSeason[]>(`${TRAKT_API}/${type}/${slug}/seasons?extended=full`, headers)
-          : Promise.resolve<TraktSeason[]>([])
-      ]);
-
-      base = baseResult.status === 'fulfilled' ? baseResult.value : null;
-      aliases =
-        aliasResult.status === 'fulfilled' && Array.isArray(aliasResult.value)
-          ? aliasResult.value
-          : [];
-      seasons =
-        seasonResult.status === 'fulfilled' && Array.isArray(seasonResult.value)
-          ? seasonResult.value
-          : [];
-      traktOk = baseResult.status === 'fulfilled';
-    }
-
-    // TMDB не зависит от Trakt: id из Trakt, иначе — поиск по названию карточки
-    let tmdbId = base && base.ids && base.ids.tmdb ? String(base.ids.tmdb) : '';
-
-    if (!tmdbId && state.tmdbKey && info.title) {
-      try {
-        tmdbId = tmdbSearchId(await requestJson<TmdbSearchResult>(tmdbSearchUrl(info)));
-      } catch {
-        tmdbId = '';
-      }
-    }
+    const tmdbId = await findTmdbId(info);
 
     if (tmdbId && state.tmdbKey) {
       const [infoResult, titlesResult] = await Promise.allSettled([
@@ -416,19 +419,18 @@ export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
     }
 
     const tmdbOriginal = (tmdbInfo && (tmdbInfo.original_name || tmdbInfo.original_title)) || '';
-    // название из каталога: Trakt отдаёт его по slug, TMDB — как title/name
-    const traktTitle = (base && base.title) || '';
     const tmdbTitle = (tmdbInfo && (tmdbInfo.title || tmdbInfo.name)) || '';
     const primary =
-      String(traktTitle || tmdbTitle)
+      String(tmdbTitle)
         .replace(/\s+/g, ' ')
         .trim() || '';
+    const seasons =
+      info.kind === 'show' && tmdbInfo && Array.isArray(tmdbInfo.seasons) ? tmdbInfo.seasons : [];
 
     const titles = mergeTitles(
       info.title,
       [primary],
       [tmdbOriginal],
-      aliases.map((item) => item && item.title),
       (tmdbTitles.results || []).map((item) => item && item.title),
       (tmdbTitles.titles || []).map((item) => item && item.title)
     );
@@ -437,11 +439,7 @@ export function loadAlternatives(info: AliasInfo): Promise<Alternatives> {
       primary,
       titles,
       absolute: absoluteEpisode(seasons, info.season, info.episode),
-      // для честной подсказки в интерфейсе: почему список короткий
-      failed: {
-        trakt: !!slug && !!state.traktKey && !traktOk,
-        tmdb: !!state.tmdbKey && !tmdbId
-      }
+      failed: !!state.tmdbKey && !tmdbId
     };
   })();
 

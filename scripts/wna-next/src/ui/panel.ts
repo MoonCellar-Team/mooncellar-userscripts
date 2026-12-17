@@ -787,7 +787,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   // альтернативные названия подгружаются после открытия окна; ручная правка
   // запроса важнее — её не перетираем
   const refreshAliases = (): void => {
-    if (!info.slug) return;
+    if (!info.slug && !info.title) return;
 
     loadAlternatives(info)
       .then((data) => {
@@ -795,21 +795,18 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
         absoluteNumber = data.absolute;
 
-        // название из каталога точнее собранного из slug: у эпизода видимого
-        // заголовка шоу нет, и «Jojo S Bizarre Adventure» превращается в
-        // «JoJo's Bizarre Adventure»
-        const main = pickCatalogTitle(info.title, data.primary, info.slug) || info.title;
+        // название из каталога уточняет пунктуацию и регистр заголовка из slug
+        // («Jojo S Bizarre Adventure» → «JoJo's Bizarre Adventure»)
+        const main = pickCatalogTitle(info.title, data.primary) || info.title;
         const current = currentAlias();
         fillAliases(
           [main, ...mergeTitles(main, data.titles)],
           current === info.title ? main : current
         );
 
-        const failed = data.failed;
-        // ни одного названия из каталога: нет ключей, оба источника молчат или
-        // ответили ошибкой — подсказка объясняет, почему список пуст
+        // ни одного названия из каталога: нет ключа TMDB или источник не ответил —
+        // подсказка объясняет, почему список пуст
         if (!data.primary && data.titles.length === 0) aliasButton.title = t('alias.unavailable');
-        else if (failed.trakt || failed.tmdb) aliasButton.title = t('alias.partial');
         else aliasButton.removeAttribute('title');
 
         // каталог уточнил название — открытая вкладка сразу пересобирает выдачу
@@ -1220,13 +1217,14 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         slug: info.slug,
         kind: info.kind,
         season: info.season,
-        episode: info.episode
+        episode: info.episode,
+        year: info.year
       });
       if (libraryKey !== key) return;
       libraryMatches = matchLibrary(
         index,
         {
-          ids: { trakt: ids.trakt, tmdb: ids.tmdb, imdb: ids.imdb },
+          ids: { tmdb: ids.tmdb, imdb: ids.imdb },
           title: info.title,
           kind: info.kind,
           season: info.season,

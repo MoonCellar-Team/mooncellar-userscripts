@@ -645,27 +645,30 @@ const server = createServer((request, response) => {
     }
     localStorage.setItem('wna-next:base', 'http://' + location.host);
     localStorage.setItem('wna-next:key', 'TESTKEY');
-    // каталоги названий: Trakt и TMDB отвечают заглушками, как живые API
+    // каталог названий: TMDB отвечает заглушками, как живой API (Trakt API для каталога не используется)
+    window.__traktApiCalls = 0;
     const API = {
-      '/shows/mobland/aliases': [{ title: 'Mobland City' }],
-      '/shows/mobland/seasons': [
-        { number: 1, episode_count: 10 },
-        { number: 2, episode_count: 10 }
-      ],
-      '/shows/mobland': { ids: { trakt: 1, tmdb: 500 }, title: 'Mobland', year: 2025 },
       '/tv/500/alternative_titles': {
         results: [{ title: 'Mobland City' }, { title: 'Mobland Town' }]
       },
-      '/tv/500': { original_name: 'Mobland Original' },
-      // Trakt лежит (ключ отозван) — названия должны прийти только из TMDB
-      '/shows/jujutsu-kaisen': { __status: 403 },
-      '/shows/jujutsu-kaisen/aliases': { __status: 403 },
-      '/shows/jujutsu-kaisen/seasons': { __status: 403 },
-      '/search/tv': { results: [{ id: 777 }] },
+      '/tv/500': {
+        name: 'Mobland',
+        original_name: 'Mobland Original',
+        seasons: [
+          { season_number: 1, episode_count: 10 },
+          { season_number: 2, episode_count: 10 }
+        ]
+      },
       '/tv/777/alternative_titles': { results: [{ title: 'Jujutsu Kaisen RU' }] },
-      '/tv/777': { original_name: 'Jujutsu Kaisen JP' }
+      '/tv/777': { name: 'Jujutsu Kaisen', original_name: 'Jujutsu Kaisen JP' }
     };
     const apiReply = (url) => {
+      if (url.includes('/search/tv')) {
+        const query = (new URL(url).searchParams.get('query') || '').toLowerCase();
+        if (query.includes('mobland')) return { results: [{ id: 500, name: 'Mobland' }] };
+        if (query.includes('jujutsu')) return { results: [{ id: 777, name: 'Jujutsu Kaisen' }] };
+        return { results: [] };
+      }
       const key = Object.keys(API).find((path) => url.includes(path));
       return key ? API[key] : null;
     };
@@ -750,10 +753,15 @@ const server = createServer((request, response) => {
         return;
       }
 
+      if (opts.url.includes('api.trakt.tv')) {
+        window.__traktApiCalls += 1;
+        setTimeout(() => opts.onload({ responseText: '', status: 403 }), 0);
+        return;
+      }
+
       // запросы к самим сайтам (проверка доступности) — без сети
       const external =
         !opts.url.includes('/api/v2.0/') &&
-        !opts.url.includes('api.trakt.tv') &&
         !opts.url.includes('api.themoviedb.org');
 
       if (external) {
@@ -778,7 +786,7 @@ const server = createServer((request, response) => {
         return;
       }
 
-      const payload = opts.url.includes('api.trakt.tv') || opts.url.includes('api.themoviedb.org')
+      const payload = opts.url.includes('api.themoviedb.org')
         ? apiReply(opts.url)
         : null;
 
@@ -1287,6 +1295,14 @@ const server = createServer((request, response) => {
         ) === true;
       settings.scrobbleTrack = !!document.querySelector('.tjx-scrobble-track .tjx-scrobble-fill');
 
+      // возвращаем ключ TMDB: дальше проверяем альтернативные названия на TorrServer и новой карточке
+      document.querySelector('.tjx-gear').click();
+      await wait(150);
+      const restoreForm = document.querySelector('.tjx-settings');
+      restoreForm.elements.tmdbKey.value = 'TMDBTEST';
+      restoreForm.dispatchEvent(new Event('submit', { cancelable: true }));
+      await wait(250);
+
       // раскладка вкладок: на десктопе все кнопки, включая шестерёнку, в одной строке
       // (шестерёнка ниже вкладок по высоте, поэтому сверяем центры, а не верх)
       const tabCenters = [
@@ -1646,6 +1662,7 @@ const server = createServer((request, response) => {
 
       document.getElementById('e2e-out').textContent = JSON.stringify({
         fallback,
+        traktApiCalls: window.__traktApiCalls,
         opts,
         scopes,
         order: { bySize, bySeeds },
@@ -2386,6 +2403,10 @@ if (!match || !match[1].trim()) {
   check(
     result.fallback.tab === 'sites',
     'название без сохранённой вкладки открылось не на «Сайтах»: ' + result.fallback.tab
+  );
+  check(
+    result.traktApiCalls === 0,
+    'скрипт не должен ходить в Trakt API за названиями: ' + result.traktApiCalls
   );
   check(
     result.add.sent &&
