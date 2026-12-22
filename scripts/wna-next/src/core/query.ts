@@ -173,7 +173,8 @@ export function cleanTitle(raw: string | null | undefined): string {
 export function pickTitle(slug: string, visible?: string): { title: string; year: string } {
   const { title, year } = fromSlug(slug);
   const cleaned = stripSlugYear(cleanTitle(visible), year);
-  return { title: cleaned || title, year };
+  const glued = year ? { title: cleaned, year: '' } : splitGluedYear(cleaned);
+  return { title: glued.title || title, year: year || glued.year };
 }
 
 /**
@@ -189,10 +190,15 @@ export function pickEpisodeTitle(
 ): { title: string; year: string } {
   const fallback = fromSlug(slug);
   const cleaned = stripSlugYear(cleanTitle(visible), fallback.year);
-  if (!cleaned) return fallback;
+  const glued = fallback.year ? { title: cleaned, year: '' } : splitGluedYear(cleaned);
+  if (!glued.title) return fallback;
 
-  return normalizeTitle(cleaned) === normalizeTitle(fallback.title)
-    ? { ...fallback, title: cleaned }
+  return normalizeTitle(glued.title) === normalizeTitle(fallback.title)
+    ? {
+        ...fallback,
+        title: glued.title,
+        year: fallback.year || glued.year
+      }
     : fallback;
 }
 
@@ -213,6 +219,18 @@ function stripSlugYear(title: string, year: string): string {
     .replace(new RegExp(`\\s+${digits}\\s*$`), '')
     .replace(new RegExp(`(^|\\D)${digits}\\s*$`), '$1')
     .trim();
+}
+
+/**
+ * Год, склеенный с названием без пробела: «Below Deck2013» → «Below Deck»,
+ * «2013». Год из slug не всегда известен — у шоу его в адресе может не быть.
+ * Не трогаем цифры после пробела («Blade Runner 2049») и хвост длинного
+ * числа («Show 12026»).
+ */
+function splitGluedYear(title: string): { title: string; year: string } {
+  const match = /^(.*[^\d\s])((?:19|20)\d{2})$/.exec(title);
+  if (!match) return { title, year: '' };
+  return { title: match[1].trim(), year: match[2] };
 }
 
 /**
@@ -253,10 +271,12 @@ export function composeQuery({
   scope = 'full',
   includeYear
 }: ComposeInput): string {
-  const name = stripEpisodeMark(String(title || '').trim());
+  const rawName = stripEpisodeMark(String(title || '').trim());
+  const glued = year ? { title: rawName, year: '' } : splitGluedYear(rawName);
+  const name = glued.title;
   if (!name) return '';
 
-  const yearText = String(year || '').trim();
+  const yearText = String(year || glued.year || '').trim();
   const withYear = includeYear ?? kind === 'movie';
   // год снимаем с названия всегда: при выключенной настройке он не должен
   // остаться слитным хвостом, а при включённой — добавиться один раз

@@ -188,6 +188,31 @@ test('год, слитный с заголовком, не дублируетс�
   );
 });
 
+test('год, слитный с названием без года в slug, снимается', () => {
+  const show = buildQuery('/shows/below-deck', 'Below Deck2013')!;
+  assert.equal(show.title, 'Below Deck');
+  assert.equal(show.year, '2013');
+  assert.equal(show.q, 'Below Deck');
+
+  const episode = buildQuery('/shows/below-deck/seasons/1/episodes/1', 'Below Deck2013')!;
+  assert.equal(episode.title, 'Below Deck');
+  assert.equal(episode.q, 'Below Deck S01E01');
+
+  assert.equal(
+    composeQuery({ title: 'Below Deck2013', kind: 'show' }),
+    'Below Deck'
+  );
+  assert.equal(
+    composeQuery({ title: 'Below Deck2013', kind: 'movie' }),
+    'Below Deck 2013'
+  );
+  // год после пробела — часть названия, его не отрываем
+  assert.equal(
+    composeQuery({ title: 'Blade Runner 2049', kind: 'show' }),
+    'Blade Runner 2049'
+  );
+});
+
 test('страницы-списки не дают запроса', () => {
   assert.equal(buildQuery('/movies/trending', ''), null);
   assert.equal(buildQuery('/shows/trending', ''), null);
