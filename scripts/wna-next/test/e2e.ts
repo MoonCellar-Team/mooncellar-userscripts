@@ -960,6 +960,18 @@ const server = createServer((request, response) => {
       const brandLink = document.querySelector('.tjx-logo');
       const brand = {
         logo: !!brandImg && brandImg.naturalWidth > 0,
+        wordmark:
+          (() => {
+            const wordmark = document.querySelector('.tjx-logo-wordmark');
+            const icon = document.querySelector('.tjx-logo-icon');
+            return (
+              !!wordmark &&
+              getComputedStyle(wordmark).display !== 'none' &&
+              wordmark.naturalWidth > wordmark.naturalHeight &&
+              !!icon &&
+              getComputedStyle(icon).display === 'none'
+            );
+          })(),
         href: brandLink ? brandLink.getAttribute('href') : '',
         target: brandLink ? brandLink.target : '',
         logoAboveTabs:
@@ -2246,6 +2258,7 @@ if (!match || !match[1].trim()) {
   check(result.settings.savedTmdb === '', 'ключ TMDB не сохранился');
   check(result.settings.savedTrakt === null, 'скрипт всё ещё пишет ключ Trakt в localStorage');
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
+  check(result.brand.wordmark, 'в рейке не показана надпись логотипа');
   check(result.brand.href === 'https://mooncellar.space', 'логотип ведёт не на сайт: ' + result.brand.href);
   check(result.brand.target === '_blank', 'логотип открывается не в новой вкладке');
   check(result.brand.logoAboveTabs, 'логотип не вверху рейки');

@@ -133,7 +133,8 @@ import {
 } from './icons.ts';
 import type { QueryInfo, QueryScope, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
-import brandLogo from './logo-icon.png';
+import brandIcon from './logo-icon.png';
+import brandWordmark from './logo-text.png';
 
 const PANEL_ID = 'tjx-panel';
 
@@ -301,8 +302,9 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '<div class="tjx-block" data-tab="jackett">',
     '  <div class="tjx-tabs">',
     '    <a class="tjx-logo" href="https://mooncellar.space" target="_blank"' +
-      ' rel="noopener noreferrer" title="MoonCellar" aria-label="MoonCellar">' +
-      '<img class="tjx-logo-img" alt="" /></a>',
+      ' rel="noopener noreferrer" aria-label="MoonCellar">' +
+      '<img class="tjx-logo-img tjx-logo-wordmark" alt="" />' +
+      '<img class="tjx-logo-img tjx-logo-icon" alt="" /></a>',
     '    <div class="tjx-tab-grid">',
     '      <button class="tjx-tab is-active" type="button" data-tab="jackett" aria-label="Jackett">' +
       GRID_ICON + '<span class="tjx-tab-label">Jackett</span></button>',
@@ -424,7 +426,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   const block = pick<HTMLDivElement>(shell, '.tjx-block');
   const screenTitle = pick<HTMLElement>(shell, '.tjx-screen-title');
-  pick<HTMLImageElement>(shell, '.tjx-logo-img').src = brandLogo;
+  pick<HTMLImageElement>(shell, '.tjx-logo-wordmark').src = brandWordmark;
+  pick<HTMLImageElement>(shell, '.tjx-logo-icon').src = brandIcon;
   const input = pick<HTMLInputElement>(shell, '.tjx-query');
   const queryCaption = pick<HTMLElement>(shell, '.tjx-query-caption');
   const status = pick<HTMLSpanElement>(shell, '.tjx-status');

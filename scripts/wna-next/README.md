@@ -209,7 +209,7 @@ looks while hovering the poster.
 ## Look and feel
 
 Colors and logo follow the MoonCellar brand: purple accent `#6951ee`, dark
-surfaces `#191d24` / `#212731`, a watermark at the top of the left rail. Details — the
+surfaces `#191d24` / `#212731`, a MoonCellar wordmark at the top of the left rail. Details — the
 hub's [`docs/branding.md`](../../docs/branding.md).
 
 ## Interface language
