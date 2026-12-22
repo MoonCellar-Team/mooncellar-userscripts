@@ -1422,7 +1422,8 @@ select.tjx-input:hover {
 }
 
 .tjx-seg .tjx-chip:hover {
-  background: var(--wna-hover);
+  background: transparent;
+  color: var(--wna-text);
 }
 
 .tjx-seg .tjx-chip.is-active {
