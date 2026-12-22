@@ -955,18 +955,18 @@ const server = createServer((request, response) => {
         option.click();
         await wait(120);
       };
-      // бренд: иконка слева от вкладок — ссылка на сайт, акцент из палитры
+      // бренд: иконка вверху рейки — ссылка на сайт, акцент из палитры
       const brandImg = document.querySelector('.tjx-logo-img');
       const brandLink = document.querySelector('.tjx-logo');
       const brand = {
         logo: !!brandImg && brandImg.naturalWidth > 0,
         href: brandLink ? brandLink.getAttribute('href') : '',
         target: brandLink ? brandLink.target : '',
-        leftOfTabs:
+        logoAboveTabs:
           !!brandLink &&
-          brandLink.getBoundingClientRect().right <=
-            document.querySelector('.tjx-tab-grid').getBoundingClientRect().left,
-        accent: getComputedStyle(document.querySelector('.tjx-tab.is-active')).borderBottomColor
+          brandLink.getBoundingClientRect().bottom <=
+            document.querySelector('.tjx-tab-grid').getBoundingClientRect().top + 1,
+        accent: getComputedStyle(document.querySelector('.tjx-search-btn')).backgroundColor
       };
       const tabButtons = [...document.querySelectorAll('.tjx-tab')];
       const tabs = {
@@ -1066,7 +1066,22 @@ const server = createServer((request, response) => {
       document.querySelector('.tjx-tab[data-tab="sites"]').click();
       await wait(300);
 
+      // локаль пользователя — стартовый фильтр Sites; для остальных проверок
+      // дальше нужна вся база, поэтому после фиксации значения жмём «Все»
+      const activeSiteLang = () =>
+        (document.querySelector('.tjx-seg .tjx-chip.is-active')?.textContent || '').trim();
+      const defaultSiteLang = activeSiteLang();
+      const allSitesLang = [...document.querySelectorAll('.tjx-seg .tjx-chip')].find(
+        (node) => node.textContent.trim() === 'All'
+      );
+      if (defaultSiteLang !== 'All' && allSitesLang) {
+        allSitesLang.click();
+        await wait(150);
+      }
+
       const sites = {
+        defaultLang: defaultSiteLang,
+        title: (document.querySelector('.tjx-screen-title')?.textContent || '').trim(),
         ui: document.querySelector('.tjx-block').innerText,
         blockWidth: Math.round(document.querySelector('.tjx-block').getBoundingClientRect().width),
         count: document.querySelector('.tjx-count').textContent,
@@ -1128,7 +1143,11 @@ const server = createServer((request, response) => {
       const popoverStyle = getComputedStyle(popoverList);
       sites.filterBar.popover = {
         variant: popoverList.classList.contains('tjx-dd__list--popover'),
-        gap: Math.round(popoverBox.top - chipBox.bottom),
+        gap: Math.round(
+          popoverBox.top >= chipBox.bottom
+            ? popoverBox.top - chipBox.bottom
+            : chipBox.top - popoverBox.bottom
+        ),
         topRadius: popoverStyle.borderTopLeftRadius,
         bottomRadius: popoverStyle.borderBottomLeftRadius,
         accentBorder: popoverStyle.borderTopColor === 'rgb(105, 81, 238)',
@@ -1228,6 +1247,31 @@ const server = createServer((request, response) => {
       document.querySelector('.tjx-tab[data-tab="sites"]').click();
       await wait(250);
 
+      // избранные: сердечко переносит сайт в первый блок, состояние — в localStorage
+      const rowFor = (name) =>
+        [...document.querySelectorAll('.tjx-site-row')].find(
+          (row) => row.querySelector('.tjx-site-label')?.textContent === name
+        );
+      const favorites = {};
+      rowFor('Yandex')?.querySelector('.tjx-fav')?.click();
+      await wait(120);
+      favorites.stored = localStorage.getItem('wna-next:favorites') || '';
+      favorites.inBox = [...document.querySelectorAll('.tjx-fav-box .tjx-site-label')].some(
+        (node) => node.textContent === 'Yandex'
+      );
+      favorites.inRest = [...document.querySelectorAll('.tjx-site-section .tjx-site-label')].some(
+        (node) => node.textContent === 'Yandex'
+      );
+      favorites.first = document.querySelector('.tjx-site .tjx-site-label')?.textContent || '';
+      favorites.pressed =
+        rowFor('Yandex')?.querySelector('.tjx-fav')?.getAttribute('aria-pressed') || '';
+      favorites.heart = !!rowFor('Yandex')?.querySelector('.tjx-fav svg');
+      rowFor('Yandex')?.querySelector('.tjx-fav')?.click();
+      await wait(120);
+      favorites.removed = localStorage.getItem('wna-next:favorites') || '';
+      favorites.afterRemove = document.querySelectorAll('.tjx-fav-box .tjx-site').length;
+      favorites.restored = !!rowFor('Yandex');
+
       // сайт открывается в новой вкладке — рамки больше нет
       const yandex = [...document.querySelectorAll('.tjx-site')].find((node) =>
         node.textContent.includes('Yandex')
@@ -1245,6 +1289,7 @@ const server = createServer((request, response) => {
 
       const form = document.querySelector('.tjx-settings');
       const settings = {
+        title: (document.querySelector('.tjx-screen-title')?.textContent || '').trim(),
         enUi: document.querySelector('.tjx-block').innerText,
         base: form.elements.base.value,
         key: form.elements.key.value,
@@ -1304,10 +1349,11 @@ const server = createServer((request, response) => {
       settings.scrobbleHidden = document.querySelector('.tjx-scrobble')?.hidden === true;
       settings.scrobbleHint =
         document.querySelector('.tjx-scrobble-hint')?.textContent || '';
+      const tabsAfter = document.querySelector('.tjx-tabs')?.nextElementSibling;
       settings.scrobbleAfterTabs =
-        document.querySelector('.tjx-tabs')?.nextElementSibling?.classList.contains(
-          'tjx-scrobble'
-        ) === true;
+        !!tabsAfter &&
+        tabsAfter.classList.contains('tjx-screen-head') &&
+        tabsAfter.nextElementSibling?.classList.contains('tjx-scrobble') === true;
       settings.scrobbleTrack = !!document.querySelector('.tjx-scrobble-track .tjx-scrobble-fill');
 
       // возвращаем ключ TMDB: дальше проверяем альтернативные названия на TorrServer и новой карточке
@@ -1318,17 +1364,17 @@ const server = createServer((request, response) => {
       restoreForm.dispatchEvent(new Event('submit', { cancelable: true }));
       await wait(250);
 
-      // раскладка вкладок: на десктопе все кнопки, включая шестерёнку, в одной строке
-      // (шестерёнка ниже вкладок по высоте, поэтому сверяем центры, а не верх)
-      const tabCenters = [
+      // раскладка рейки: вкладки и шестерёнка стоят столбцом
+      const railButtons = [
         ...document.querySelectorAll('.tjx-tab-grid > .tjx-tab, .tjx-tabs > .tjx-gear')
       ].map((button) => {
         const box = button.getBoundingClientRect();
-        return Math.round(box.top + box.height / 2);
+        return { left: Math.round(box.left), top: Math.round(box.top) };
       });
-      settings.tabsOneRow =
-        tabCenters.length === 5 &&
-        tabCenters.every((center) => Math.abs(center - tabCenters[0]) < 1);
+      settings.tabsVertical =
+        railButtons.length === 5 &&
+        railButtons.every((item) => Math.abs(item.left - railButtons[0].left) < 1) &&
+        railButtons.every((item, index) => index === 0 || item.top > railButtons[index - 1].top);
 
       // кнопка «Search» рядом с полем: поиск без Enter и возврат на Jackett
       const searchInput = document.querySelector('.tjx-query');
@@ -1716,6 +1762,7 @@ const server = createServer((request, response) => {
         go: { home: goHome, search: goSearch },
         restored,
         filesMemory,
+        favorites,
         siteOpen,
         settings,
         torrents,
@@ -1751,6 +1798,8 @@ async function runChrome(url: string): Promise<string> {
           '--user-data-dir=' + profile,
           // 30s виртуального времени: сценарию «Автопоиска» нужен запас,
           // реальное время прогона от этого не растёт
+          '--lang=en-US',
+          '--window-size=1440,1000',
           '--virtual-time-budget=30000',
           '--dump-dom',
           url
@@ -2037,6 +2086,9 @@ if (!match || !match[1].trim()) {
     result.sites.count === result.sites.total + ' sites',
     'счётчик сайтов: ' + result.sites.count + ' при ' + result.sites.total + ' плитках'
   );
+  check(result.sites.defaultLang === 'EN', 'язык сайтов по локали: ' + result.sites.defaultLang);
+  check(result.sites.title === 'Sites', 'заголовок экрана Sites: ' + result.sites.title);
+  check(result.settings.title === 'Settings', 'заголовок экрана Settings: ' + result.settings.title);
   check(result.sites.total > 400, 'плиток сайтов: ' + result.sites.total);
   check(
     result.sites.filterBar.height <= 34 &&
@@ -2102,6 +2154,21 @@ if (!match || !match[1].trim()) {
   check(
     result.filesMemory === 'files',
     'вкладка «Файлы» не запоминается: ' + result.filesMemory
+  );
+  check(
+    result.favorites.stored === '["Yandex"]' &&
+      result.favorites.inBox &&
+      !result.favorites.inRest &&
+      result.favorites.first === 'Yandex' &&
+      result.favorites.pressed === 'true' &&
+      result.favorites.heart,
+    'избранный сайт не встал первым: ' + JSON.stringify(result.favorites)
+  );
+  check(
+    result.favorites.removed === '[]' &&
+      result.favorites.afterRemove === 0 &&
+      result.favorites.restored,
+    'сайт не вернулся из избранного: ' + JSON.stringify(result.favorites)
   );
   check(
     result.restored.scopeSeason === 'true' &&
@@ -2181,7 +2248,7 @@ if (!match || !match[1].trim()) {
   check(result.brand.logo, 'логотип бренда не загрузился в шапке окна');
   check(result.brand.href === 'https://mooncellar.space', 'логотип ведёт не на сайт: ' + result.brand.href);
   check(result.brand.target === '_blank', 'логотип открывается не в новой вкладке');
-  check(result.brand.leftOfTabs, 'логотип не слева от вкладок');
+  check(result.brand.logoAboveTabs, 'логотип не вверху рейки');
   check(
     result.tabs.order.join(',') === 'jackett,torrserver,files,sites',
     'порядок вкладок: ' + result.tabs.order.join(',')
@@ -2190,7 +2257,10 @@ if (!match || !match[1].trim()) {
     result.tabs.widths.every((width: number) => width === result.tabs.widths[0]),
     'вкладки разной ширины: ' + result.tabs.widths.join(',')
   );
-  check(result.tabs.gearWidth === 34, 'шестерёнка не 34px: ' + result.tabs.gearWidth);
+  check(
+    result.tabs.gearWidth === result.tabs.widths[0],
+    'кнопка настроек не по ширине рейки: ' + result.tabs.gearWidth
+  );
   check(
     result.files.tab === 'files' && /No folder|Папка ещё не выбрана/.test(result.files.text),
     'вкладка «Файлы» без папки: ' + result.files.text.slice(0, 90)
@@ -2292,7 +2362,7 @@ if (!match || !match[1].trim()) {
     result.settings.backToSites === result.sites.total,
     'настройки: не вернулись на вкладку — ' + result.settings.backToSites
   );
-  check(result.settings.tabsOneRow, 'вкладки на десктопе не в одну строку');
+  check(result.settings.tabsVertical, 'вкладки и настройки не стоят в рейке столбцом');
   check(result.settings.scrobbleHidden, 'индикатор скробблинга виден без сеанса');
   check(
     result.settings.scrobbleHint.length > 0,

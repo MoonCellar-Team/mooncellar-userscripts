@@ -22,6 +22,7 @@
   --wna-scrollbar-thumb-hover: #6d8097;
   --wna-scrollbar-track-hover: #6d809752;
   --wna-attention: #ffc451;
+  --wna-favorite: #ff4b8f;
   --wna-radius: 4px;
   --wna-radius-lg: 8px;
   /* как на сайте: --radius-button: 12px, --radius-control: 16px */
@@ -197,19 +198,42 @@ a:hover > .tj-btn,
 }
 
 .tjx-block {
-  display: flex;
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   color-scheme: dark;
-  flex-direction: column;
   /* ширина одна на все вкладки: окно не прыгает при переключении */
-  width: min(760px, 94vw);
+  width: min(1040px, 94vw);
   height: min(84vh, 720px);
   max-height: min(84vh, 720px);
   color: var(--wna-text);
   background: var(--wna-panel);
   border: 1px solid var(--wna-border);
-  border-radius: var(--wna-radius-lg);
+  border-radius: var(--wna-radius-control);
   overflow: hidden;
+  box-shadow: 0 0 5px rgb(0 0 0 / 55%), 0 24px 64px rgb(0 0 0 / 35%);
 }
+
+.tjx-screen-head {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 14px 16px 0;
+}
+
+.tjx-screen-title {
+  margin: 0;
+  color: var(--wna-text);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.tjx-scrobble { grid-column: 2; grid-row: 2; }
+
+.tjx-header { grid-column: 2; grid-row: 3; }
+.tjx-sources { grid-column: 2; grid-row: 4; }
+.tjx-body { grid-column: 2; grid-row: 5; }
+.tjx-footer { grid-column: 2; grid-row: 6; }
 
 /* высота окна одна на все вкладки: настройки скроллятся внутри, окно не прыгает */
 
@@ -218,23 +242,29 @@ a:hover > .tj-btn,
 }
 
 .tjx-tabs {
+  grid-column: 1;
+  grid-row: 1 / -1;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
   gap: 8px;
-  padding: 0 8px 0 6px;
+  min-width: 0;
+  padding: 10px 8px;
+  box-sizing: border-box;
   background: var(--wna-bg);
-  border-bottom: 1px solid var(--wna-border);
+  border-right: 1px solid var(--wna-border);
 }
 
 .tjx-logo {
   display: flex;
   flex: 0 0 auto;
-  align-self: center;
+  align-self: stretch;
   align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 34px;
-  border-radius: var(--wna-radius-lg);
+  justify-content: flex-start;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+  border-radius: var(--wna-radius-button);
   transition: background 0.16s;
 }
 
@@ -244,116 +274,162 @@ a:hover > .tj-btn,
 
 .tjx-logo-img {
   display: block;
-  height: 26px;
+  height: 28px;
   width: auto;
 }
 
 .tjx-tab-grid {
-  display: grid;
   flex: 1 1 auto;
-  /* четыре вкладки делят ширину поровну; шестерёнка — отдельный столбец строки */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  margin-top: 8px;
 }
 
-/* Вкладки окна — как Tabs в MoonCellar (Button.fancy): общая линия снизу,
- * активная подчёркнута акцентом и подсвечена. Прежние плашки были четырьмя
- * одинаковыми прямоугольниками: в настройках ни одна не выделялась, и полоса
- * читалась как набор кнопок, а не вкладок. Шестерёнка вынесена из полосы,
- * чтобы на узком экране прокручивались только названия. */
 .tjx-tab {
-  height: 46px;
-  padding: 0 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   border: 0;
-  border-bottom: 1px solid var(--wna-hover);
-  border-radius: 0;
+  border-radius: var(--wna-radius-button);
+  background: none;
+  color: var(--wna-muted);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+
+.tjx-tab svg {
+  display: block;
+  flex: none;
+}
+
+.tjx-tab:hover,
+.tjx-tab.is-active {
+  background: var(--wna-hover);
+  color: var(--wna-text);
+}
+
+.tjx-tab-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tjx-gear {
+  flex: 0 0 auto;
+  align-self: stretch;
+  width: 100%;
+  height: 36px;
+  margin-top: auto;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--wna-radius-button);
   background: none;
   color: var(--wna-muted);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
-  transition: background 0.16s, color 0.16s, border-color 0.16s;
-}
-
-.tjx-tab:hover {
-  background: color-mix(in srgb, var(--wna-hover) 45%, transparent);
-  color: var(--wna-text);
-}
-
-.tjx-tab.is-active {
-  /* два пикселя акцента: 1px рамки + внутренняя тень, высота не прыгает */
-  border-bottom-color: var(--wna-accent);
-  box-shadow: inset 0 -1px 0 var(--wna-accent);
-  background: color-mix(in srgb, var(--wna-accent) 14%, transparent);
-  color: var(--wna-text);
-}
-
-.tjx-gear {
-  flex: 0 0 34px;
-  align-self: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--wna-radius-lg);
-  background: none;
-  color: var(--wna-muted);
-  font: 15px/1 system-ui, sans-serif;
-  cursor: pointer;
   transition: background 0.2s, color 0.2s;
 }
 
-.tjx-gear:hover {
+.tjx-gear svg {
+  display: block;
+  flex: none;
+}
+
+.tjx-gear:hover,
+.tjx-gear.is-active {
   background: var(--wna-hover);
   color: var(--wna-text);
 }
 
-.tjx-gear.is-active {
-  background: var(--wna-accent);
-  color: var(--wna-text);
+.tjx-gear-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Узкий экран: вкладки остаются одной строкой и не переносятся.
-   Шестерёнка вынесена из полосы вкладок, поэтому при нехватке ширины
-   прокручиваются только названия, а настройки всегда на месте. */
-@media (max-width: 640px) {
-  .tjx-tabs {
-    gap: 6px;
-    padding: 0 6px;
+@media (max-width: 820px) {
+  .tjx-block {
+    display: flex;
+    flex-direction: column;
   }
 
+  .tjx-tabs {
+    flex: 0 0 auto;
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--wna-border);
+  }
+
+  .tjx-logo {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .tjx-logo-img { height: 26px; }
+
   .tjx-tab-grid {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0;
+    flex: 1 1 auto;
+    flex-direction: row;
+    margin: 0;
+    gap: 2px;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .tjx-tab-grid::-webkit-scrollbar {
+  .tjx-tab-grid::-webkit-scrollbar { display: none; }
+
+  .tjx-tab {
+    flex: 0 0 auto;
+    width: auto;
+    padding: 0 8px;
+  }
+
+  .tjx-gear {
+    width: 36px;
+    margin-top: 0;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .tjx-gear-label { display: none; }
+}
+
+@media (max-width: 640px) {
+  .tjx-tab-label,
+  .tjx-site-cat,
+  .tjx-fav-hint {
     display: none;
   }
 
   .tjx-tab {
-    flex: 0 0 auto;
-    padding: 0 9px;
+    width: 36px;
+    padding: 0;
+    justify-content: center;
   }
 }
 
-/* Совсем узкий экран: четыре подписи в строку уже не влезают, поэтому
-   вкладки встают сеткой 2×2 — все названия видны без прокрутки. */
-@media (max-width: 400px) {
-  .tjx-tab-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow: visible;
-  }
-
-  .tjx-tab {
-    padding: 0 6px;
-  }
-}
 
 .tjx-header {
   position: relative;
@@ -362,8 +438,27 @@ a:hover > .tj-btn,
 
 .tjx-search {
   display: flex;
-  align-items: stretch;
+  align-items: flex-end;
   gap: 8px;
+}
+
+.tjx-query-field {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tjx-query-caption {
+  color: var(--wna-muted);
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.tjx-query-field .tjx-query {
+  flex: none;
+  width: 100%;
 }
 
 .tjx-search-btn {
@@ -517,7 +612,7 @@ a:hover > .tj-btn,
   border-radius: var(--wna-radius-control);
   font: inherit;
   font-size: 15px;
-  text-align: center;
+  text-align: left;
   outline: 0;
 }
 
@@ -654,12 +749,12 @@ a:hover > .tj-btn,
   display: flex;
   gap: 10px;
   align-items: center;
-  margin: 0 12px 6px;
+  margin: 0 12px 2px;
   padding: 8px 12px;
-  background: var(--wna-bg);
-  border: 1px solid var(--wna-border);
+  background: none;
+  border: 0;
   border-radius: var(--wna-radius-lg);
-  transition: background 0.16s, border-color 0.16s;
+  transition: background 0.16s;
 }
 
 .tjx-row:first-child {
@@ -667,8 +762,7 @@ a:hover > .tj-btn,
 }
 
 .tjx-row:hover {
-  background: var(--wna-raise);
-  border-color: var(--wna-hover);
+  background: var(--wna-hover);
 }
 
 .tjx-row-main {
@@ -869,43 +963,43 @@ button.tjx-act:disabled {
  * снизу, активная подчёркнута акцентом. Рамки-коробки почти сливались с
  * фоном: границы ячеек не читались, вкладки выглядели одной полосой. */
 .tjx-settings-tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: var(--wna-radius-control);
+  background: var(--wna-raise);
 }
 
 .tjx-settings-tab {
-  min-height: 38px;
-  padding: 6px 8px;
-  line-height: 1.3;
+  min-height: 32px;
+  padding: 0 12px;
   border: 0;
-  border-bottom: 1px solid var(--wna-hover);
-  border-radius: 0;
-  background: none;
+  border-radius: var(--wna-radius-button);
+  background: transparent;
   color: var(--wna-muted);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.16s, color 0.16s, border-color 0.16s;
+  transition: background 0.16s, color 0.16s;
 }
 
 .tjx-settings-tab:hover {
-  background: color-mix(in srgb, var(--wna-hover) 45%, transparent);
+  background: var(--wna-hover);
   color: var(--wna-text);
 }
 
 .tjx-settings-tab.is-active {
-  border-bottom-color: var(--wna-accent);
-  box-shadow: inset 0 -1px 0 var(--wna-accent);
-  background: color-mix(in srgb, var(--wna-accent) 14%, transparent);
+  background: var(--wna-bg);
   color: var(--wna-text);
 }
 
-/* Узкий экран: пять подписей настроек в строку не влезают — сетка 3×2,
-   чтобы названия не сбивались в кучу и не переносились посреди слова. */
 @media (max-width: 460px) {
   .tjx-settings-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
   }
 }
 
@@ -1298,7 +1392,7 @@ select.tjx-input:hover {
 }
 
 .tjx-chip.is-active {
-  background: var(--wna-accent);
+  background: var(--wna-hover);
   color: var(--wna-text);
 }
 
@@ -1325,6 +1419,11 @@ select.tjx-input:hover {
 
 .tjx-seg .tjx-chip:hover {
   background: var(--wna-hover);
+}
+
+.tjx-seg .tjx-chip.is-active {
+  background: var(--wna-bg);
+  color: var(--wna-text);
 }
 
 .tjx-fsel {
@@ -1370,34 +1469,139 @@ select.tjx-input:hover {
   height: 6px;
 }
 
+.tjx-site-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tjx-fav-box {
+  overflow: hidden;
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-control);
+  background: var(--wna-panel);
+  box-shadow: 0 0 5px rgb(0 0 0 / 40%);
+}
+
+.tjx-fav-head,
+.tjx-site-section-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tjx-fav-head {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--wna-border);
+}
+
+.tjx-fav-title,
+.tjx-site-section-title {
+  margin: 0;
+  color: var(--wna-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tjx-fav-count,
+.tjx-site-section-count {
+  color: var(--wna-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tjx-fav-hint {
+  margin-left: auto;
+  color: var(--wna-muted);
+  font-size: 12px;
+}
+
+.tjx-fav-content {
+  padding: 4px;
+}
+
+.tjx-site-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tjx-site-section-head {
+  padding: 0 2px;
+}
+
+.tjx-site-section .tjx-sites {
+  padding: 0 4px;
+}
+
 .tjx-sites {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  flex-direction: column;
+}
+
+.tjx-site-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--wna-radius-lg);
+  transition: background 0.14s;
+}
+
+.tjx-site-row:hover {
+  background: var(--wna-hover);
 }
 
 .tjx-site {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-width: 0;
-  height: 44px;
-  padding: 0 14px;
   box-sizing: border-box;
-  background: var(--wna-raise);
-  border: 1px solid var(--wna-border);
+  background: none;
+  border: 0;
   border-radius: var(--wna-radius-lg);
   color: var(--wna-text);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
   text-align: left;
-  transition: background 0.15s;
 }
 
-.tjx-site:hover {
+.tjx-site:focus-visible {
+  outline-offset: -2px;
+}
+
+.tjx-fav {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--wna-radius-lg);
+  background: transparent;
+  color: var(--wna-muted);
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s;
+}
+
+.tjx-fav:hover {
   background: var(--wna-hover);
-  border-color: var(--wna-accent);
+  color: var(--wna-text);
+}
+
+.tjx-fav[aria-pressed='true'] {
+  color: var(--wna-favorite);
+}
+
+.tjx-fav svg {
+  display: block;
 }
 
 .tjx-site-name {

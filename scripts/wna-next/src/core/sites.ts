@@ -100,6 +100,29 @@ export function siteUrl(site: Site, query: string): string {
   return site.link.replace('%s', encoded);
 }
 
+/**
+ * Язык сайтов по локали браузера: ru-* → Russian, en-* → English.
+ * Незнакомая локаль не сужает базу: лучше показать все сайты, чем пустой список.
+ */
+export function siteLangForLocales(locales: readonly string[]): string {
+  for (const locale of locales) {
+    const language = String(locale || '').trim().toLowerCase().split(/[-_]/)[0];
+    if (language === 'ru') return 'Russian';
+    if (language === 'en') return 'English';
+  }
+  return 'all';
+}
+
+/** Локаль браузера для стартового фильтра вкладки «Сайты». */
+export function defaultSiteLang(): string {
+  if (typeof navigator === 'undefined') return 'all';
+
+  const languages = Array.isArray(navigator.languages) && navigator.languages.length
+    ? navigator.languages
+    : [navigator.language];
+  return siteLangForLocales(languages);
+}
+
 /** Оригин сайта — по нему проверяется доступность (страница поиска не нужна). */
 export function siteOrigin(link: string): string {
   try {

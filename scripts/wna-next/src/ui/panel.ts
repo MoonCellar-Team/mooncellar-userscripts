@@ -108,15 +108,29 @@ import {
   SITE_CATS,
   SITE_SECTIONS,
   LANG_TITLES,
+  defaultSiteLang,
   siteHasSearch,
   siteOrigin,
   siteUrl
 } from '../core/sites.ts';
 import { probeSite } from '../core/availability.ts';
+import { loadFavorites, saveFavorites } from '../core/favorites.ts';
 import { checkPresence } from '../core/presence.ts';
 import { loadView, saveView, viewKey } from '../core/view-state.ts';
 import { toast } from './toast.ts';
-import { COPY_ICON, DOWNLOAD_ICON, PLAY_ICON, TRASH_ICON, UPLOAD_ICON } from './icons.ts';
+import {
+  COPY_ICON,
+  DOWNLOAD_ICON,
+  FOLDER_ICON,
+  GEAR_ICON,
+  GLOBE_ICON,
+  GRID_ICON,
+  HEART_FILLED_ICON,
+  HEART_ICON,
+  PLAY_ICON,
+  TRASH_ICON,
+  UPLOAD_ICON
+} from './icons.ts';
 import type { QueryInfo, QueryScope, Site, SortOrder } from '../types.ts';
 // логотип бренда вшит в бандл: сборщик отдаёт его как data URL
 import brandLogo from './logo-icon.png';
@@ -290,15 +304,23 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       ' rel="noopener noreferrer" title="MoonCellar" aria-label="MoonCellar">' +
       '<img class="tjx-logo-img" alt="" /></a>',
     '    <div class="tjx-tab-grid">',
-    '      <button class="tjx-tab is-active" type="button" data-tab="jackett">Jackett</button>',
-    '      <button class="tjx-tab" type="button" data-tab="torrserver">' +
-      t('tabs.torrserver') + '</button>',
-    '      <button class="tjx-tab" type="button" data-tab="files">' + t('tabs.files') + '</button>',
-    '      <button class="tjx-tab" type="button" data-tab="sites">' + t('tabs.sites') + '</button>',
+    '      <button class="tjx-tab is-active" type="button" data-tab="jackett" aria-label="Jackett">' +
+      GRID_ICON + '<span class="tjx-tab-label">Jackett</span></button>',
+    '      <button class="tjx-tab" type="button" data-tab="torrserver" aria-label="' +
+      t('tabs.torrserver') + '">' + PLAY_ICON + '<span class="tjx-tab-label">' +
+      t('tabs.torrserver') + '</span></button>',
+    '      <button class="tjx-tab" type="button" data-tab="files" aria-label="' +
+      t('tabs.files') + '">' + FOLDER_ICON + '<span class="tjx-tab-label">' +
+      t('tabs.files') + '</span></button>',
+    '      <button class="tjx-tab" type="button" data-tab="sites" aria-label="' +
+      t('tabs.sites') + '">' + GLOBE_ICON + '<span class="tjx-tab-label">' +
+      t('tabs.sites') + '</span></button>',
     '    </div>',
     '    <button class="tjx-gear" type="button" title="' + t('common.settings') +
-      '" aria-label="' + t('common.settings') + '">⚙</button>',
+      '" aria-label="' + t('common.settings') + '">' + GEAR_ICON +
+      '<span class="tjx-gear-label">' + t('common.settings') + '</span></button>',
     '  </div>',
+    '  <div class="tjx-screen-head"><h2 class="tjx-screen-title"></h2></div>',
     // индикатор скробблинга — сразу под навигацией, а не в шапке поиска
     '  <div class="tjx-scrobble" hidden>',
     '    <span class="tjx-scrobble-dot" aria-hidden="true"></span>',
@@ -311,7 +333,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     '  </div>',
     '  <div class="tjx-header">',
     '    <div class="tjx-search">',
-    '      <input class="tjx-query" type="text" spellcheck="false" />',
+    '      <label class="tjx-query-field">',
+    '        <span class="tjx-query-caption"></span>',
+    '        <input class="tjx-query" type="text" spellcheck="false" />',
+    '      </label>',
     '      <button class="tjx-btn tjx-copy-btn" type="button" title="' + t('common.copyQuery') +
       '" aria-label="' + t('common.copyQuery') + '">' +
       '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"' +
@@ -398,8 +423,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
   document.body.appendChild(shell);
 
   const block = pick<HTMLDivElement>(shell, '.tjx-block');
+  const screenTitle = pick<HTMLElement>(shell, '.tjx-screen-title');
   pick<HTMLImageElement>(shell, '.tjx-logo-img').src = brandLogo;
   const input = pick<HTMLInputElement>(shell, '.tjx-query');
+  const queryCaption = pick<HTMLElement>(shell, '.tjx-query-caption');
   const status = pick<HTMLSpanElement>(shell, '.tjx-status');
   const body = pick<HTMLDivElement>(shell, '.tjx-body');
   const count = pick<HTMLSpanElement>(shell, '.tjx-count');
@@ -516,7 +543,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         cat: knownFilter(savedView.filters.cat, SITE_CATS),
         go: knownFilter(savedView.filters.go, GO_FILTERS)
       }
-    : { lang: 'all', section: 'all', cat: 'all', go: 'all' };
+    : { lang: knownFilter(defaultSiteLang(), SITE_LANGS), section: 'all', cat: 'all', go: 'all' };
   const rememberedTab: Tab = savedView
     ? savedView.tab === 'torrserver' || savedView.tab === 'sites' || savedView.tab === 'files'
       ? savedView.tab
@@ -1032,15 +1059,37 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     status.dataset.kind = kind || '';
   }
 
+  function tabTitle(next: Tab): string {
+    if (next === 'torrserver') return t('tabs.torrserver');
+    if (next === 'files') return t('tabs.files');
+    if (next === 'sites') return t('tabs.sites');
+    if (next === 'settings') return t('common.settings');
+    return 'Jackett';
+  }
+
   function setTab(next: Tab): void {
     tab = next;
     stopTorrentTimer();
     closeOpts();
     block.dataset.tab = next;
+    screenTitle.textContent = tabTitle(next);
+    queryCaption.textContent = next === 'sites' ? t('alias.title') : t('search.queryLabel');
     shell.querySelectorAll<HTMLElement>('.tjx-tab').forEach((button) => {
-      button.classList.toggle('is-active', button.dataset.tab === next);
+      const active = button.dataset.tab === next;
+      const label = tabTitle(button.dataset.tab as Tab);
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-current', active ? 'page' : 'false');
+      button.setAttribute('aria-label', label);
+      const text = button.querySelector('.tjx-tab-label');
+      if (text) text.textContent = label;
     });
-    pick<HTMLElement>(shell, '.tjx-gear').classList.toggle('is-active', next === 'settings');
+    const gear = pick<HTMLButtonElement>(shell, '.tjx-gear');
+    gear.classList.toggle('is-active', next === 'settings');
+    gear.setAttribute('aria-current', next === 'settings' ? 'page' : 'false');
+    gear.title = t('common.settings');
+    gear.setAttribute('aria-label', t('common.settings'));
+    const gearLabel = gear.querySelector('.tjx-gear-label');
+    if (gearLabel) gearLabel.textContent = t('common.settings');
     external.style.display = next === 'jackett' ? '' : 'none';
     sourcesRow.hidden = true;
     count.textContent = '';
@@ -3203,10 +3252,12 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
    * Проверяет доступность сайта только когда он показался в прокрутке.
    * Без IntersectionObserver (старые менеджеры) проверяем всё сразу, как раньше.
    */
-  function watchVisibleSites(list: HTMLElement): void {
+  function watchVisibleSites(root: HTMLElement): void {
     if (sitesObserver) sitesObserver.disconnect();
 
-    const items = (Array.from(list.children) as SiteButton[]).filter((item) => item.checkSite);
+    const items = Array.from(root.querySelectorAll<SiteButton>('.tjx-site')).filter(
+      (item) => item.checkSite
+    );
 
     if (typeof IntersectionObserver !== 'function') {
       items.forEach((item) => item.checkSite?.());
@@ -3250,6 +3301,8 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
 
   // строки списка сайтов: по ним обновляем ссылки, когда правится поле
   let siteRows: Array<{ button: HTMLButtonElement; site: Site }> = [];
+  // избранные сайты живут в localStorage и показываются первым блоком
+  const favoriteSites = new Set(loadFavorites());
 
   /** Ссылки сайтов всегда от текущего поля: кнопки поиска на Sites нет. */
   const refreshSiteLinks = (): void => {
@@ -3363,7 +3416,10 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
     }
   }
 
-  function buildSiteRow(site: Site, query: string): HTMLButtonElement {
+  function buildSiteRow(site: Site, query: string): HTMLDivElement {
+    const row = document.createElement('div');
+    row.className = 'tjx-site-row';
+
     const button = document.createElement('button') as SiteButton;
     button.type = 'button';
     button.className = 'tjx-site';
@@ -3420,7 +3476,36 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       window.open(link, '_blank', 'noopener,noreferrer');
     });
 
-    return button;
+    const favorite = favoriteSites.has(site.name);
+    const favoriteLabel = t(favorite ? 'sites.favoriteRemove' : 'sites.favoriteAdd', {
+      name: site.name
+    });
+    const heart = document.createElement('button');
+    heart.type = 'button';
+    heart.className = 'tjx-fav';
+    heart.innerHTML = favorite ? HEART_FILLED_ICON : HEART_ICON;
+    heart.setAttribute('aria-label', favoriteLabel);
+    heart.setAttribute('aria-pressed', favorite ? 'true' : 'false');
+    heart.title = favoriteLabel;
+    heart.addEventListener('click', () => {
+      const keepFocus = document.activeElement === heart;
+      if (favoriteSites.has(site.name)) favoriteSites.delete(site.name);
+      else favoriteSites.add(site.name);
+      saveFavorites(favoriteSites);
+      const scrollTop = body.scrollTop;
+      renderSitesBody();
+      body.scrollTop = scrollTop;
+
+      if (keepFocus) {
+        const row = Array.from(body.querySelectorAll('.tjx-site-row')).find(
+          (node) => node.querySelector('.tjx-site-label')?.textContent === site.name
+        );
+        row?.querySelector<HTMLButtonElement>('.tjx-fav')?.focus({ preventScroll: true });
+      }
+    });
+
+    row.append(button, heart);
+    return row;
   }
 
   // перерисовываем фильтры и список внутри контейнера, окно не пересоздаём
@@ -3520,9 +3605,86 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       filterSelect('go', GO_FILTERS, t('sites.filter.open'), goTitles)
     );
 
-    const list = document.createElement('div');
-    list.className = 'tjx-sites';
+    const groups = document.createElement('div');
+    groups.className = 'tjx-site-groups';
     siteRows = [];
+
+    const makeSiteList = (sites: Site[]): HTMLElement => {
+      const list = document.createElement('div');
+      list.className = 'tjx-sites';
+      for (const site of sites) list.appendChild(buildSiteRow(site, query));
+      return list;
+    };
+
+    const makeSiteSection = (titleKey: string, sites: Site[]): HTMLElement => {
+      const section = document.createElement('section');
+      section.className = 'tjx-site-section';
+
+      const head = document.createElement('div');
+      head.className = 'tjx-site-section-head';
+
+      const title = document.createElement('h3');
+      title.className = 'tjx-site-section-title';
+      title.textContent = t(titleKey);
+
+      const total = document.createElement('span');
+      total.className = 'tjx-site-section-count';
+      total.textContent = tp('count.sites', sites.length);
+      head.append(title, total);
+      section.append(head, makeSiteList(sites));
+      return section;
+    };
+
+    const makeFavoritesBox = (sites: Site[]): HTMLElement => {
+      const box = document.createElement('section');
+      box.className = 'tjx-fav-box';
+
+      const head = document.createElement('div');
+      head.className = 'tjx-fav-head';
+
+      const title = document.createElement('h3');
+      title.className = 'tjx-fav-title';
+      title.textContent = t('sites.favorites');
+
+      const total = document.createElement('span');
+      total.className = 'tjx-fav-count';
+      total.textContent = tp('count.sites', sites.length);
+
+      const hint = document.createElement('span');
+      hint.className = 'tjx-fav-hint';
+      hint.textContent = t('sites.favoriteHint');
+      head.append(title, total, hint);
+
+      const content = document.createElement('div');
+      content.className = 'tjx-fav-content';
+
+      if (sites.length) {
+        content.appendChild(makeSiteList(sites));
+      } else {
+        const empty = document.createElement('div');
+        empty.className = 'tjx-empty';
+        empty.textContent = t('sites.favoritesEmpty');
+        content.appendChild(empty);
+      }
+
+      box.append(head, content);
+      return box;
+    };
+
+    const appendGroups = (sites: Site[]): void => {
+      const favorites = sites.filter((site) => favoriteSites.has(site.name));
+      const rest = sites.filter((site) => !favoriteSites.has(site.name));
+      const showFavorites = favorites.length > 0 || favoriteSites.size === 0;
+
+      if (showFavorites) groups.appendChild(makeFavoritesBox(favorites));
+      if (rest.length) {
+        groups.appendChild(
+          makeSiteSection(showFavorites ? 'sites.others' : 'sites.all', rest)
+        );
+      }
+    };
+
+    let autoRun: PresenceRun | null = null;
 
     if (auto) {
       const targets = base.filter(siteHasSearch);
@@ -3538,47 +3700,45 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
         startPresenceRun(signature, targets, base.length - targets.length, query);
       }
 
-      const run = presenceRun as PresenceRun;
+      autoRun = presenceRun as PresenceRun;
 
-      if (run.status === 'running') {
-        list.appendChild(presenceLoader(run));
+      if (autoRun.status === 'running') {
+        groups.appendChild(presenceLoader(autoRun));
       } else {
-        for (const site of run.found) list.appendChild(buildSiteRow(site, query));
+        if (autoRun.found.length) appendGroups(autoRun.found);
 
-        if (!run.found.length) {
+        if (!autoRun.found.length) {
           const empty = document.createElement('div');
           empty.className = 'tjx-empty';
-          empty.textContent = run.total
-            ? t('sites.presenceEmpty', { checked: run.checked })
+          empty.textContent = autoRun.total
+            ? t('sites.presenceEmpty', { checked: autoRun.checked })
             : t('sites.presenceNone');
-          list.appendChild(empty);
+          groups.appendChild(empty);
         }
 
         // почему в списке нет остальных: отказ, SPA, пустая выдача или
         // отсутствие шаблона поиска — разные причины, и их нужно назвать
-        const note = presenceNote(run);
+        const note = presenceNote(autoRun);
         if (note) {
           const line = document.createElement('div');
           line.className = 'tjx-note';
           line.textContent = note;
-          list.appendChild(line);
+          groups.appendChild(line);
         }
       }
+    } else if (visible.length) {
+      appendGroups(visible);
     } else {
-      for (const site of visible) list.appendChild(buildSiteRow(site, query));
-
-      if (!visible.length) {
-        const empty = document.createElement('div');
-        empty.className = 'tjx-empty';
-        empty.textContent = t('sites.empty');
-        list.appendChild(empty);
-      }
+      const empty = document.createElement('div');
+      empty.className = 'tjx-empty';
+      empty.textContent = t('sites.empty');
+      groups.appendChild(empty);
     }
 
-    box.replaceChildren(filtersRow, list);
+    box.replaceChildren(filtersRow, groups);
 
     if (auto) {
-      const run = presenceRun as PresenceRun;
+      const run = autoRun as PresenceRun;
 
       if (run.status === 'running') {
         count.textContent = '';
@@ -3594,7 +3754,7 @@ export function openPanel(info: QueryInfo, initialTab?: Tab): void {
       count.textContent = tp('count.sites', visible.length);
     }
 
-    if (state.checkStatus) watchVisibleSites(list);
+    if (state.checkStatus) watchVisibleSites(groups);
   }
 
   applyChrome();

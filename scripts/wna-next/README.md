@@ -40,7 +40,7 @@ looks while hovering the poster.
 | Panel: Sites tab | Panel: settings |
 | --- | --- |
 | [![Sites tab](docs/screenshots/panel-sites.webp)](docs/screenshots/panel-sites.webp) | [![Script settings](docs/screenshots/panel-settings.webp)](docs/screenshots/panel-settings.webp) |
-| Site directory with filters by language, FMHY section, type and search support | Language, default tab, availability check, Jackett address and title-source keys |
+| Sites with Favorites on top, filters by language/section/type and search support | Language, default tab, availability, exclusions, Jackett/TorrServer addresses and title-source keys |
 
 ## What it does
 
@@ -121,12 +121,16 @@ looks while hovering the poster.
   the biggest video file by default, and the choice is remembered for that
   torrent (`wna-next:torrent-files`).
 - **Sites tab.** The search field also holds only the title — the site searches by
-  it; there is no search button, links update as you type. The directory of 456
-  sites (RU / EN) with filters by language, section, type and landing: a badge on
-  every tile says whether the site opens its search page with the query or just
+  it; there is no search button, links update as you type. The directory of over
+  500 sites (RU / EN) with filters by language, section, type and landing: a badge
+  on every row says whether the site opens its search page with the query or just
   its home page, and the "Home only" chip keeps the latter. A click opens the site
   in a new tab; Ctrl/Cmd+click on the card button opens that tab straight away.
-  The tab and the filters are remembered per movie or show; when a title has no
+  The language filter starts with the browser locale (`ru-*` → RU, `en-*` → EN,
+  anything else → All) and is saved with the other filters per title. The heart
+  on a row pins the site in the Favorites block above the rest
+  (`wna-next:favorites`); the pinned list is global and survives reloads. The tab
+  and the filters are remembered per movie or show; when a title has no
   remembered tab yet, the default tab opens.
 - **Auto search.** The `Auto search` chip runs the site search pages itself: a
   spinner with the number of checked sites while it goes, then the list shrinks
@@ -179,7 +183,7 @@ looks while hovering the poster.
   episode). The Sites tab has no button: site links take the title from the field
   right away, without a click. Enter searches on Jackett and TorrServer, and on
   Sites it also refreshes the links without a click.
-- **Settings inside the panel.** The ⚙ gear to the right of the tabs: language,
+- **Settings inside the panel.** The ⚙ gear at the bottom of the left rail: language,
   default tab (auto — Jackett when its API key is set, Sites otherwise), Jackett
   address and API key, the TMDB key for alternative titles, the TorrServer
   address and the player for the Play button (mpv or VLC, mpv by default). All of
@@ -205,14 +209,16 @@ looks while hovering the poster.
 ## Look and feel
 
 Colors and logo follow the MoonCellar brand: purple accent `#6951ee`, dark
-surfaces `#191d24` / `#212731`, a watermark in the panel header. Details — the
+surfaces `#191d24` / `#212731`, a watermark at the top of the left rail. Details — the
 hub's [`docs/branding.md`](../../docs/branding.md).
 
 ## Interface language
 
 English by default — that is what everyone sees. It can be switched in the
 settings (⚙ → Language); the choice is stored in this browser's `localStorage`.
-English and Russian are translated so far; how to add your own language —
+The browser locale is not used for interface text; it only picks the starting
+language filter in Sites. English and Russian are translated so far; how to add
+your own language —
 [`docs/i18n.md`](docs/i18n.md).
 
 ## Install

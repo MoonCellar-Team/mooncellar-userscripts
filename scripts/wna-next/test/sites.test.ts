@@ -7,7 +7,9 @@ import {
   SITE_CATS,
   SITE_LANGS,
   SITE_SECTIONS,
+  defaultSiteLang,
   siteHasSearch,
+  siteLangForLocales,
   siteOrigin,
   siteUrl
 } from '../src/core/sites.ts';
@@ -94,4 +96,12 @@ test('siteUrl кодирует запрос и уважает разделите
 
   const spaced = { link: 'https://example.org/?q=%s', space: '+' } as Site;
   assert.ok(siteUrl(spaced, 'Dan Da Dan').includes('Dan+Da+Dan'));
+});
+
+test('язык сайтов по локали браузера: ru → Russian, en → English, иначе все', () => {
+  assert.equal(siteLangForLocales(['ru-RU', 'ru', 'en-US']), 'Russian');
+  assert.equal(siteLangForLocales(['en-US', 'en']), 'English');
+  assert.equal(siteLangForLocales(['de-DE']), 'all');
+  assert.equal(siteLangForLocales([]), 'all');
+  assert.ok(['Russian', 'English', 'all'].includes(defaultSiteLang()));
 });
