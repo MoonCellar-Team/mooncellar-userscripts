@@ -1522,17 +1522,22 @@ select.tjx-input:hover {
 }
 
 .tjx-site-section {
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  border: 1px solid var(--wna-border);
+  border-radius: var(--wna-radius-control);
+  background: var(--wna-panel);
+  box-shadow: 0 0 5px rgb(0 0 0 / 40%);
 }
 
 .tjx-site-section-head {
-  padding: 0 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--wna-border);
 }
 
 .tjx-site-section .tjx-sites {
-  padding: 0 4px;
+  padding: 4px;
 }
 
 .tjx-sites {
@@ -1543,7 +1548,7 @@ select.tjx-input:hover {
 .tjx-site-row {
   display: flex;
   align-items: center;
-  border-radius: var(--wna-radius-lg);
+  border-radius: var(--wna-radius-button);
   transition: background 0.14s;
 }
 
@@ -1563,7 +1568,7 @@ select.tjx-input:hover {
   box-sizing: border-box;
   background: none;
   border: 0;
-  border-radius: var(--wna-radius-lg);
+  border-radius: var(--wna-radius-button);
   color: var(--wna-text);
   font: inherit;
   font-size: 14px;
