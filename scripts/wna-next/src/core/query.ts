@@ -196,14 +196,22 @@ export function pickEpisodeTitle(
     : fallback;
 }
 
-/** Убирает год, который composeQuery добавит сам: «The Matrix (1999)» → «The Matrix». */
+/**
+ * Убирает год, который composeQuery добавит сам: «The Matrix (1999)» → «The Matrix».
+ * Год бывает и слитно с названием («Clayface2026»): Trakt склеивает соседние
+ * элементы заголовка без пробела. Цифры в конце длинного числа не трогаем —
+ * «Show 12026» не должен превратиться в «Show 1».
+ */
 function stripSlugYear(title: string, year: string): string {
   if (!year) return title;
 
+  const digits = year.replace(/\D/g, '');
+  if (!digits) return title;
+
   return title
-    .replace(/\s*(?:\((\d{4})\)|\s(\d{4}))$/, (match, paren: string, bare: string) =>
-      (paren || bare) === year ? '' : match
-    )
+    .replace(new RegExp(`\\s*[(\\[]${digits}[)\\]]\\s*$`), '')
+    .replace(new RegExp(`\\s+${digits}\\s*$`), '')
+    .replace(new RegExp(`(^|\\D)${digits}\\s*$`), '$1')
     .trim();
 }
 
@@ -250,8 +258,10 @@ export function composeQuery({
 
   const yearText = String(year || '').trim();
   const withYear = includeYear ?? kind === 'movie';
-  const cleanName = withYear && yearText ? stripSlugYear(name, yearText) || name : name;
-  const base = withYear && yearText ? `${cleanName} ${yearText}` : name;
+  // год снимаем с названия всегда: при выключенной настройке он не должен
+  // остаться слитным хвостом, а при включённой — добавиться один раз
+  const cleanName = yearText ? stripSlugYear(name, yearText) || name : name;
+  const base = withYear && yearText ? `${cleanName} ${yearText}` : cleanName;
 
   if (kind === 'movie') return base;
   if (scope === 'title') return base;

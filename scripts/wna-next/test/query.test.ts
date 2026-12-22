@@ -166,6 +166,28 @@ test('фильм: название + год', () => {
   assert.equal(buildQuery('/movies/1917-2019', '')!.q, '1917 2019');
 });
 
+test('год, слитный с заголовком, не дублируется', () => {
+  // Trakt склеивает соседние элементы заголовка без пробела: «Clayface2026»
+  const info = buildQuery('/movies/clayface-2026', 'Clayface2026')!;
+  assert.equal(info.title, 'Clayface');
+  assert.equal(info.q, 'Clayface 2026');
+
+  assert.equal(
+    buildQuery('/movies/clayface-2026', 'Clayface(2026)')!.q,
+    'Clayface 2026'
+  );
+  // при выключенном годе он не остаётся хвостом названия
+  assert.equal(
+    composeQuery({ title: 'Clayface2026', kind: 'movie', year: '2026', includeYear: false }),
+    'Clayface'
+  );
+  // цифры в конце длинного числа — часть названия, а не год
+  assert.equal(
+    composeQuery({ title: 'Show 12026', kind: 'movie', year: '2026' }),
+    'Show 12026 2026'
+  );
+});
+
 test('страницы-списки не дают запроса', () => {
   assert.equal(buildQuery('/movies/trending', ''), null);
   assert.equal(buildQuery('/shows/trending', ''), null);
